@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { apiHandler } from "@/lib/api/handler";
 import { etagOf, expectedVersion } from "@/lib/api/concurrency";
-import { listKnowledge, deleteKnowledge, patchSource } from "@/features/assistant/service";
+import { getSource, deleteKnowledge, patchSource } from "@/features/assistant/service";
 import { sourceInput } from "@/features/assistant/schemas";
 const route = "/api/v1/churches/[id]/assistant/knowledge/sources/[itemId]";
 export const GET = apiHandler({ route, sessionOnly: true }, async (_request, { actor, params }) => {
     const context = await resolveChurchContext(actor, { id: params.id! });
-    const result = (await listKnowledge(context, "sources", { page: 1, pageSize: 1 }, params.itemId!)).data[0]!;
+    const result = await getSource(context, params.itemId!);
     return NextResponse.json(result, { headers: { ETag: etagOf(result.updatedAt) } });
 });
 export const PATCH = apiHandler({ route, sessionOnly: true }, async (request, { actor, params }) => {

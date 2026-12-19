@@ -1,6 +1,16 @@
 import { z } from "zod";
-import { categoryView, sourceView, categoryInput, sourceInput, previewInput, blockSchema } from "@/features/assistant/schemas";
-import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
+import {
+    categoryView,
+    sourceView,
+    sourceSummaryView,
+    categoryInput,
+    sourceInput,
+    previewInput,
+    knowledgeAnswerView,
+    knowledgeCategoriesQuery,
+    knowledgeSourcesQuery,
+} from "@/features/assistant/schemas";
+import { paginatedSchema } from "@/lib/api/pagination";
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
 const root = "/api/v1/churches/{id}/assistant/knowledge/";
 const params = z.object({ id: z.string() });
@@ -20,9 +30,9 @@ const errors = {
 const headers = z.object({ "If-Match": z.string().optional() });
 const body = (schema: z.ZodType) => ({ content: { "application/json": { schema } } });
 const item = (schema: z.ZodType) => ({ ...json("Saved item", schema), headers: { ETag: { schema: { type: "string" as const } } } });
-for (const [collection, input, view] of [
-    ["sources", sourceInput, sourceView],
-    ["categories", categoryInput, categoryView],
+for (const [collection, input, view, summary, query] of [
+    ["sources", sourceInput, sourceView, sourceSummaryView, knowledgeSourcesQuery],
+    ["categories", categoryInput, categoryView, categoryView, knowledgeCategoriesQuery],
 ] as const) {
     const path = root + collection;
     const one = params.extend({ itemId: z.uuid() });
@@ -33,8 +43,12 @@ for (const [collection, input, view] of [
         tags,
         security,
         summary: "List knowledge " + collection,
-        request: { params, query: paginationQuery },
-        responses: { 200: json("Page", paginatedSchema(view)), ...errors },
+        description:
+            collection === "sources"
+                ? "A page of sources, without their text, question or targets: read a source by its id for those."
+                : undefined,
+        request: { params, query },
+        responses: { 200: json("Page", paginatedSchema(summary)), ...errors },
     });
     registry.registerPath({
         method: "post",
@@ -81,6 +95,17 @@ registry.registerPath({
     tags,
     security,
     summary: "Test a question with live sources or include drafts",
-    request: { params, body: body(previewInput) },
-    responses: { 200: json("Answer with citations", z.object({ content: z.string(), blocks: z.array(blockSchema) })), ...errors },
+    description:
+        "With drafts, reads every indexed source of the Church, drafts, expired and restricted ones included; without, reads as the administrator's own Link. The answer's text and citation labels come in the language of Accept-Language (en, pt-BR or es-419; English otherwise).",
+    request: {
+        params,
+        headers: z.object({ "Accept-Language": z.enum(["en", "pt-BR", "es-419"]).optional() }),
+        body: body(previewInput),
+    },
+    responses: {
+        200: json("Answer with citations", knowledgeAnswerView),
+        ...errors,
+        412: error("A source changed while the answer was being prepared; ask again"),
+        503: error("No authorized model could answer (AI_UNAVAILABLE)"),
+    },
 });

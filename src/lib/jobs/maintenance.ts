@@ -1,4 +1,4 @@
-import { cleanupKnowledge } from "@/features/assistant/knowledge";
+import { cleanupKnowledge } from "@/features/assistant/knowledge-index";
 import { deleteExpiredIdempotencyKeys } from "@/lib/api/idempotency";
 import { cleanupAssistantMemory } from "@/features/assistant/lifecycle";
 import { endChurchImports } from "@/features/church-transfer/church-import";

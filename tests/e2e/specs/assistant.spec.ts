@@ -2035,7 +2035,12 @@ test.describe("Private WhatsApp", () => {
     });
 });
 
-test("Church knowledge includes drafts in previews and cites conflicting published sources", async ({ request, browser, baseURL }) => {
+test("Church knowledge includes drafts in previews and cites conflicting published sources", async ({
+    request,
+    browser,
+    baseURL,
+    playwright,
+}) => {
     test.setTimeout(180000);
     const ai = await startFakeAI();
     const original = await (await request.get(path)).json();
@@ -2057,35 +2062,79 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
         expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
         const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id;
         expect((await api.patch("/api/v1/me/assistant/" + linkId, { data: { accepted: true } })).status()).toBe(200);
+        // A member of the Church, a person outside it, a signed-out caller and an API key never reach the knowledge.
         const member = await newUserContext(browser, baseURL!);
+        const outsider = await newUserContext(browser, baseURL!);
+        const guest = await playwright.request.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
         try {
             await linkToChurch(api, church, member);
             expect((await member.context.request.get(root + "/sources")).status()).toBe(403);
             expect(
                 (await member.context.request.post(root + "/preview", { data: { question: "Church council?", drafts: true } })).status(),
             ).toBe(403);
+            expect((await outsider.context.request.get(root + "/categories")).status()).toBe(404);
+            expect((await guest.get(root + "/sources")).status()).toBe(401);
+            expect((await guest.post(root + "/categories", { data: { title: "Council" } })).status()).toBe(401);
+            const keyPage = await administrator.context.newPage();
+            const key = await createReadKey(keyPage, "Knowledge");
+            await keyPage.close();
+            const byKey = await guest.get(root + "/sources", { headers: { "x-api-key": key } });
+            expect([byKey.status(), (await byKey.json()).error.code]).toEqual([403, "SESSION_REQUIRED"]);
         } finally {
+            await guest.dispose();
             await member.context.close();
+            await outsider.context.close();
         }
         const page = await administrator.context.newPage();
         await page.goto("/" + church.slug + "/assistant");
         await page.getByLabel("Enable Church knowledge").check();
         await page.getByRole("button", { name: "Save changes", exact: true }).first().click();
-        await page.getByRole("textbox", { name: "Category", exact: true }).fill("Council");
+        await page.getByRole("button", { name: "New category" }).click();
+        await page.getByRole("dialog").getByLabel("Category", { exact: true }).fill("Council");
         await page.getByRole("button", { name: "Save category" }).click();
-        await page.getByLabel("Source title").fill("Bulletin");
-        await page.getByLabel("Text or answer").fill("Church council meeting at 7 pm.");
-        await page.getByRole("button", { name: "Save source" }).click();
+        await expect(page.getByRole("cell", { name: "Council", exact: true })).toBeVisible();
+        await page.getByRole("button", { name: "New source" }).click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "Save source" }).click();
+        await expect(dialog.getByText("This field is required").first()).toBeVisible();
+        await dialog.getByLabel("Source title").fill("Bulletin");
+        await dialog.getByLabel("Text or answer").fill("Church council meeting at 7 pm.");
+        await dialog.getByRole("button", { name: "Save source" }).click();
+        await expect(dialog).toHaveCount(0);
         const sources = async () => (await (await api.get(root + "/sources")).json()).data;
         await expect.poll(async () => (await sources())[0]?.status, { timeout: 60000 }).toBe("ready");
         const [source] = await sources();
-        await page.getByLabel("Test a question").fill("When is the Church council meeting?");
+        expect(source).not.toHaveProperty("text");
+        await page.getByLabel("Question", { exact: true }).fill("When is the Church council meeting?");
         await page.getByRole("button", { name: "Show answer" }).click();
         await expect(page.getByText(/Bulletin — Church council meeting at 7 pm/)).toBeVisible();
         expect(
             (await api.patch(root + "/sources/" + source.id, { data: { published: true }, headers: { "If-Match": '"0"' } })).status(),
         ).toBe(412);
-        expect((await api.patch(root + "/sources/" + source.id, { data: { published: true } })).status()).toBe(200);
+        // Published through the form, which reads the whole source and sends only what changed.
+        await page.reload();
+        await page.getByRole("button", { name: "Edit Bulletin" }).click();
+        await expect(dialog.getByLabel("Text or answer")).toHaveValue("Church council meeting at 7 pm.");
+        await dialog.getByRole("checkbox", { name: "Published" }).check();
+        await dialog.getByRole("button", { name: "Save source" }).click();
+        await expect(dialog).toHaveCount(0);
+        expect(await (await api.get(root + "/sources/" + source.id)).json()).toMatchObject({ published: true, text: expect.any(String) });
+        const category = await api.get(root + "/categories/" + source.categoryId);
+        expect(
+            (
+                await api.patch(root + "/categories/" + source.categoryId, { data: { title: "Board" }, headers: { "If-Match": '"0"' } })
+            ).status(),
+        ).toBe(412);
+        expect(
+            (
+                await api.patch(root + "/categories/" + source.categoryId, {
+                    data: { title: "Council" },
+                    headers: { "If-Match": category.headers().etag! },
+                })
+            ).status(),
+        ).toBe(200);
+        expect((await api.get(root + "/sources/" + randomUUID())).status()).toBe(404);
+        expect((await api.get(root + "/sources?sort=text:asc")).status()).toBe(400);
         const data = {
             title: "Minutes",
             categoryId: source.categoryId,
@@ -2134,8 +2183,9 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
         await expect
             .poll(async () => (await sources()).filter((item: { status: string }) => item.status === "ready").length, { timeout: 60000 })
             .toBe(6);
-        await page.reload();
-        await expect(page.getByText("Office.txt", { exact: false })).toBeVisible();
+        await page.goto("/" + church.slug + "/assistant?sort=title:asc");
+        await expect(page.getByRole("cell", { name: /^Guide\.md/ })).toBeVisible();
+        await expect(page.getByRole("button", { name: "Edit Office.txt" })).toBeVisible();
         await expectAccessible(page, { label: "Church knowledge", colorSchemes: ["light", "dark"] });
         ai.plays.push({ chunks: [], calls: [{ name: "church_knowledge", input: {} }] });
         await page.getByRole("button", { name: "Open the Daniel AI assistant" }).click();

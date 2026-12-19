@@ -458,7 +458,8 @@ describe("Catalogue of default Ministries", () => {
             { name: "Recepción", available: true },
         ]);
         await addFromMinistryCatalog(spanish, catalogKeys({ keys: ["welcome"] }));
-        expect(await names(spanish)).toEqual(["Recepción", "Recepção"]);
+        // Both kept; their order follows the database's collation (glibc and musl sort "ã" and "i" differently).
+        expect((await names(spanish)).toSorted()).toEqual(["Recepción", "Recepção"].toSorted());
         await updateChurch(context.actor, church.id, { defaultLanguage: "en" });
         const english = await resolveChurchContext(context.actor, { id: church.id });
         expect((await catalog(english)).map(({ name }) => name)).toEqual([

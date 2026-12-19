@@ -1,4 +1,5 @@
-import { paginationQuery } from "@/lib/api/pagination";
+import { paginationQuery, sortQuery } from "@/lib/api/pagination";
+import type { useTranslations } from "next-intl";
 import { evolutionGroupJid } from "@/lib/integrations/evolution/schemas";
 import { z } from "zod";
 import { confirmationModes, operationNames } from "./operations";
@@ -612,6 +613,12 @@ export const sourceInput = categoryInput.extend({
 });
 export type SourceInput = z.infer<typeof sourceInput>;
 export const previewInput = z.strictObject({ question: z.string().trim().min(2).max(500), drafts: z.boolean() });
+export const knowledgeCategoriesQuery = paginationQuery.extend({ sort: sortQuery(["title", "updatedAt"], "title:asc") });
+export const knowledgeSourcesQuery = paginationQuery.extend({
+    sort: sortQuery(["title", "status", "priority", "updatedAt"], "updatedAt:desc"),
+});
+export type KnowledgeCategoriesQuery = z.infer<typeof knowledgeCategoriesQuery>;
+export type KnowledgeSourcesQuery = z.infer<typeof knowledgeSourcesQuery>;
 export const categoryView = categoryInput.extend({ id: z.uuid(), updatedAt: z.iso.datetime() }).meta({ id: "KnowledgeCategory" });
 export const sourceView = sourceInput
     .omit({ uploadId: true })
@@ -621,5 +628,65 @@ export const sourceView = sourceInput
         text: z.string().nullable(),
         status: z.enum(["pending", "ready", "failed"]),
         revision: z.int(),
+        /** The source is an uploaded document (never its storage location) */
+        file: z.boolean(),
+        /** The targeted Persons or Ministries that still exist, with their names */
+        targetNames: z.array(z.object({ id: z.uuid(), name: z.string() })),
     })
     .meta({ id: "KnowledgeSource" });
+/** A source in a list: its text, question and targets are read one source at a time. */
+export const sourceSummaryView = sourceView
+    .omit({ text: true, question: true, targets: true, targetNames: true })
+    .meta({ id: "KnowledgeSourceSummary" });
+export const knowledgeAnswerView = z.object({ content: z.string(), blocks: z.array(blockSchema) }).meta({ id: "KnowledgeAnswer" });
+
+type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
+export const knowledgeCategoryForm = (t: ValidationT) =>
+    z.object({
+        title: z
+            .string()
+            .trim()
+            .min(1, t("required"))
+            .max(160, t("maxLength", { max: 160 })),
+    });
+/**
+ * The source form. Validity is typed as wall time in the person's time zone (`2026-12-19T19:30`) and sent as UTC;
+ * `file` says the source already holds a document, which a new upload or typed text replaces.
+ */
+export const knowledgeSourceForm = (t: ValidationT) =>
+    knowledgeCategoryForm(t)
+        .extend({
+            categoryId: z.string().min(1, t("required")),
+            question: z
+                .string()
+                .trim()
+                .max(500, t("maxLength", { max: 500 })),
+            text: z
+                .string()
+                .trim()
+                .max(100000, t("maxLength", { max: 100000 })),
+            uploadId: z.string().optional(),
+            file: z.boolean(),
+            visibility: z.enum(["church", "ministries", "leaders", "administrators", "persons"]),
+            targets: z.array(z.string()).max(200, t("maxLength", { max: 200 })),
+            startsAt: z.string(),
+            endsAt: z.string(),
+            priority: z.int(t("required")).min(0).max(100),
+            published: z.boolean(),
+        })
+        .superRefine((value, issues) => {
+            if (!value.text && !value.uploadId && !value.file) issues.addIssue({ code: "custom", path: ["text"], message: t("required") });
+            if ((value.visibility === "ministries" || value.visibility === "persons") && !value.targets.length)
+                issues.addIssue({ code: "custom", path: ["targets"], message: t("knowledgeTargetsRequired") });
+            if (value.startsAt && value.endsAt && value.startsAt >= value.endsAt)
+                issues.addIssue({ code: "custom", path: ["endsAt"], message: t("knowledgeEndBeforeStart") });
+        });
+export const knowledgePreviewForm = (t: ValidationT) =>
+    z.object({
+        question: z
+            .string()
+            .trim()
+            .min(2, t("required"))
+            .max(500, t("maxLength", { max: 500 })),
+        drafts: z.boolean(),
+    });

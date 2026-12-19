@@ -12,8 +12,10 @@ import {
     createConversation,
     sendMessage,
     deleteKnowledge,
+    patchSource,
+    previewKnowledge,
 } from "./service";
-import { regularLogin, linkLogin } from "@test/db/factories";
+import { regularLogin, linkLogin, queuedJobs } from "@test/db/factories";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createUpload } from "@/features/uploads/service";
 import { renderPdf } from "@/lib/pdf";
@@ -30,8 +32,8 @@ it("requires a verified, currently permitted embedding model to enable knowledge
     expect(await updateChurchAssistant(context, { knowledge: true })).toMatchObject({ knowledge: true, knowledgeStatus: "ready" });
 });
 
-async function setup() {
-    const operator = await assistantInstance();
+async function setup(models?: Parameters<typeof assistantInstance>[0]) {
+    const operator = await assistantInstance(models);
     vi.mocked(invoke).mockResolvedValue({ vector: [1, 0], tokens: 2 });
     await changeAI(operator, { op: "probe", id: "main", check: "embedding", acceptCharges: true });
     const { context } = await assistantPerson();
@@ -160,4 +162,109 @@ it("drops the complete answer if publication changes during evidence selection",
     );
     expect(JSON.stringify(events)).not.toContain("7 pm");
     expect(ended(events).content).toContain("enough information");
+});
+
+/** Embeddings for any request: one vector per input of a batch. */
+const embedded = (request: { check: string; batch?: string[] }) =>
+    request.batch ? { vectors: request.batch.map(() => [1, 0]) } : { vector: [1, 0] };
+
+it("replaces a reply that states Church facts without consulting the sources, and keeps a general one", async () => {
+    const { context, source } = await setup();
+    const item = await saveSource(context, source);
+    await indexSource({ id: item.id, revision: item.revision });
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) => {
+        if (request.check === "embedding") return embedded(request);
+        const prompt = "prompt" in request ? request.prompt : "";
+        if (prompt.includes("<draft>")) return { text: prompt.includes("9 pm") ? "LOCAL" : "GENERAL" };
+        return { text: '{"evidence":[0],"conflict":false}' };
+    });
+    const conversation = await createConversation(context.actor, context.link!.id, {});
+    replies(["The council meets on Fridays at 9 pm."], ["Hello! How can I help?"]);
+    const ask = async (content: string) => collect(sendMessage(context.actor, context.link!.id, conversation.id, { content }));
+    const invented = await ask("When is the Church council meeting?");
+    expect(JSON.stringify(invented)).not.toContain("9 pm");
+    expect(ended(invented).content).toContain("Council meeting at 7 pm");
+    expect(ended(invented).blocks).toMatchObject([{ type: "sources", items: [{ label: "Minutes" }] }]);
+    expect(ended(await ask("Hi")).content).toBe("Hello! How can I help?");
+});
+
+it("keeps a contradicting normal-priority source among many matching passages of a high-priority one", async () => {
+    const { context, source } = await setup();
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) => (request.check === "embedding" ? embedded(request) : {}));
+    const paragraph = "Council meeting at 6 pm in the main hall. ".repeat(36);
+    const high = await saveSource(context, { ...source, priority: 100, text: Array(10).fill(paragraph).join("\n") });
+    const normal = await saveSource(context, { ...source, title: "Bulletin" });
+    for (const row of [high, normal]) await indexSource({ id: row.id, revision: row.revision });
+    const rows = await searchKnowledge(context, "When is the council meeting?");
+    expect(rows.filter((row) => row.id === high.id).length).toBeLessThanOrEqual(2);
+    expect(rows.map((row) => row.id)).toContain(normal.id);
+    // Priority orders what is shown, never what is chosen.
+    expect(rows[0]!.id).toBe(high.id);
+});
+
+it("cites an uploaded file by its file name and page, never a link written in it", async () => {
+    const { context, source } = await setup();
+    const bytes = await renderPdf({ content: ["Council meeting at 7 pm, see https://example.org or www.example.net"] });
+    const file = await createUpload(context.actor, {
+        fileName: "Notes.pdf",
+        contentType: "application/pdf",
+        body: new Response(new Uint8Array(bytes)).body,
+        declaredSize: bytes.length,
+    });
+    const item = await saveSource(context, { ...source, title: "Notes.pdf", text: undefined, uploadId: file.id });
+    expect(item).toMatchObject({ file: true });
+    expect(item).not.toHaveProperty("fileKey");
+    await indexSource({ id: item.id, revision: item.revision });
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) =>
+        request.check === "embedding" ? embedded(request) : { text: '{"evidence":[0],"conflict":false}' },
+    );
+    const answer = await previewKnowledge(context, { question: "When is the council meeting?", drafts: false }, "en");
+    expect(answer.content).toContain("Notes.pdf — Council meeting at 7 pm");
+    expect(answer.blocks).toEqual([{ type: "sources", title: expect.any(String), items: [{ label: "Notes.pdf", detail: "Page 1" }] }]);
+    expect(JSON.stringify(answer)).not.toMatch(/example\.(org|net)|https?:/);
+});
+
+it("queues the sources left pending while knowledge was off when a Church turns it back on", async () => {
+    const { context, source } = await setup();
+    const item = await saveSource(context, source);
+    await updateChurchAssistant(context, { knowledge: false });
+    await indexSource({ id: item.id, revision: item.revision });
+    expect(await searchKnowledge(context, "Council")).toEqual([]);
+    const before = (await queuedJobs("assistant.index")).filter((job) => job.id === item.id).length;
+    await updateChurchAssistant(context, { knowledge: true });
+    const after = await queuedJobs("assistant.index");
+    expect(after.filter((job) => job.id === item.id).length).toBe(before + 1);
+    expect(after.at(-1)).toEqual({ id: item.id, revision: item.revision });
+});
+
+it("refuses an edit written over a version the indexing worker has replaced", async () => {
+    const { context, source } = await setup();
+    const item = await saveSource(context, source);
+    await indexSource({ id: item.id, revision: item.revision });
+    await expect(patchSource(context, item.id, { title: "Old minutes" }, new Date(item.updatedAt))).rejects.toMatchObject({
+        status: 412,
+    });
+    const category = await saveCategory(context, { title: "Bulletins" });
+    await saveCategory(context, { title: "Weekly bulletins" }, category.id, category.updatedAt);
+    await expect(saveCategory(context, { title: "Notices" }, category.id, category.updatedAt)).rejects.toMatchObject({ status: 412 });
+});
+
+it("cuts retrieved passages to the answering model's window with an explicit marker", async () => {
+    const { context, source } = await setup([{ id: "main", context: 2048, checks: ["embedding"] }]);
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) => (request.check === "embedding" ? embedded(request) : {}));
+    const text = "Council meeting notes and decisions of the board. ".repeat(60);
+    for (const title of ["One", "Two", "Three", "Four"]) {
+        const row = await saveSource(context, { ...source, title, text });
+        await indexSource({ id: row.id, revision: row.revision });
+    }
+    const prompts: string[] = [];
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) => {
+        if (request.check === "embedding") return embedded(request);
+        if ("prompt" in request) prompts.push(request.prompt);
+        return { text: '{"evidence":[],"conflict":false}' };
+    });
+    await previewKnowledge(context, { question: "What did the council decide?", drafts: true }, "en");
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]!.length / 4).toBeLessThan(2048 - 256);
+    expect(prompts[0]).toContain("…truncated");
 });

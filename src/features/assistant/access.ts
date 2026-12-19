@@ -14,6 +14,8 @@ import { audit } from "@/lib/audit";
 import { authorize, authorizeInSession } from "@/lib/auth/authorize";
 import { db, notDeleted } from "@/lib/db";
 import { vectorReady } from "./vectors";
+import { unindexedSources } from "./knowledge-access";
+import { enqueueMany, transactionJobOptions } from "@/lib/jobs";
 import { readAI } from "./config";
 import { availability, modelsInUse } from "./gateway";
 import { activeBlock, checkChurchSafeguards, effectiveSafeguards } from "./safeguards";
@@ -125,6 +127,9 @@ export async function updateChurchAssistant(context: ChurchContext, input: Parti
             const version = nextUpdatedAt(updatedAt);
             const result = await tx.church.updateMany({ where: { id, ...notDeleted, updatedAt }, data: { assistant, updatedAt: version } });
             if (!result.count) throw ApiError.preconditionFailed();
+            // Indexing skips a Church whose knowledge is off: sources saved or left pending meanwhile resume now.
+            if (assistant.knowledge && !current.knowledge)
+                await enqueueMany("assistant.index", await unindexedSources(tx, id), transactionJobOptions(tx));
             // Record the shorter deadline even if nobody opens the chat before the next policy change.
             if (assistant.confirmationMinutes < current.confirmationMinutes) {
                 await tx.$executeRaw`

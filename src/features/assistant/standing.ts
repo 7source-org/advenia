@@ -32,7 +32,7 @@ export async function standing(actor: Actor, linkId: string, tx: Prisma.Transact
     });
     return {
         ...((link.church.assistant as { knowledge?: boolean } | null)?.knowledge && {
-            permitted: await permittedStamps(tx, link.churchId, linkId),
+            permitted: await permittedStamps(tx, link.churchId, { linkId }),
         }),
         instance: instancePermissions.filter((permission) => can(actor, permission)),
         administrator: link.churchAdministrator,

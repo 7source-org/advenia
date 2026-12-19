@@ -1,4 +1,4 @@
-import { knowledgeAnswer, evidenceFor } from "./knowledge";
+import { knowledgeAnswer, evidenceFor, statesChurchFacts } from "./knowledge-search";
 import { captureReceipt, operationOf } from "./toolkit";
 import { taskStep, startTask, detachTasks } from "./tasks";
 import type { Prisma } from "@prisma/client";
@@ -614,7 +614,16 @@ async function* answer({
                 }
             }
             const calls = next.value.calls ?? [];
-            if (knowledgeOffered && calls.some((call) => call.name === "church_knowledge")) {
+            // Church facts come from the Church's sources only: a reply written without consulting them, before any
+            // tool ran this turn, is checked and replaced by the sources' answer when it states such facts.
+            const consult =
+                knowledgeOffered &&
+                (calls.some((call) => call.name === "church_knowledge") ||
+                    (!calls.length &&
+                        !exchange.length &&
+                        !!stepText.trim() &&
+                        (await statesChurchFacts(current, stepText, chatScope(actor, access.churchId, "conversation")))));
+            if (consult) {
                 if (group) group.private = true;
                 const context = await toolContext(actor, await chatSetting(actor, access.id), current);
                 const { rows, conflict } = await evidenceFor(context.church, current);

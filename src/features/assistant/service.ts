@@ -21,5 +21,6 @@ export { listTasks, getTask, controlTask, runTaskStep, recoverStalledTasks } fro
 export { summarizeConversation } from "./memory";
 export { cleanupAssistantMemory, closeAssistant, eraseRemovedAssistant, phoneChanged, assistantForPrivacy } from "./lifecycle";
 export { listProviderGroups, listGroups, getGroup, registerGroup, updateGroup } from "./groups";
-export { saveCategory, saveSource, indexSource, searchKnowledge, listKnowledge, deleteKnowledge } from "./knowledge";
-export { patchSource, previewKnowledge } from "./knowledge";
+export { saveCategory, saveSource, patchSource, listCategories, listSources, getCategory, getSource, deleteKnowledge } from "./knowledge";
+export { indexSource } from "./knowledge-index";
+export { searchKnowledge, previewKnowledge } from "./knowledge-search";

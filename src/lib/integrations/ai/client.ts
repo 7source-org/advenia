@@ -115,6 +115,20 @@ function bounded(body: OpenResponse["body"], result: AIResult) {
 
 // A single deadline and idempotency key cover all attempts, including backoff. No SDK retries or redirects. Retries
 // happen only before a response starts: a streamed body is never replayed.
+const embeddings = z.object({ data: z.array(z.looseObject({ index: z.int().nonnegative() })) });
+/**
+ * An embeddings answer with its vectors in the order of the inputs: providers number each one with `index`, and the AI
+ * SDK reads them in the order they arrive. Numbers that do not cover every input once make the answer unusable.
+ */
+function inInputOrder(text: string) {
+    const answer = embeddings.safeParse(JSON.parse(text));
+    if (!answer.success) return text;
+    const { data } = answer.data;
+    const sorted = data.toSorted((a, b) => a.index - b.index);
+    if (sorted.some((item, position) => item.index !== position)) throw Error("Malformed embeddings");
+    return JSON.stringify({ ...JSON.parse(text), data: sorted });
+}
+
 async function transport(
     endpoint: Endpoint,
     seconds: number,
@@ -166,7 +180,7 @@ async function transport(
                         headers: { "content-type": response.contentType ?? "text/event-stream" },
                     });
                 state.incompatible = true;
-                const text = await read(response.body);
+                const text = operation === "embedding" ? inInputOrder(await read(response.body)) : await read(response.body);
                 const info = metadata.safeParse(JSON.parse(text));
                 if (info.success) {
                     state.result.context = info.data.context_window || undefined;

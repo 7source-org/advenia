@@ -663,6 +663,11 @@ describe("what the file holds", () => {
                 // The official documentation cache is the Instance's copy of public guides, rebuilt on the destination.
                 "assistantGuide",
                 "assistantGuideSync",
+                // Church knowledge is not carried by the file yet: its documents live in this Instance's storage and its
+                // vectors belong to this Instance's embedding model. The destination enables and fills it again.
+                "knowledgeCategory",
+                "knowledgeSource",
+                "knowledgeChunk",
                 "evolutionSettings",
                 "metaSettings",
                 "metaTemplate",

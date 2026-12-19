@@ -1,318 +1,381 @@
 "use client";
-import { useEffect, useState, useTransition } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
-import type { categoryView, sourceView } from "@/features/assistant/schemas";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { knowledgeCategoryForm, knowledgePreviewForm, type knowledgeAnswerView } from "@/features/assistant/schemas";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { FileUpload } from "@/components/file-upload";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { KnowledgeSourceDialog } from "./knowledge-source-dialog";
+import { ifMatch, knowledgeRequest, useRefusal, type KnowledgeCategory, type KnowledgeSourceSummary } from "./knowledge-api";
 
-type Category = z.infer<typeof categoryView>;
-type Source = z.infer<typeof sourceView>;
-type Choice = { id: string; name: string };
-type Item = Category | Source;
-type Data = { sources: Source[]; categories: Category[] };
-async function all<T>(url: string, signal?: AbortSignal) {
-    const items: T[] = [];
-    for (let page = 1; ; page++) {
-        const response = await fetch(url + "?pageSize=100&page=" + page, { signal });
-        if (!response.ok) throw Error();
-        const { data, pagination } = await response.json();
-        items.push(...data);
-        if (!data.length || items.length >= pagination.total) return items;
-    }
-}
-const collection = (item: Item) => ("categoryId" in item ? "sources" : "categories");
+type Answer = z.infer<typeof knowledgeAnswerView>;
+type Page<T> = { data: T[]; pagination: { page: number; pageSize: number; total: number } };
+type Item = { kind: "categories"; item: KnowledgeCategory } | { kind: "sources"; item: KnowledgeSourceSummary };
 
-export function Knowledge({ churchId }: { churchId: string }) {
+export const sourceSortFields = ["title", "status", "priority", "updatedAt"] as const;
+const categoryPageSize = 10;
+
+/**
+ * A Church's knowledge: its categories and sources, page by page as the service serves them, and a test of a question
+ * against live sources or drafts before publication.
+ */
+export function Knowledge({
+    churchId,
+    categories,
+    choices,
+    sources,
+    sort,
+    ministries,
+}: {
+    churchId: string;
+    categories: Page<KnowledgeCategory>;
+    /** Categories offered in the source form (the first ones by title) */
+    choices: KnowledgeCategory[];
+    sources: Page<KnowledgeSourceSummary>;
+    sort: string;
+    ministries: { id: string; name: string }[];
+}) {
     const t = useTranslations("Knowledge");
-    const errors = useTranslations("Errors");
-    const locale = useLocale();
-    const church = "/api/v1/churches/" + churchId;
-    const root = church + "/assistant/knowledge/";
-    const [data, setData] = useState<Data>();
-    const [version, refresh] = useState(0);
-    const [edit, setEdit] = useState<Item>();
+    const format = useFormatter();
+    const router = useRouter();
+    const refuse = useRefusal();
+    const root = `/api/v1/churches/${churchId}/assistant/knowledge/`;
+    const [shown, setShown] = useState(categories);
+    const [received, setReceived] = useState(categories);
+    // A refresh after a change brings the first page again.
+    if (received !== categories) {
+        setReceived(categories);
+        setShown(categories);
+    }
+    const [loading, setLoading] = useState(false);
+    const [category, setCategory] = useState<KnowledgeCategory | "new">();
+    const [source, setSource] = useState<KnowledgeSourceSummary | "new">();
     const [remove, setRemove] = useState<Item>();
-    const [file, setFile] = useState<{ id: string; fileName: string }>();
-    const [visibility, select] = useState<Source["visibility"]>("church");
-    const [choices, setChoices] = useState<Choice[]>([]);
-    const [answer, setAnswer] = useState("");
-    const [busy, start] = useTransition();
-    const source = edit && "categoryId" in edit ? edit : undefined;
-    const category = edit && !("categoryId" in edit) ? edit : undefined;
-    useEffect(() => {
-        const controller = new AbortController();
-        const { signal } = controller;
-        Promise.all([all<Category>(root + "categories", signal), all<Source>(root + "sources", signal)])
-            .then(([categories, sources]) => setData({ categories, sources }))
-            .catch(() => {
-                if (!signal.aborted) toast.error(errors("internal"));
-            });
-        return () => controller.abort();
-    }, [root, version, errors]);
-    useEffect(() => {
-        if (visibility !== "persons" && visibility !== "ministries") return;
-        const controller = new AbortController();
-        all<Choice>(church + "/" + visibility, controller.signal)
-            .then(setChoices)
-            .catch(() => {
-                if (!controller.signal.aborted) toast.error(errors("internal"));
-            });
-        return () => controller.abort();
-    }, [church, visibility, errors]);
-    function editing(item?: Item) {
-        setEdit(item);
-        setFile(undefined);
-        select(item && "visibility" in item ? item.visibility : "church");
-    }
-    function submit(path: string, body?: object, item?: Item) {
-        start(async () => {
-            try {
-                const response = await fetch(root + path + (item ? "/" + item.id : ""), {
-                    method: !body ? "DELETE" : item ? "PATCH" : "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Accept-Language": locale,
-                        ...(item && { "If-Match": '"' + Date.parse(item.updatedAt) + '"' }),
-                    },
-                    body: JSON.stringify(body),
-                });
-                if (!response.ok) {
-                    const key = ("codes." + (await response.json()).error.code) as Parameters<typeof errors.has>[0];
-                    toast.error(errors.has(key) ? errors(key) : errors("invalidData"));
-                    return;
-                }
-                if (path === "preview") {
-                    const result = await response.json();
-                    setAnswer(
-                        [
-                            result.content,
-                            ...result.blocks.flatMap((block: { items: { label: string; detail?: string }[] }) =>
-                                block.items.map((i) => [i.label, i.detail].filter(Boolean).join(" · ")),
-                            ),
-                        ].join("\n"),
-                    );
-                    return;
-                }
-                editing();
-                refresh((n) => n + 1);
-                setAnswer("");
-                toast.success(t("saved"));
-            } catch {
-                toast.error(errors("internal"));
-            }
-        });
-    }
-    function row(item: Item) {
-        return (
-            <div key={item.id} className="flex flex-wrap items-center gap-2 border-b py-2">
-                <div className="min-w-0 flex-1 break-words">
-                    {item.title}
-                    {"status" in item && (
-                        <p className="text-muted-foreground text-sm">
-                            {[t(item.published ? "published" : "draft"), t(item.status), t(item.visibility)].join(" · ")}
-                        </p>
-                    )}
-                </div>
-                <Button variant="outline" onClick={() => editing(item)}>
-                    {t("edit")}
-                </Button>
-                <Button variant="ghost" onClick={() => setRemove(item)}>
-                    {t("remove")}
-                </Button>
-            </div>
+
+    async function categoryPage(page: number) {
+        setLoading(true);
+        const result = await knowledgeRequest<Page<KnowledgeCategory>>(
+            `${root}categories?page=${page}&pageSize=${categoryPageSize}&sort=title:asc`,
         );
+        setLoading(false);
+        if (result.ok) setShown(result.body);
+        else refuse(result.code);
     }
+    function saved() {
+        toast.success(t("saved"));
+        router.refresh();
+    }
+    async function confirmRemove() {
+        if (!remove) return;
+        const result = await knowledgeRequest(`${root}${remove.kind}/${remove.item.id}`, {
+            method: "DELETE",
+            headers: ifMatch(remove.item.updatedAt),
+        });
+        setRemove(undefined);
+        if (result.ok) saved();
+        else refuse(result.code);
+    }
+
+    const categoryColumns: DataTableColumn<KnowledgeCategory>[] = [
+        { accessorKey: "title", header: t("category") },
+        {
+            id: "actions",
+            header: t("actions"),
+            cell: ({ row }) => (
+                <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setCategory(row.original)}>
+                        {t("edit", { title: row.original.title })}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setRemove({ kind: "categories", item: row.original })}>
+                        {t("remove", { title: row.original.title })}
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+    const sourceColumns: DataTableColumn<KnowledgeSourceSummary>[] = [
+        {
+            accessorKey: "title",
+            header: t("source"),
+            cell: ({ row }) => (
+                <span className="break-words">
+                    {row.original.title} {row.original.file && <Badge variant="outline">{t("document")}</Badge>}
+                </span>
+            ),
+        },
+        {
+            accessorKey: "status",
+            header: t("status"),
+            cell: ({ row }) => (
+                <div className="flex flex-col gap-1">
+                    <span>{t(row.original.status)}</span>
+                    <span className="text-muted-foreground text-xs">
+                        {t(row.original.published ? "published" : "draft")} · {t(row.original.visibility)}
+                    </span>
+                </div>
+            ),
+        },
+        { accessorKey: "priority", header: t("priorityColumn") },
+        {
+            accessorKey: "updatedAt",
+            header: t("updated"),
+            cell: ({ row }) => format.dateTime(new Date(row.original.updatedAt), { dateStyle: "medium", timeStyle: "short" }),
+        },
+        {
+            id: "actions",
+            header: t("actions"),
+            cell: ({ row }) => (
+                <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setSource(row.original)}>
+                        {t("edit", { title: row.original.title })}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setRemove({ kind: "sources", item: row.original })}>
+                        {t("remove", { title: row.original.title })}
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
     return (
-        <Card className="max-w-2xl">
+        <Card className="max-w-4xl">
             <CardHeader>
                 <CardTitle role="heading" aria-level={2}>
                     {t("title")}
                 </CardTitle>
+                <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
-            <CardContent className="space-y-5">
-                <fieldset disabled={busy} className="space-y-4">
-                    {data?.categories.map(row)}
-                    <form
-                        method="post"
-                        className="flex flex-wrap items-end gap-2"
-                        key={category?.id ?? version}
-                        onSubmit={(e) => {
-                            e.preventDefault();
-                            submit("categories", { title: new FormData(e.currentTarget).get("title") }, category);
-                        }}>
-                        <label className="grow">
-                            {t("category")}
-                            <Input name="title" required maxLength={160} defaultValue={category?.title} />
-                        </label>
-                        <Button type="submit">{t("newCategory")}</Button>
-                        {category && (
-                            <Button type="button" variant="outline" onClick={() => editing()}>
-                                {t("cancel")}
-                            </Button>
+            <CardContent className="flex flex-col gap-6">
+                <section aria-labelledby="knowledge-categories" className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 id="knowledge-categories" className="font-medium">
+                            {t("categories")}
+                        </h3>
+                        <Button variant="outline" onClick={() => setCategory("new")}>
+                            {t("newCategory")}
+                        </Button>
+                    </div>
+                    <div aria-busy={loading} className="flex flex-col gap-2">
+                        {loading && (
+                            <p role="status" className="text-muted-foreground text-sm">
+                                {t("loading")}
+                            </p>
                         )}
-                    </form>
-                    {!!data?.categories.length && (
-                        <>
-                            <form
-                                method="post"
-                                className="grid gap-3 border-t pt-4"
-                                key={source?.id ?? "new" + version}
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const f = new FormData(e.currentTarget);
-                                    const date = (name: string) => (f.get(name) ? new Date(f.get(name) + "Z").toISOString() : null);
-                                    submit(
-                                        "sources",
-                                        {
-                                            title: f.get("title"),
-                                            categoryId: f.get("categoryId"),
-                                            question: f.get("question") || null,
-                                            text: f.get("text") || undefined,
-                                            uploadId: file?.id,
-                                            visibility,
-                                            targets: f.getAll("targets"),
-                                            priority: Number(f.get("priority")),
-                                            startsAt: date("startsAt"),
-                                            endsAt: date("endsAt"),
-                                            published: f.has("published"),
-                                        },
-                                        source,
-                                    );
-                                }}>
-                                <label>
-                                    {t("source")}
-                                    <Input required name="title" maxLength={160} defaultValue={source?.title} />
-                                </label>
-                                <label>
-                                    {t("category")}
-                                    <select
-                                        className="bg-background block w-full rounded-md border p-2"
-                                        name="categoryId"
-                                        defaultValue={source?.categoryId}>
-                                        {data.categories.map((c) => (
-                                            <option key={c.id} value={c.id}>
-                                                {c.title}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </label>
-                                <label>
-                                    {t("question")}
-                                    <Input name="question" disabled={!!file} maxLength={500} defaultValue={source?.question ?? ""} />
-                                </label>
-                                <label>
-                                    {t("text")}
-                                    <Textarea name="text" maxLength={100000} disabled={!!file} defaultValue={source?.text ?? ""} />
-                                </label>
-                                <p className="text-muted-foreground text-sm">{t("file")}</p>
-                                <FileUpload accept=".pdf,.docx,.txt,.md" onUploaded={setFile} />
-                                {file && (
-                                    <Button type="button" variant="outline" onClick={() => setFile(undefined)}>
-                                        {file.fileName} {t("cancel")}
-                                    </Button>
-                                )}
-                                <fieldset className="grid gap-2 sm:grid-cols-2">
-                                    <legend className="font-medium">{t("visibility")}</legend>
-                                    {(["church", "leaders", "administrators", "ministries", "persons"] as const).map((v) => (
-                                        <label key={v}>
-                                            <input
-                                                type="radio"
-                                                name="visibility"
-                                                checked={visibility === v}
-                                                onChange={() => {
-                                                    setChoices([]);
-                                                    select(v);
-                                                }}
-                                            />{" "}
-                                            {t(v)}
-                                        </label>
-                                    ))}
-                                </fieldset>
-                                {(visibility === "ministries" || visibility === "persons") && (
-                                    <div className="grid max-h-48 gap-1 overflow-auto">
-                                        {choices.map((c) => (
-                                            <label key={c.id}>
-                                                <input
-                                                    type="checkbox"
-                                                    name="targets"
-                                                    value={c.id}
-                                                    defaultChecked={source?.targets?.includes(c.id)}
-                                                />{" "}
-                                                {c.name}
-                                            </label>
-                                        ))}
-                                    </div>
-                                )}
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    {(["startsAt", "endsAt"] as const).map((k) => (
-                                        <label key={k}>
-                                            {t(k)}
-                                            <Input name={k} type="datetime-local" defaultValue={source?.[k]?.slice(0, 16)} />
-                                        </label>
-                                    ))}
-                                </div>
-                                <label>
-                                    {t("priority")}
-                                    <Input name="priority" type="number" min={0} max={100} defaultValue={source?.priority ?? 0} />
-                                </label>
-                                <label>
-                                    <input type="checkbox" name="published" defaultChecked={source?.published} /> {t("published")}
-                                </label>
-                                <div className="flex gap-2">
-                                    <Button type="submit">{t("newSource")}</Button>
-                                    {source && (
-                                        <Button type="button" variant="outline" onClick={() => editing()}>
-                                            {t("cancel")}
-                                        </Button>
-                                    )}
-                                </div>
-                            </form>
-                            {data.sources.map(row)}
-                            <Button variant="outline" onClick={() => refresh((n) => n + 1)}>
+                        <DataTable
+                            columns={categoryColumns}
+                            data={shown.data}
+                            serverPagination={shown.pagination}
+                            onPageChange={categoryPage}
+                            emptyMessage={t("noCategories")}
+                        />
+                    </div>
+                </section>
+                <section aria-labelledby="knowledge-sources" className="flex flex-col gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 id="knowledge-sources" className="font-medium">
+                            {t("sources")}
+                        </h3>
+                        <div className="flex flex-wrap gap-2">
+                            <Button variant="outline" onClick={() => router.refresh()}>
                                 {t("refresh")}
                             </Button>
-                            <form
-                                method="post"
-                                className="grid gap-2 border-t pt-4"
-                                onSubmit={(e) => {
-                                    e.preventDefault();
-                                    const f = new FormData(e.currentTarget);
-                                    setAnswer("");
-                                    submit("preview", { question: f.get("question"), drafts: f.has("drafts") });
-                                }}>
-                                <label>
-                                    {t("preview")}
-                                    <Input name="question" required minLength={2} maxLength={500} />
-                                </label>
-                                <label>
-                                    <input name="drafts" type="checkbox" defaultChecked /> {t("drafts")}
-                                </label>
-                                <Button type="submit" className="justify-self-start">
-                                    {t("ask")}
-                                </Button>
-                                <p role="status" className="whitespace-pre-wrap">
-                                    {answer}
-                                </p>
-                            </form>
-                        </>
-                    )}
-                </fieldset>
-                <ConfirmDialog
-                    open={!!remove}
-                    onOpenChange={() => setRemove(undefined)}
-                    title={t("confirm")}
-                    destructive
-                    onConfirm={() => {
-                        if (remove) submit(collection(remove), undefined, remove);
-                    }}
-                />
+                            <Button disabled={!choices.length} onClick={() => setSource("new")}>
+                                {t("newSource")}
+                            </Button>
+                        </div>
+                    </div>
+                    {!choices.length && <p className="text-muted-foreground text-sm">{t("categoryFirst")}</p>}
+                    <DataTable
+                        columns={sourceColumns}
+                        data={sources.data}
+                        serverPagination={sources.pagination}
+                        serverSort={{ value: sort, fields: sourceSortFields }}
+                        emptyMessage={t("noSources")}
+                    />
+                </section>
+                <KnowledgePreview root={root} />
             </CardContent>
+            <CategoryDialog
+                root={root}
+                category={category}
+                onClose={() => setCategory(undefined)}
+                onSaved={() => {
+                    setCategory(undefined);
+                    saved();
+                }}
+            />
+            <KnowledgeSourceDialog
+                key={source === "new" ? "new" : (source?.id ?? "closed")}
+                root={root}
+                churchId={churchId}
+                source={source}
+                choices={choices}
+                ministries={ministries}
+                onClose={() => setSource(undefined)}
+                onSaved={() => {
+                    setSource(undefined);
+                    saved();
+                }}
+            />
+            <ConfirmDialog
+                open={!!remove}
+                onOpenChange={(open) => !open && setRemove(undefined)}
+                title={remove?.kind === "categories" ? t("confirmCategory") : t("confirmSource")}
+                destructive
+                onConfirm={confirmRemove}
+            />
         </Card>
+    );
+}
+
+function CategoryDialog({
+    root,
+    category,
+    onClose,
+    onSaved,
+}: {
+    root: string;
+    category: KnowledgeCategory | "new" | undefined;
+    onClose: () => void;
+    onSaved: () => void;
+}) {
+    const t = useTranslations("Knowledge");
+    const validation = useTranslations("Validation");
+    const refuse = useRefusal();
+    const editing = category && category !== "new" ? category : undefined;
+    const form = useForm({ resolver: zodResolver(knowledgeCategoryForm(validation)), values: { title: editing?.title ?? "" } });
+
+    async function submit(values: { title: string }) {
+        const result = await knowledgeRequest(root + "categories" + (editing ? "/" + editing.id : ""), {
+            method: editing ? "PATCH" : "POST",
+            headers: editing ? ifMatch(editing.updatedAt) : {},
+            body: JSON.stringify(values),
+        });
+        if (result.ok) onSaved();
+        else refuse(result.code);
+    }
+
+    return (
+        <Dialog open={!!category} onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-md">
+                <form method="post" noValidate onSubmit={form.handleSubmit(submit)} className="grid gap-4">
+                    <DialogHeader>
+                        <DialogTitle>{t(editing ? "editCategory" : "newCategory")}</DialogTitle>
+                    </DialogHeader>
+                    <Controller
+                        name="title"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel htmlFor="knowledge-category-title">{t("category")}</FieldLabel>
+                                <Input {...field} id="knowledge-category-title" aria-invalid={fieldState.invalid} />
+                                <FieldError errors={[fieldState.error]} />
+                            </Field>
+                        )}
+                    />
+                    <DialogFooter>
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            {t("cancel")}
+                        </Button>
+                        <Button type="submit" disabled={form.formState.isSubmitting} aria-busy={form.formState.isSubmitting}>
+                            {t("saveCategory")}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function KnowledgePreview({ root }: { root: string }) {
+    const t = useTranslations("Knowledge");
+    const validation = useTranslations("Validation");
+    const locale = useLocale();
+    const refuse = useRefusal();
+    const [answer, setAnswer] = useState<Answer>();
+    const form = useForm({ resolver: zodResolver(knowledgePreviewForm(validation)), defaultValues: { question: "", drafts: true } });
+
+    async function ask(values: { question: string; drafts: boolean }) {
+        setAnswer(undefined);
+        const result = await knowledgeRequest<Answer>(root + "preview", {
+            method: "POST",
+            headers: { "Accept-Language": locale },
+            body: JSON.stringify(values),
+        });
+        if (result.ok) setAnswer(result.body);
+        else refuse(result.code);
+    }
+
+    return (
+        <section aria-labelledby="knowledge-preview" className="flex flex-col gap-3 border-t pt-4">
+            <h3 id="knowledge-preview" className="font-medium">
+                {t("preview")}
+            </h3>
+            <form method="post" noValidate onSubmit={form.handleSubmit(ask)} className="grid gap-3">
+                <Controller
+                    name="question"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                            <FieldLabel htmlFor="knowledge-preview-question">{t("previewQuestion")}</FieldLabel>
+                            <Input {...field} id="knowledge-preview-question" aria-invalid={fieldState.invalid} />
+                            <FieldError errors={[fieldState.error]} />
+                        </Field>
+                    )}
+                />
+                <Controller
+                    name="drafts"
+                    control={form.control}
+                    render={({ field }) => (
+                        <Field orientation="horizontal">
+                            <Checkbox
+                                id="knowledge-preview-drafts"
+                                aria-labelledby="knowledge-preview-drafts-label"
+                                checked={field.value}
+                                onCheckedChange={(checked) => field.onChange(checked === true)}
+                            />
+                            <FieldLabel id="knowledge-preview-drafts-label" htmlFor="knowledge-preview-drafts">
+                                {t("drafts")}
+                            </FieldLabel>
+                        </Field>
+                    )}
+                />
+                <Button
+                    type="submit"
+                    className="justify-self-start"
+                    disabled={form.formState.isSubmitting}
+                    aria-busy={form.formState.isSubmitting}>
+                    {t("ask")}
+                </Button>
+            </form>
+            <div role="status" aria-live="polite" className="flex flex-col gap-2">
+                {form.formState.isSubmitting && <p className="text-muted-foreground text-sm">{t("loading")}</p>}
+                {answer && (
+                    <>
+                        <p className="whitespace-pre-wrap">{answer.content}</p>
+                        {answer.blocks.map((block, index) =>
+                            block.type === "sources" ? (
+                                <ul key={index} aria-label={block.title} className="text-muted-foreground list-disc pl-5 text-sm">
+                                    {block.items.map((item, i) => (
+                                        <li key={i}>{[item.label, item.detail].filter(Boolean).join(" · ")}</li>
+                                    ))}
+                                </ul>
+                            ) : null,
+                        )}
+                    </>
+                )}
+            </div>
+        </section>
     );
 }

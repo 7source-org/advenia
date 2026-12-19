@@ -110,7 +110,11 @@ export async function probeModel(config: Config, version: Date, model: Model, ch
 }
 
 // Internal entry point for authorized assistant operations. Only explicitly routed, verified models may run.
-export async function runAI(purpose: Purpose, request: AIRequest, scope: UsageScope) {
+/**
+ * One request through the purpose's chain. `fit` rebuilds the request for each model, such as retrieved passages cut
+ * to its window, or returns null when the model cannot take it at all.
+ */
+export async function runAI(purpose: Purpose, request: AIRequest, scope: UsageScope, fit?: (model: Model) => AIRequest | null) {
     const state = await readAI();
     const { config } = state;
     if (!config.enabled || !availability(config).text) throw unavailable();
@@ -120,8 +124,10 @@ export async function runAI(purpose: Purpose, request: AIRequest, scope: UsageSc
         if (!verified(model, request.check)) continue;
         if (purpose === "conversation" && !verified(model, "tools")) continue;
         if (request.check === "transcription" && !model.formats.includes(request.mime)) continue;
+        const sent = fit ? fit(model) : request;
+        if (!sent) continue;
         attempted = true;
-        const result = await call(config, state.updatedAt, model, request).catch(() => null);
+        const result = await call(config, state.updatedAt, model, sent).catch(() => null);
         if (!result) continue;
         await recordUsage(config, model, scope, result);
         if (record(model, request.check, result)) return result;

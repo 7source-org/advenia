@@ -2,13 +2,12 @@ import { NextResponse } from "next/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { apiHandler, searchParams } from "@/lib/api/handler";
 import { etagOf } from "@/lib/api/concurrency";
-import { paginationQuery } from "@/lib/api/pagination";
-import { listKnowledge, saveCategory } from "@/features/assistant/service";
-import { categoryInput } from "@/features/assistant/schemas";
+import { listCategories, saveCategory } from "@/features/assistant/service";
+import { categoryInput, knowledgeCategoriesQuery } from "@/features/assistant/schemas";
 const route = "/api/v1/churches/[id]/assistant/knowledge/categories";
 export const GET = apiHandler({ route, sessionOnly: true }, async (request, { actor, params }) => {
     const context = await resolveChurchContext(actor, { id: params.id! });
-    return NextResponse.json(await listKnowledge(context, "categories", paginationQuery.parse(searchParams(request))));
+    return NextResponse.json(await listCategories(context, knowledgeCategoriesQuery.parse(searchParams(request))));
 });
 export const POST = apiHandler({ route, sessionOnly: true }, async (request, { actor, params }) => {
     const context = await resolveChurchContext(actor, { id: params.id! });

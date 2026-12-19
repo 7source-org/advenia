@@ -74,6 +74,58 @@ it("requests dimension reduction and accepts a validated vector", async () => {
     expect(response.vector).toEqual([1, 2, 3]);
     expect(JSON.parse(provider.mock.calls[0][1].binary!.toString()).dimensions).toBe(3);
 });
+it("embeds a batch in one request and keeps each vector in its input's order", async () => {
+    provider.mockReset().mockResolvedValue(
+        reply({
+            status: 200,
+            body: JSON.stringify({
+                data: [
+                    { index: 1, embedding: [0, 1, 0] },
+                    { index: 0, embedding: [1, 0, 0] },
+                ],
+                usage: { prompt_tokens: 4, total_tokens: 4 },
+            }),
+        }),
+    );
+    const response = await invoke(
+        { id: "vector", kind: "openai", model: "text-embedding-3-large", dimensions: 3 },
+        "test",
+        5,
+        { check: "embedding", prompt: "first", batch: ["first", "second"] },
+        async () => {},
+    );
+    expect(response).toMatchObject({
+        vectors: [
+            [1, 0, 0],
+            [0, 1, 0],
+        ],
+        tokens: 4,
+    });
+    expect(provider).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(provider.mock.calls[0][1].binary!.toString())).toMatchObject({ input: ["first", "second"], dimensions: 3 });
+});
+it.each([
+    ["an answer without vectors", [{ index: 0 }, { index: 1 }]],
+    [
+        "numbers that skip an input",
+        [
+            { index: 0, embedding: [1, 0, 0] },
+            { index: 2, embedding: [0, 1, 0] },
+        ],
+    ],
+])("never returns vectors for a batch with %s", async (_case, data) => {
+    provider
+        .mockReset()
+        .mockResolvedValue(reply({ status: 200, body: JSON.stringify({ data, usage: { prompt_tokens: 1, total_tokens: 1 } }) }));
+    const response = await invoke(
+        { id: "vector", kind: "openai", model: "text-embedding-3-large", dimensions: 3 },
+        "test",
+        5,
+        { check: "embedding", prompt: "first", batch: ["first", "second"] },
+        async () => {},
+    ).catch(() => ({}));
+    expect(response).not.toHaveProperty("vectors");
+});
 it("keeps retry-after beyond the deadline from causing another call", async () => {
     provider.mockReset().mockResolvedValue(reply({ status: 429, body: "", retryAfter: "600" }));
     await expect(call()).rejects.toThrow();

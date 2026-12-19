@@ -37,10 +37,13 @@ export async function startFakeAI(port = 4593) {
         const parts: Buffer[] = [];
         for await (const part of req) parts.push(Buffer.from(part));
         if (req.url?.endsWith("/embeddings")) {
+            // One vector per input: a batch of passages gets as many as it sent.
+            const input = (JSON.parse(Buffer.concat(parts).toString() || "{}") as { input?: string | string[] }).input;
+            const count = Array.isArray(input) ? input.length : 1;
             res.writeHead(200, { "content-type": "application/json" });
             res.end(
                 JSON.stringify({
-                    data: [{ index: 0, object: "embedding", embedding: [1, 0] }],
+                    data: Array.from({ length: count }, (_, index) => ({ index, object: "embedding", embedding: [1, 0] })),
                     model: "sample",
                     object: "list",
                     usage: { prompt_tokens: 2, total_tokens: 2 },
