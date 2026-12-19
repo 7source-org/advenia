@@ -1392,7 +1392,7 @@ model AssistantGuideSync {
   guides       Int       @default(0)
   /// The Advenia release installed when the language last synced successfully
   installed    String?
-  /// `synced`, `unchanged`, `failed` or `missing` (no compatible documentation online)
+  /// `synced`, `failed` or `missing` (no compatible documentation online)
   result       String
   /// Why the last attempt failed (an error code), null after a success
   error        String?

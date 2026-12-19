@@ -29,8 +29,9 @@ paths:
 - Rate limit: `apiHandler` already limits per key/user/IP; use `consumeRateLimit` for other expensive operations.
 - Security headers live in `next.config.ts`; the CSP is built at runtime in `src/lib/security/csp.ts` (set by
   `src/proxy.ts`): allow third-party origins there explicitly when needed.
-- Jobs: declare in `src/lib/jobs/definitions.ts` (payload type, retry policy, lazy handler, optional cron)
-  and queue with `enqueue(name, data)`. Handlers must be idempotent. Periodic cleanups go into
+- Jobs: declare in `src/lib/jobs/definitions.ts` (payload type, retry policy, lazy handler, optional cron, optional
+  `onStart` payload queued each time a worker starts, such as a check after an upgrade) and queue with
+  `enqueue(name, data)`. Handlers must be idempotent. Periodic cleanups go into
   `src/lib/jobs/maintenance.ts`.
 - E-mail: `queueEmail({ template, to, locale, props })` — templates in `src/lib/email/templates.tsx` +
   `src/emails/`, texts in the `Emails` namespace, in the recipient's language (`recipientLocale(user)`).

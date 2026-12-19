@@ -10,8 +10,9 @@ import { getLogger } from "@/lib/logger";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { installedRelease } from "@/lib/release";
 import { BlockedAddressError, FetchLimitError, fetchBounded } from "@/lib/webhooks/http";
+import type { JobPayloads } from "@/lib/jobs/definitions";
 import { readAI } from "./config";
-import type { guideErrors } from "./schemas";
+import { guideErrors, guideResults } from "./schemas";
 import { compatible, indexUrls, matchRelease, parseIndex, parsePage, type GuideIndex } from "./guides-index";
 
 // The Instance's official documentation cache: the product guides of the official documentation site,
@@ -20,13 +21,15 @@ import { compatible, indexUrls, matchRelease, parseIndex, parsePage, type GuideI
 // PostgreSQL full-text search, so official guides never need an embedding model, and local-only mode never blocks them.
 // A refresh that fails keeps the last copy; a copy for another major.minor is never served (checked on every read).
 
-export type GuideTrigger = "activation" | "startup" | "daily" | "manual";
+export type GuideTrigger = NonNullable<JobPayloads["assistant.guides"]["trigger"]>;
 export type GuideError = (typeof guideErrors)[number];
 
 /** The full-text search configuration of each language. */
 const dictionaries: Record<Locale, string> = { en: "english", "pt-BR": "portuguese", "es-419": "spanish" };
-/** Guides of one language an index may list: past them the index is refused as invalid. */
-const maxGuides = 500;
+/** Guides of one language an index may list (API operations included): past them the index is refused as invalid. */
+const maxGuides = 3000;
+/** What one language's guides may hold in all, so a sync never keeps more than this in memory. */
+const maxTotalBytes = 64 * 1024 * 1024;
 const pagesAtOnce = 4;
 /** Sections one answer reads, each cut to a passage. */
 const results = 4;
@@ -48,7 +51,7 @@ function failureOf(error: unknown): GuideError {
     return "DOCS_UNREACHABLE";
 }
 
-/** GETs a public documentation file: the configured site alone may be local (tests), never where it redirects. */
+/** GETs a public documentation file: only the configured site's own origin may be local (tests), never another host. */
 async function fetchText(url: string): Promise<string | null> {
     const site = new URL(env.ASSISTANT_DOCS_URL).origin;
     const answer = await fetchBounded(new URL(url), {
@@ -70,7 +73,9 @@ async function findIndex(locale: Locale, installed: string): Promise<GuideIndex 
         if (text === null) continue;
         const index = parseIndex(text, env.ASSISTANT_DOCS_URL);
         // A language never takes another's guides.
-        if (!index || index.language !== locale || index.guides.length > maxGuides) throw new SyncFailure("DOCS_INVALID");
+        // A language never takes another's guides, and an index listing none (or none on the site) never empties the cache.
+        if (!index || index.language !== locale || !index.guides.length || index.guides.length > maxGuides)
+            throw new SyncFailure("DOCS_INVALID");
         found.push(index);
         const match = matchRelease(installed, found);
         if (match && !match.discontinued) return match;
@@ -81,9 +86,12 @@ async function findIndex(locale: Locale, installed: string): Promise<GuideIndex 
 /** Every section of an index's guides, each page checked against the index's language and release. */
 async function readGuides(locale: Locale, index: GuideIndex) {
     const rows: Prisma.AssistantGuideCreateManyInput[] = [];
+    let bytes = 0;
     for (let start = 0; start < index.guides.length; start += pagesAtOnce) {
         const pages = await Promise.all(index.guides.slice(start, start + pagesAtOnce).map(({ url }) => fetchText(url)));
         for (const text of pages) {
+            bytes += text?.length ?? 0;
+            if (bytes > maxTotalBytes) throw new SyncFailure("DOCS_TOO_LARGE");
             const page = text === null ? null : parsePage(text);
             if (!page || page.language !== locale || page.release !== index.release) throw new SyncFailure("DOCS_INVALID");
             for (const section of page.sections)
@@ -140,7 +148,7 @@ async function syncLocale(locale: Locale, installed: string) {
 /**
  * Synchronizes every language (the `assistant.guides` job). On activation and on request it always runs; daily only
  * while the assistant is on; at startup only while it is on and a language last synced for another release (an
- * upgrade) or never did.
+ * upgrade), failed or never ran.
  */
 export async function syncGuides({ trigger = "daily" }: { trigger?: GuideTrigger }) {
     const installed = installedRelease();
@@ -218,8 +226,8 @@ async function statusOf() {
                 discontinued: row?.discontinued ?? false,
                 guides: row?.guides ?? 0,
                 compatible: !!row?.release && compatible(installed, row.release),
-                result: (row?.result ?? "never") as "synced" | "failed" | "missing" | "never",
-                error: (row?.error ?? null) as GuideError | null,
+                result: guideResults.find((result) => result === row?.result) ?? "never",
+                error: guideErrors.find((error) => error === row?.error) ?? null,
                 attemptedAt: row?.attemptedAt ?? null,
                 syncedAt: row?.syncedAt ?? null,
             };

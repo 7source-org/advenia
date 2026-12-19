@@ -145,7 +145,7 @@ it("never serves an earlier minor's cache after an upgrade, even while the site 
     });
 });
 
-it("keeps the last compatible cache when a refresh fails: a redirect to loopback, too many redirects or an oversized page", async () => {
+it("keeps the last compatible cache when a refresh fails: a redirect to loopback, too many redirects, an oversized page or no guides", async () => {
     publish("en", "1.2.3", [unavailabilityEn]);
     await syncGuides({ trigger: "manual" });
     const before = await searchGuides("en", "record unavailability");
@@ -155,6 +155,8 @@ it("keeps the last compatible cache when a refresh fails: a redirect to loopback
         [{ status: 302, location: "http://127.0.0.1/llms.txt" }, "DOCS_BLOCKED"],
         [{ status: 302, location: "/en/r1" }, "DOCS_REDIRECTS"],
         [`# Advenia · en · 1.2.3\n${"x".repeat(2 * 1024 * 1024)}`, "DOCS_TOO_LARGE"],
+        // An index whose guides all live on another host lists none on the site: it never empties the cache.
+        ["# Advenia · en · 1.2.3\n\n## Docs\n- [Elsewhere](https://elsewhere.example.org/en/markdown/x.md) — Off site\n", "DOCS_INVALID"],
     ];
     site.set("/en/r1", { status: 302, location: "/en/r2" });
     site.set("/en/r2", { status: 302, location: "/en/r3" });

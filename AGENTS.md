@@ -89,7 +89,7 @@ src/emails/                 e-mail templates (React Email)
 src/lib/                    env, auth (+ permissions), api (apiHandler, errors, pagination, idempotency, concurrency),
                             action (runAction), db, logger, audit, storage, jobs, email, webhooks, metrics,
                             rate-limit, openapi, phone (E.164 with libphonenumber-js), pdf (pdfmake, Outfit),
-                            church-export-format (the encrypted .advenia file)
+                            church-export-format (the encrypted .advenia file), release (the installed Advenia release)
 src/components/             ui/ (shadcn), layout/ (AppShell), data-table, confirm-dialog, logo...
 src/i18n/  messages/        locales, resolution, translations
 tests/                      architecture tests, database setup and factories, helpers, Playwright (e2e/)

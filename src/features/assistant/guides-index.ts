@@ -43,8 +43,14 @@ export function matchRelease<C extends Candidate>(installed: string, candidates:
     const line = candidates
         .map((candidate) => ({ candidate, release: parseRelease(candidate.release) }))
         .filter((c): c is { candidate: C; release: Release } => !!c.release && sameLine(c.release, target));
-    const distance = (patch: number) => (patch <= target.patch ? target.patch - patch : 1000 + patch);
-    const best = (list: typeof line) => list.toSorted((a, b) => distance(a.release.patch) - distance(b.release.patch))[0]?.candidate;
+    // Earlier patches first, the closest first; then later ones, the closest first.
+    const order = (a: Release, b: Release) => {
+        const earlierA = a.patch <= target.patch;
+        const earlierB = b.patch <= target.patch;
+        if (earlierA !== earlierB) return earlierA ? -1 : 1;
+        return earlierA ? b.patch - a.patch : a.patch - b.patch;
+    };
+    const best = (list: typeof line) => list.toSorted((a, b) => order(a.release, b.release))[0]?.candidate;
     return best(line.filter((c) => !c.candidate.discontinued)) ?? best(line) ?? null;
 }
 

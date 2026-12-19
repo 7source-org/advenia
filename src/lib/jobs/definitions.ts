@@ -13,7 +13,7 @@ export type JobPayloads = {
     "assistant.recover": Record<string, never>;
     "assistant.step": { id: string; revision: number };
     "assistant.summarize": { conversationId: string; whatsapp?: boolean };
-    /** The daily schedule sends no trigger */
+    /** The daily schedule sends no trigger (a daily run) */
     "assistant.guides": { trigger?: "activation" | "startup" | "daily" | "manual" };
     "privacy.retention": Record<string, never>;
     "privacy.notice-changed": { mailingId: string };

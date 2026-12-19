@@ -559,6 +559,8 @@ export const providerGroupSchema = z
     })
     .meta({ id: "AssistantProviderGroup" });
 
+/** How a language's last synchronization went (`never`: not tried yet, never stored) */
+export const guideResults = ["synced", "failed", "missing", "never"] as const;
 export const guideErrors = [
     "DOCS_UNREACHABLE",
     "DOCS_BLOCKED",
@@ -583,7 +585,7 @@ export const guidesStatusSchema = z
                 discontinued: z.boolean(),
                 guides: z.int(),
                 compatible: z.boolean(),
-                result: z.enum(["synced", "failed", "missing", "never"]),
+                result: z.enum(guideResults),
                 error: z.enum(guideErrors).nullable(),
                 attemptedAt: z.iso.datetime().nullable(),
                 syncedAt: z.iso.datetime().nullable(),
