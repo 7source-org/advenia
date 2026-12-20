@@ -154,6 +154,8 @@ const schema = z.object({
                 .filter(Boolean),
         ),
     API_DOCS_ENABLED: optional(bool),
+    /** Logs every /api/v1 response whose status its OpenAPI operation leaves out. ONLY for E2E test servers */
+    API_CHECK_DOCUMENTED_STATUS: bool.default(false),
 });
 
 export type Env = z.infer<typeof schema>;

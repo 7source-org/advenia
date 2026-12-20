@@ -16,6 +16,8 @@ tester.run("no-query-in-loop", noQueryInLoop, {
         "async function f() { for (const row of await db.church.findMany()) use(row); }",
         "async function f(rows) { for (const row of rows) queue(async () => { await tx.row.update(row); }); }",
         "async function f(rows) { for (const row of rows) await emitEvent(row); }",
+        "async function f(ids) { await Promise.all(ids.map((id) => fetchText(id))); }",
+        "async function f(ids) { const rows = ids.map((id) => tx.row.findMany({ where: { id } })); }",
     ],
     invalid: [
         { code: "async function f(rows) { for (const row of rows) await tx.notification.update(row); }", errors: [error] },
@@ -24,5 +26,10 @@ tester.run("no-query-in-loop", noQueryInLoop, {
         { code: "async function f(n) { for (let i = 0; i < n; i += 1) await db.$executeRaw`SELECT ${i}`; }", errors: [error] },
         { code: "async function f(rows) { for (const row of rows) await writeNotification(tx, row); }", errors: [error] },
         { code: "async function f(entries) { for (const [id, ids] of entries) { await voidSwaps(id, ids, db); } }", errors: [error] },
+        { code: "async function f(ids) { await Promise.all(ids.map((id) => db.usage.aggregate({ where: { id } }))); }", errors: [error] },
+        {
+            code: "async function f(ids) { await Promise.allSettled(ids.map(async (id) => [id, await recipients(tx, id)])); }",
+            errors: [error],
+        },
     ],
 });

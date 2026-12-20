@@ -60,7 +60,7 @@ export default defineConfig({
     globalSetup: "./tests/e2e/setup/global-setup.ts", // Default: undefined
 
     // Path to the global teardown file.
-    // globalTeardown: undefined, // Default: undefined
+    globalTeardown: "./tests/e2e/setup/global-teardown.ts", // Default: undefined
 
     // Global timeout for the whole test suite.
     globalTimeout: process.env.CI ? 60 * 60 * 1000 : undefined, // Default: undefined

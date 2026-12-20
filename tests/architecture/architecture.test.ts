@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import en from "../../messages/en.json";
 import { RESERVED_SLUGS } from "@/features/churches/slug";
 import { generateOpenApiDocument } from "@/lib/openapi";
+import { exportedTables, neverExported } from "@test/helpers/church-transfer-inventory";
 
 // Architecture rules that lint can't express. A failure here means the change diverged from the project's
 // design — fix the code, or change the rule here (and in .claude/rules/) if the rule itself must change.
@@ -495,6 +496,17 @@ describe("Database schema", () => {
             }
         }
         expect(unindexed).toEqual([]);
+    });
+    it("every table is carried by a Church export or listed as staying on the Instance (tests/helpers/church-transfer-inventory.ts)", () => {
+        // A new table must be decided here, in `check:fix`, not found by the full service suite after the review. Its
+        // columns are checked against a real export in src/features/church-transfer/service.db.test.ts.
+        const schema = read("prisma/schema.prisma");
+        const tables = [...schema.matchAll(/^model\s+(\w+)\s*\{([\s\S]*?)^\}/gm)].map(
+            ([, model, body]) => /@@map\("([^"]+)"\)/.exec(body!)?.[1] ?? model!,
+        );
+        const classified = new Set([...Object.values(exportedTables).map(([table]) => table), ...neverExported]);
+        expect(tables.filter((table) => !classified.has(table))).toEqual([]);
+        expect([...classified].filter((table) => table !== "_prisma_migrations" && !tables.includes(table))).toEqual([]);
     });
 });
 

@@ -159,6 +159,7 @@ export async function writeNotificationsBatch(tx: Tx, entries: readonly BatchNot
     }
     const phones = new Map(
         await Promise.all(
+            // eslint-disable-next-line advenia/no-query-in-loop -- one read per Church of the batch (its provider and Consent rule)
             [...churches].map(async ([churchId, identities]) => [churchId, await whatsAppRecipients(tx, churchId, identities)] as const),
         ),
     );

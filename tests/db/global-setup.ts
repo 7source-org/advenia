@@ -48,6 +48,33 @@ function databaseUrlFor(baseUrl: URL, dbName: string): string {
     return copy.toString();
 }
 
+// One service test run at a time per test database: a second run (a few files while the full suite runs) empties the
+// same tables under the first and invalidates both. A session advisory lock on its own connection, held until this
+// process ends (Postgres releases it even when the process is killed). Both db projects of one run share it.
+const runLock = Symbol.for("advenia.test-db.run-lock");
+type LockHolder = { [runLock]?: Promise<Client> };
+
+async function holdRunLock(serverUrl: string, name: string): Promise<Client> {
+    const holder = globalThis as LockHolder;
+    holder[runLock] ??= (async () => {
+        const lock = new Client({ connectionString: serverUrl, application_name: `advenia-test-db pid ${process.pid}` });
+        await lock.connect();
+        const { rows } = await lock.query<{ locked: boolean }>("SELECT pg_try_advisory_lock(hashtext($1)) AS locked", [name]);
+        if (rows[0]?.locked) return lock;
+        const { rows: owners } = await lock.query<{ application_name: string }>(
+            `SELECT a.application_name FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+             WHERE l.locktype = 'advisory' AND l.granted AND l.objid = hashtext($1)::oid`,
+            [name],
+        );
+        await lock.end();
+        throw new Error(
+            `Another service test run is using "${name}" (${owners[0]?.application_name || "unknown process"}): ` +
+                "wait for it to finish, or stop it, instead of running a second one against the same databases.",
+        );
+    })();
+    return holder[runLock];
+}
+
 export default async function setup(project: TestProject) {
     // The db project's env (vitest.config.mts) names the base test database and worker count
     const url = new URL(String(project.config.env.DATABASE_URL));
@@ -65,6 +92,12 @@ export default async function setup(project: TestProject) {
         await client.connect();
     } catch (error) {
         throw new Error(`Service tests need Postgres at ${url.host} — run \`docker compose up -d\` first`, { cause: error });
+    }
+    try {
+        await holdRunLock(server.toString(), name);
+    } catch (error) {
+        await client.end();
+        throw error;
     }
     try {
         const { rows: existingRows } = await client.query<{ datname: string }>(
@@ -133,4 +166,12 @@ export default async function setup(project: TestProject) {
     } finally {
         await client.end();
     }
+
+    // Teardown, after every project of the run: release the lock (a second call finds it gone)
+    return async () => {
+        const holder = globalThis as LockHolder;
+        const lock = holder[runLock];
+        delete holder[runLock];
+        await (await lock?.catch(() => undefined))?.end();
+    };
 }

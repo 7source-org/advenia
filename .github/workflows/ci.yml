@@ -148,6 +148,15 @@ jobs:
         env:
           E2E_BASE_URL: http://localhost:3000
 
+      # The container logged every /api/v1 status the tests met that its OpenAPI operation leaves out
+      # (API_CHECK_DOCUMENTED_STATUS in tests/e2e/server.env; locally, tests/e2e/setup/global-teardown.ts)
+      - name: Responses documented in OpenAPI
+        run: |
+          if docker logs app 2>&1 | grep -o 'undocumented API response status: [^"]*' | sort -u | grep .; then
+            echo "Add these responses to the routes' openapi.ts." >&2
+            exit 1
+          fi
+
       # SIGTERM → readiness 503, drain, running jobs finish, connections closed (src/lib/shutdown.ts)
       - name: Graceful shutdown
         run: |

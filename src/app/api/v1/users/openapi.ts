@@ -57,6 +57,7 @@ registry.registerPath({
         401: error("Missing or invalid credentials"),
         403: error("Missing permission or API key scope"),
         409: error("EMAIL_TAKEN: a user with this e-mail already exists"),
+        422: error("IDEMPOTENCY_KEY_REUSED: the Idempotency-Key was used with a different request"),
     },
 });
 
@@ -117,6 +118,7 @@ registry.registerPath({
         404: error("User not found"),
         409: error("LAST_ADMIN: the last active Instance administrator can't be removed or deactivated"),
         412: error("STALE_RESOURCE: the user changed since your If-Match version"),
+        422: error("IDEMPOTENCY_KEY_REUSED: the Idempotency-Key was used with a different request"),
     },
 });
 

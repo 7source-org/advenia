@@ -84,8 +84,9 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   never secrets or internal fields (`select` explicitly in the service).
 - **No breaking changes in `/api/v1` from 1.0.0 on** (removing or renaming fields, changing types or semantics): add a
   field or an endpoint, or create `/api/v2/...` for that resource. Before 1.0.0, see Versioning above.
-- Tests (`tests/e2e/specs/`): success, 400, 401 (`storageState: { cookies: [], origins: [] }`), 403/404 for another
-  user's data, 412 on a stale `If-Match` for updates, and an API key when relevant.
+- Tests (`tests/e2e/specs/`): success, 400, 403/404 for another user's data, 412 on a stale `If-Match` for updates, and
+  an API key when relevant. `api-denials.spec.ts` already covers 401 for every authenticated operation and
+  `403 SESSION_REQUIRED` for every `sessionOnly` one, and the e2e run fails on any status missing from `openapi.ts`.
 - **Inbound webhooks**: `/api/v1/webhooks/<provider>` with `apiHandler({ route, auth: false })`; verify the provider's
   signature (secret in `env`), make processing idempotent (store the event id), respond fast and do the heavy work in
   the service or a job.

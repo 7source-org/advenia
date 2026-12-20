@@ -3,8 +3,10 @@ import type { Permission } from "@/lib/auth/permissions";
 import { z } from "zod";
 import { corsHeaders } from "@/lib/api/cors";
 import { ApiError, toErrorResponse } from "@/lib/api/errors";
+import { checkDocumentedStatus } from "@/lib/api/documented-status";
 import { claimIdempotencyKey, completeIdempotencyKey } from "@/lib/api/idempotency";
 import { API_KEY_HEADER, type Actor, getRequestActor } from "@/lib/auth";
+import { env } from "@/lib/env";
 import { getLogger } from "@/lib/logger";
 import { metrics } from "@/lib/metrics";
 import { DEFAULT_RATE_LIMIT, type RateLimitOptions, consumeRateLimit, getClientIp } from "@/lib/rate-limit";
@@ -105,6 +107,8 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
                 log.error({ err: error, route }, "failed to store idempotent response"),
             );
         }
+
+        if (env.API_CHECK_DOCUMENTED_STATUS) await checkDocumentedStatus(log, route, request.method, response.status);
 
         if (cors) for (const [name, value] of Object.entries(corsHeaders(request) ?? {})) response.headers.set(name, value);
 

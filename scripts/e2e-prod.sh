@@ -8,6 +8,15 @@
 # seeded database.
 set -euo pipefail
 
+# One run at a time per checkout: a second one would rebuild `.next` under the first, and the two suites together
+# overload the machine into timeouts. Released when this script ends, however it ends.
+LOCK_FILE="${TMPDIR:-/tmp}/advenia-e2e-$(pwd | cksum | cut -d' ' -f1).lock"
+exec 9> "${LOCK_FILE}"
+if ! flock -n 9; then
+    echo "Another test:e2e:prod run is in progress in this checkout: wait for it to finish instead of starting a second one." >&2
+    exit 1
+fi
+
 SKIP_BUILD="${E2E_SKIP_BUILD:-0}"
 PW_ARGS=()
 PREVIOUS=""
@@ -90,4 +99,4 @@ for _ in $(seq 1 60); do
 done
 curl -fs "${BASE_URL}/api/health" > /dev/null || { echo "The server did not answer in 60s (.next/e2e-server.log)." >&2; exit 1; }
 
-E2E_BASE_URL="${BASE_URL}" npx playwright test ${PW_ARGS[@]+"${PW_ARGS[@]}"}
+E2E_BASE_URL="${BASE_URL}" E2E_SERVER_LOG=.next/e2e-server.log npx playwright test ${PW_ARGS[@]+"${PW_ARGS[@]}"}

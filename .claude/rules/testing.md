@@ -56,6 +56,13 @@ paths:
 - Services: with a remote Docker daemon (`DOCKER_HOST=tcp://<host>:2375`) the compose ports open on that host, and
   `npm run setup` writes those URLs into `.env`. When a `localhost:<port>` does not answer, reach the service at
   `<host>:<port>` (Mailpit for e2e: `E2E_MAILPIT_URL=http://<host>:8025`).
+- A Playwright failure: read its `error-context.md` in `tests/e2e/test-results/<test>/` first (the error and the
+  page's accessibility snapshot, as text); open the `test-failed-*.png` screenshot only when layout matters, since one
+  image costs more context than the whole snapshot.
+- Every `/api/v1` status the suite meets must be in the route's OpenAPI responses: the test server logs any other
+  (`API_CHECK_DOCUMENTED_STATUS`) and the run fails in its teardown, listing them. `api-denials.spec.ts` sends every
+  authenticated operation a signed-out request (401) and every session-only one an API key (403 `SESSION_REQUIRED`),
+  generated from the OpenAPI document and the route files.
 - A Playwright failure outside the change under test: repeat the test (`--repeat-each`). If it fails again, it is a
   real bug. An entry seen a second time gets its cause found: fix it, or open a
   ticket and link it from the entry.

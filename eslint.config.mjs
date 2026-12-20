@@ -20,6 +20,24 @@ const __dirname = path.dirname(__filename);
 // that entry out and use @typescript-eslint/eslint-plugin directly.
 const nextConfigWithoutTS = nextConfig.filter((c) => !Object.prototype.hasOwnProperty.call(c.plugins ?? {}, "@typescript-eslint"));
 
+// Dates people read go through next-intl's formatter in their time zone (.claude/rules/i18n.md): ISO slices, a "Z"
+// glued on and toLocale*String show UTC or the browser's zone instead. Time zone conversion lives in zoned-time.ts.
+const noRawDates = [
+    {
+        selector:
+            'CallExpression[callee.property.name=/^(slice|substring|substr|split)$/][callee.object.callee.property.name="toISOString"]',
+        message: "Format dates with useFormatter/getFormatter in the person's time zone, not by slicing an ISO string.",
+    },
+    {
+        selector: "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/]",
+        message: "Format dates and numbers with useFormatter/getFormatter (the person's language and time zone).",
+    },
+    {
+        selector: 'BinaryExpression[operator="+"][right.value=/^(:00)?Z$/]',
+        message: 'Appending "Z" reads a typed time as UTC: convert it with src/components/assistant/zoned-time.ts.',
+    },
+];
+
 const noDirectRoleChecks = [
     {
         selector: "MemberExpression[object.name='actor'][property.name='role']",
@@ -243,6 +261,12 @@ const config = [
         },
     },
     {
+        // Client helpers beside the screens follow the same date rule as the screens (see the next block)
+        files: ["src/components/**/*.ts"],
+        ignores: ["src/components/ui/**", "src/components/assistant/zoned-time.ts", "src/**/*.test.ts"],
+        rules: { "no-restricted-syntax": ["error", ...noDirectRoleChecks, ...noRawDates] },
+    },
+    {
         files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
         ignores: ["src/components/ui/**", "src/app/global-error.tsx"],
         rules: {
@@ -252,6 +276,7 @@ const config = [
             "no-restricted-syntax": [
                 "error",
                 ...noDirectRoleChecks,
+                ...noRawDates,
                 {
                     selector: String.raw`JSXAttribute[name.name="className"] Literal[value=/(^|\s|:)(bg|text|border|ring|fill|stroke|outline|divide|from|via|to|shadow|decoration|accent|caret|placeholder)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(-\d{2,3})?(\/\d+)?(\s|$)/]`,
                     message: "Use theme tokens (bg-primary, text-muted-foreground...) instead of fixed colors.",
