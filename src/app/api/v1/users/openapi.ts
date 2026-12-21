@@ -127,9 +127,15 @@ registry.registerPath({
     path: "/api/v1/me",
     tags: ["Users"],
     summary: "Current user (owner of the session or API key)",
+    description:
+        "Validate the current session and renew it when due. Send only the session cookie for this flow. Check authenticatedVia is session. Store all Set-Cookie updates before the next request. A pending second factor, expired or revoked session returns 401.",
     security: authenticated,
     responses: {
-        200: json("Authenticated user", Me),
+        200: {
+            ...json("Authenticated user", Me),
+            headers: { "Set-Cookie": { description: "Session updates when renewal is due", schema: { type: "string" } } },
+        },
+        403: error("Untrusted Expo origin or insufficient API key scope"),
         401: error("Missing or invalid credentials"),
     },
 });

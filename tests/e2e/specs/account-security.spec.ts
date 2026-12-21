@@ -30,6 +30,7 @@ test("two-factor authentication: turn on, sign in with the app code or a backup 
     await other.getByLabel("Password").fill(user.password);
     await other.getByRole("button", { name: "Sign in" }).click();
     await expect(other).toHaveURL(/\/two-factor\?callbackUrl=%2Fsettings/);
+    expect((await other.request.get("/api/v1/me", { headers: { "expo-origin": "advenia://" } })).status()).toBe(401);
     await other.getByLabel("Authentication code").fill("000000");
     await other.getByRole("button", { name: "Verify" }).click();
     await expect(other.getByText("Invalid code. Try again.")).toBeVisible();
@@ -73,7 +74,7 @@ test("active sessions: see where you're signed in and sign other devices out", a
     // One device
     await page.getByRole("button", { name: "Sign out Safari on iOS" }).click();
     await expect(page.getByText("Device signed out")).toBeVisible();
-    expect((await phone.request.get("/api/v1/me")).status()).toBe(401);
+    expect((await phone.request.get("/api/v1/me", { headers: { "expo-origin": "advenia://" } })).status()).toBe(401);
     expect((await laptop.request.get("/api/v1/me")).status()).toBe(200);
 
     // Every other device

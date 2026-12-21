@@ -32,7 +32,8 @@ registry.registerComponent("securitySchemes", "sessionCookie", {
     type: "apiKey",
     in: "cookie",
     name: "better-auth.session_token",
-    description: "Browser session of a signed-in user.",
+    description:
+        "Better Auth session. Over HTTPS the cookie name has the __Secure- prefix. Expo sends Cookie and expo-origin: advenia://. Persist every Set-Cookie update separately for this Instance, including expirations.",
 });
 
 /** `security` of authenticated routes: API key or session. Use in every registerPath of /api/v1. */
@@ -46,7 +47,7 @@ export async function generateOpenApiDocument() {
             title: env.NEXT_PUBLIC_APP_NAME,
             version,
             description:
-                "Every feature of the app is available through this API (v1). Authenticate with an API key (`x-api-key` header) or a browser session.",
+                "Every feature of the app is available through this API (v1). Authenticate with an API key (`x-api-key` header) or a signed-in session.",
         },
         servers: [{ url: env.NEXT_PUBLIC_APP_URL }],
     });

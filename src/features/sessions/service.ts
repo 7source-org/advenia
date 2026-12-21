@@ -39,3 +39,9 @@ export async function revokeOtherSessions(actor: Actor) {
     await audit({ action: "session.revoke-others", userId: actor.userId, metadata: { count } });
     return { revoked: count };
 }
+
+export async function signOutCurrentSession(actor: Actor) {
+    assertInteractive(actor);
+    await db.session.deleteMany({ where: { id: actor.sessionId, userId: actor.userId } });
+    await audit({ action: "session.sign-out", userId: actor.userId });
+}

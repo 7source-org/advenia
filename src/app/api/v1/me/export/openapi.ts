@@ -28,7 +28,7 @@ registry.registerPath({
     summary: "Delete the current user's account (right to erasure)",
     description:
         'Irreversible. Only with a signed-in session (not with an API key); send the account e-mail to confirm. Removes every Link of the user\'s Person as removing a Person from a Church does (its serving and leader marks, what the Church kept, the webhook deliveries naming the person), sending `person.removed` (`{ personId, churchId }`, "erase what you hold about this person") to every Church where the user had a Link; then the Person, the avatar and the login go. The audit history stays, without personal data.',
-    security: authenticated,
+    security: [{ sessionCookie: [] }],
     request: { body: { content: { "application/json": { schema: DeleteAccount } } } },
     responses: {
         204: { description: "Account deleted" },

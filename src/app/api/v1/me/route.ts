@@ -21,7 +21,7 @@ export const PATCH = apiHandler({ route: "/api/v1/me" }, async (request, { actor
     return me(actor);
 });
 
-export const DELETE = apiHandler({ route: "/api/v1/me" }, async (request, { actor }) => {
+export const DELETE = apiHandler({ route: "/api/v1/me", sessionOnly: true, idempotency: false }, async (request, { actor }) => {
     const input = deleteAccountSchema(await getTranslations({ locale: "en", namespace: "Validation" })).parse(await request.json());
     await deleteAccount(actor, input);
     return new NextResponse(null, { status: 204 });

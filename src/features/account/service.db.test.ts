@@ -5,7 +5,7 @@ import { updatePerson } from "@/features/persons/service";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { createWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
 import { db } from "@/lib/db";
-import { apiKeyActorFor, createChurchRow, linkLogin, ministryRow, regularLogin } from "@test/db/factories";
+import { apiKeyActorFor, instanceAdministrator, createChurchRow, linkLogin, ministryRow, regularLogin } from "@test/db/factories";
 import { deleteAccount, exportAccountData } from "./service";
 
 describe("exportAccountData", () => {
@@ -212,4 +212,9 @@ it("account export resolves an actor separately in each Church after their remov
     const second = exported.links.find((block) => block.church.id === norte.id)!;
     expect(first.history.find((entry) => entry.action === "person.update")?.actor).toEqual({ kind: "removed", name: null });
     expect(second.history.find((entry) => entry.action === "person.update")?.actor).toEqual({ kind: "person", name: "Church actor" });
+});
+
+it("keeps the last Instance administrator even after e-mail confirmation", async () => {
+    const { login, actor } = await instanceAdministrator();
+    await expect(deleteAccount(actor, { confirmEmail: login.email })).rejects.toMatchObject({ status: 409, code: "LAST_ADMIN" });
 });

@@ -108,6 +108,9 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
             );
         }
 
+        if (!response.headers.has("Cache-Control") && (route === "/api/v1/me" || route.startsWith("/api/v1/me/")))
+            response.headers.set("Cache-Control", "private, no-store");
+
         if (env.API_CHECK_DOCUMENTED_STATUS) await checkDocumentedStatus(log, route, request.method, response.status);
 
         if (cors) for (const [name, value] of Object.entries(corsHeaders(request) ?? {})) response.headers.set(name, value);

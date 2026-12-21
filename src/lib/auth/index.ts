@@ -58,7 +58,10 @@ const adminPlugin = admin({ defaultRole: "user", adminRoles: ["admin"] });
  */
 const ADMIN_PATHS = Object.values(adminPlugin.endpoints).map(({ path }) => path);
 
+const nativeOrigin = "advenia://";
+
 export const auth = betterAuth({
+    trustedOrigins: [nativeOrigin],
     appName: env.NEXT_PUBLIC_APP_NAME,
     baseURL: env.BETTER_AUTH_URL,
     secret: env.BETTER_AUTH_SECRET,
@@ -243,7 +246,7 @@ export async function requireActor(): Promise<Actor> {
  */
 export async function getRequestActor(request: Request): Promise<Actor | null> {
     const key = request.headers.get(API_KEY_HEADER);
-    if (key) {
+    if (key !== null) {
         const result = await auth.api.verifyApiKey({ body: { key } });
         if (!result.valid || !result.key) return null;
 
@@ -254,6 +257,12 @@ export async function getRequestActor(request: Request): Promise<Actor | null> {
             (API_SCOPES as readonly string[]).includes(scope),
         );
         return { userId: result.key.referenceId, role: toRole(owner.role), via: "apiKey", apiKeyId: result.key.id, scopes };
+    }
+    // Expo supplies its scheme separately. Never let it override a browser Origin.
+    const expo = request.headers.get("expo-origin");
+    const origin = request.headers.get("origin");
+    if (expo !== null && (expo !== nativeOrigin || (origin !== null && origin !== new URL(env.BETTER_AUTH_URL).origin))) {
+        throw ApiError.forbidden("Untrusted app origin");
     }
     const session = await getSession();
     return session ? sessionActor(session.user, session.session.id) : null;
