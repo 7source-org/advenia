@@ -591,6 +591,9 @@ export function specsOf(available: Tool[]): ToolSpec[] {
     }));
 }
 
+/** What a model may be offered, fullest first: every tool, or only the reads when its window cannot hold them all. */
+export const toolTiers = (tools: Tool[]) => [tools, tools.filter((tool) => tool.impact === "read")];
+
 const words = (text: string) => normalize(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 /** The least share of the Person's message an action's quote must be. */
 const groundingShare = 0.6;

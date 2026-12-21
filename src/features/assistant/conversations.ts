@@ -24,7 +24,7 @@ import { chatScope } from "./usage";
 import { classify, outputOf, streamAI, StreamInterrupted, windowOf, type ChatTurn } from "./gateway";
 import { admit, countStrike, undoStrike } from "./safeguards";
 import { normalize, asksForCredentials, screen, type Screening } from "./screening";
-import { runTool, specsOf, toolsFor, type Tool } from "./tools";
+import { runTool, specsOf, toolsFor, toolTiers, type Tool } from "./tools";
 import { inGroup, narrow, type GroupTurn } from "./group-scope";
 import type { ApprovalMode } from "./operations";
 import {
@@ -558,9 +558,7 @@ async function* answer({
     let flushed = Date.now();
     let suffix: string | undefined;
     try {
-        // What a model is offered: every tool the Person may use or, when its window cannot hold them all, the reads.
-        const allowed = narrow(toolsFor(await toolContext(actor, setting, current)), group);
-        const tiers = [allowed, allowed.filter((tool) => tool.impact === "read")].map((tools) => {
+        const tiers = toolTiers(narrow(toolsFor(await toolContext(actor, setting, current)), group)).map((tools) => {
             const specs = specsOf(tools);
             if (identity.knowledge && !group?.operations.length && !group?.ministryIds.length)
                 specs.unshift({

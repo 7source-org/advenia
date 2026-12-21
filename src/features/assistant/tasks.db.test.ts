@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { assistantInstance, assistantPerson, collect, replies, call } from "@test/db/assistant";
+import { assistantInstance, assistantPerson, collect, replies, call, offered } from "@test/db/assistant";
 import { stream } from "@/lib/integrations/ai/client";
 import {
     updateChurchAssistant,
@@ -99,4 +99,17 @@ it("checks the current monthly budget before resuming and still allows cancellat
     await collect(sendMessage(actor, linkId, conversation.id, { content: "Show my Assignments" }));
     await expect(controlTask(actor, linkId, id, { action: "resume" })).rejects.toMatchObject({ code: "AI_BUDGET_SUSPENDED" });
     expect(await controlTask(actor, linkId, id, { action: "cancel" })).toMatchObject({ status: "cancelled" });
+});
+
+it("plans with the read tools alone when the model's window cannot hold them all", async () => {
+    await assistantInstance([{ id: "main" }]);
+    const { actor, linkId } = await assistantPerson();
+    const requests = replies([call("ministries")], ["Here they are."]);
+    const { id: conversationId } = await createConversation(actor, linkId, {});
+    await collect(sendMessage(actor, linkId, conversationId, { content: "List our Church ministries", background: true }));
+    const { id } = (await listTasks(actor, linkId, page)).data[0]!;
+    for (const revision of [0, 1, 2]) await runTaskStep({ id, revision });
+    expect(await getTask(actor, linkId, id)).toMatchObject({ status: "complete", count: 1, answer: "Here they are." });
+    expect(offered(requests[0]!)).toContain("ministries");
+    expect(offered(requests[0]!)).not.toContain("publish_month");
 });

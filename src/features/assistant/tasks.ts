@@ -11,7 +11,7 @@ import { assertWithinBudget, chatScope } from "./usage";
 import { type ToolCall, type ChatTurn, classify, streamAI, windowOf, outputOf } from "./gateway";
 import { estimateTokens, fitContext } from "./budget";
 import { frame, data as framedData } from "./framing";
-import { toolsFor, specsOf, runTool, type ToolRun } from "./tools";
+import { toolsFor, toolTiers, specsOf, runTool, type ToolRun } from "./tools";
 import { captureReceipt, type ToolReceipt, operationOf, type ToolContext } from "./toolkit";
 import { proposeConfirmation } from "./confirmations";
 import { admit } from "./safeguards";
@@ -304,20 +304,24 @@ async function planNext(row: AssistantTask, plan: Plan, setting: Setting, contex
           "</data>"
         : "";
     const system = frame({ identity, locale, churchName: access.churchName, preferences: access.preferences, page: [] }) + summary;
-    const tools = specsOf(toolsFor(context));
+    const tiers = toolTiers(toolsFor(context)).map((tools) => {
+        const specs = specsOf(tools);
+        return { specs, tokens: estimateTokens(JSON.stringify(specs)) };
+    });
     const run = streamAI(
         (model) => {
             const window = windowOf(model),
                 output = outputOf(model);
-            const reserve = estimateTokens(JSON.stringify(tools));
-            const fitted = fitContext({ window, output, reserve, system, history: [], current: instructions(row, plan) });
-            if (!fitted) return null;
-            const messages: ChatTurn[] = [...fitted.messages, ...plan.exchange];
-            while (estimateTokens(JSON.stringify(messages)) + reserve + output + estimateTokens(system) > window) {
-                if (messages.length <= fitted.messages.length + 2) return null;
-                messages.splice(fitted.messages.length, 2);
+            for (const { specs, tokens: reserve } of tiers) {
+                const fitted = fitContext({ window, output, reserve, system, history: [], current: instructions(row, plan) });
+                if (!fitted) continue;
+                const start = fitted.messages.length;
+                const messages: ChatTurn[] = [...fitted.messages, ...plan.exchange];
+                const over = () => estimateTokens(JSON.stringify(messages)) + reserve + output + estimateTokens(system) > window;
+                while (over() && messages.length > start + 2) messages.splice(start, 2);
+                if (!over()) return { system, messages, maxOutputTokens: output, tools: specs };
             }
-            return { system, messages, maxOutputTokens: output, tools };
+            return null;
         },
         chatScope(context.actor, access.churchId, "conversation"),
     );
