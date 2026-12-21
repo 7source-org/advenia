@@ -138,10 +138,10 @@ test.describe("the Welcome phrase on signed-in screens", () => {
         await page.clock.install();
         await page.goto("/settings");
         await expectPhraseOf(page, "administration");
-        const shown = await phraseOf(page).locator("p").allTextContents();
+        const shown = await phraseOf(page).getByRole("paragraph").allTextContents();
 
         await page.clock.fastForward("12:00:00");
-        await expect(phraseOf(page).locator("p")).toHaveText(shown);
+        await expect(phraseOf(page).getByRole("paragraph")).toHaveText(shown);
 
         // The language switcher renders the page again: the phrase follows
         await page.getByRole("button", { name: "Change language" }).click();
@@ -159,7 +159,7 @@ test.describe("the Welcome phrase on signed-in screens", () => {
         const page = await context.newPage();
         await page.goto("/settings");
         await expectPhraseOf(page, "administration");
-        const shown = await phraseOf(page).locator("p").allTextContents();
+        const shown = await phraseOf(page).getByRole("paragraph").allTextContents();
         const { phrases } = await (await context.request.get("/api/v1/welcome-phrases?language=en&timeZone=UTC")).json();
         const { phrase } = phrases.find(({ subject }: { subject: string }) => subject === "administration");
 
@@ -178,7 +178,7 @@ test.describe("the Welcome phrase on signed-in screens", () => {
 
         await expect(page.getByRole("heading", { level: 1 })).toHaveText("Settings later");
         expect(replaced).toBe(true);
-        await expect(phraseOf(page).locator("p")).toHaveText(shown);
+        await expect(phraseOf(page).getByRole("paragraph")).toHaveText(shown);
         await context.close();
     });
 

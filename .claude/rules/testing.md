@@ -42,6 +42,12 @@ paths:
     - unique data (`Date.now()`), exact matchers when names overlap (`{ exact: true }`), and never assert exact global
       counts (such as unread notification totals) when background jobs (`notifications.dispatch`) can deliver rows
       concurrently — poll for the target `kind`/entity instead.
+    - **Locators**, in this order: (1) role, label or text (`getByRole`, `getByLabel`, `getByText`), which also check what
+      assistive technology gets; (2) the same, scoped to a region, row, list item or card (`filter`, `has`); (3) when
+      neither reaches it, look for the semantics the screen is missing (a named `section`, a label) and add them;
+      (4) `data-testid` (`getByTestId`) only for what has no useful semantics, such as a purely visual container. An
+      existing `data-slot` or state attribute, `html` and `canvas` are fine through `locator()`. Never CSS classes,
+      `:nth-*` or XPath (lint);
     - two-factor codes: `totp(secret)` (`tests/e2e/setup/totp.ts`) plays the authenticator app.
 - Before finishing: `npm run check:fix` (formats, fixes Markdown, then runs lint, typecheck and unit/architecture tests;
   CI runs `npm run check` with coverage); when services changed, also `npm run test:db`; for features, also the e2e

@@ -322,7 +322,7 @@ test.describe("Church switcher and last-used Church", () => {
         const mobileTrigger = page.getByRole("button", { name: /Switch Church/ });
         await expect(mobileTrigger).toHaveAccessibleName(/pending actions in another Church/);
         const dotBox = await mobileTrigger.locator("[data-pending-indicator='true']").boundingBox();
-        const nameBox = await mobileTrigger.locator("span.truncate").boundingBox();
+        const nameBox = await mobileTrigger.getByText(second.name, { exact: true }).boundingBox();
         expect(dotBox).not.toBeNull();
         expect(nameBox).not.toBeNull();
         expect(dotBox!.x).toBeLessThan(nameBox!.x);

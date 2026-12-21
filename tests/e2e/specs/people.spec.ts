@@ -1078,7 +1078,7 @@ test("a Church administrator downloads and prints a Person's data from Privacy",
     await expect(page.getByRole("heading", { name: "Export Reader’s data", exact: true })).toBeVisible();
     await expect(page.getByText("Private Church notes", { exact: true })).toBeVisible();
     await expect(page.getByText("Copied link", { exact: true })).toBeVisible();
-    await expect(page.locator(".privacy-export")).not.toContainText("link:");
+    await expect(page.getByRole("article")).not.toContainText("link:");
     await page.evaluate(() => {
         window.print = () => {
             document.documentElement.dataset.printRequested = "true";
@@ -1090,7 +1090,7 @@ test("a Church administrator downloads and prints a Person's data from Privacy",
     await expect(page.getByRole("button", { name: "Print / save PDF" })).toBeHidden();
     await expect(page.getByRole("heading", { name: "Export Reader’s data", exact: true })).toBeVisible();
     const paper = await page
-        .locator(".privacy-export")
+        .getByRole("article")
         .evaluate((node) => ({ color: getComputedStyle(node).color, background: getComputedStyle(node).backgroundColor }));
     expect(paper).toEqual({ color: "rgb(20, 37, 77)", background: "rgb(255, 255, 255)" });
     await administrator.context.close();

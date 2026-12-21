@@ -9,7 +9,7 @@ export async function expectPhraseOf(page: Page, subject: string, { language = "
     const { phrase, emoji, verse, reference, translation } = phrases.find((each: { subject: string }) => each.subject === subject);
 
     await expect(phraseOf(page)).toHaveCount(1);
-    await expect(phraseOf(page).locator("p")).toHaveText([`${phrase} ${emoji}`, `${verse} ${reference} (${translation})`]);
+    await expect(phraseOf(page).getByRole("paragraph")).toHaveText([`${phrase} ${emoji}`, `${verse} ${reference} (${translation})`]);
     await expect(phraseOf(page).locator("[aria-hidden='true']")).toHaveText(emoji);
-    await expect(phraseOf(page).locator("i")).toHaveText(verse);
+    await expect(phraseOf(page).getByText(verse, { exact: true })).toBeVisible();
 }

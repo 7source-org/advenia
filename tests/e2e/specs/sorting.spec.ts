@@ -10,7 +10,7 @@ test("lists sort on the server by clicking a column header", async ({ page, requ
     await expect(header).toHaveAttribute("aria-sort", "ascending");
     // The screen shows the same page the API returns for that sort
     const { data } = await (await request.get("/api/v1/users?sort=email:asc&pageSize=20")).json();
-    await expect(page.getByRole("row").locator("td:nth-child(2)")).toHaveText(data.map((user: { email: string }) => user.email));
+    await expect(page.getByRole("cell").filter({ hasText: "@" })).toHaveText(data.map((user: { email: string }) => user.email));
 
     await header.getByRole("button").click();
     await expect(page).toHaveURL(/sort=email%3Adesc/);

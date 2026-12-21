@@ -282,11 +282,11 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         await test.step("the desktop popup floats over the page without resizing it", async () => {
             await page.setViewportSize({ width: 1280, height: 800 });
             await page.goto(`/${church.slug}`);
-            const before = await page.locator("main main").boundingBox();
+            const before = await page.getByRole("main").getByRole("main").boundingBox();
             await launcher.click();
             await expect(popup).toHaveAttribute("aria-modal", "false");
             await expect(composer).toBeFocused();
-            expect(await page.locator("main main").boundingBox()).toEqual(before);
+            expect(await page.getByRole("main").getByRole("main").boundingBox()).toEqual(before);
 
             ai.plays.push({ chunks: ["Hello ", "from Daniel."] });
             await send("What is on Sabbath?");
@@ -701,7 +701,7 @@ test("Instance administrators keep the official guides current, and the assistan
             expect((await machine.get(guides, { headers: { "x-api-key": key } })).status()).toBe(403);
             await machine.dispose();
             await page.goto("/churches/ai");
-            const card = page.getByText("Official documentation", { exact: true }).locator("xpath=ancestor::*[@data-slot='card']");
+            const card = page.locator("[data-slot='card']", { has: page.getByText("Official documentation", { exact: true }) });
             await card.getByRole("button", { name: "Refresh guides" }).click();
             await expect(page.getByText("Refresh started.", { exact: false })).toBeVisible();
             await expect

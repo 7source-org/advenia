@@ -158,6 +158,14 @@ const config = [
             "@typescript-eslint/no-floating-promises": "error",
             "playwright/no-conditional-expect": "off",
             "playwright/no-conditional-in-test": "off",
+            // styling and structure change without the behavior changing (.claude/rules/testing.md, Locators)
+            "no-restricted-syntax": [
+                "error",
+                {
+                    selector: String.raw`CallExpression[callee.property.name="locator"] > Literal.arguments[value=/^[^\[]*\.[a-z_-]|\]\.[a-z_-]|:nth-|^(xpath=|\.\.|\x2F\x2F)/i]`,
+                    message: "Locate by role, label or text, not by CSS class, position or XPath (.claude/rules/testing.md).",
+                },
+            ],
         },
     },
     {
