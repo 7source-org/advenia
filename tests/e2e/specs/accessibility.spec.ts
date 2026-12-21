@@ -46,6 +46,8 @@ for (const colorScheme of ["light", "dark"] as const) {
             test(`${path} has no WCAG violations`, async ({ page }) => {
                 await page.goto(path);
                 await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible();
+                // A best practice the WCAG scan leaves out: screen readers jump to one main landmark
+                await expect(page.getByRole("main")).toHaveCount(1);
                 await expectAccessible(page);
             });
         }

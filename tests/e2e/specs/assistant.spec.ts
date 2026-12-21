@@ -282,11 +282,11 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         await test.step("the desktop popup floats over the page without resizing it", async () => {
             await page.setViewportSize({ width: 1280, height: 800 });
             await page.goto(`/${church.slug}`);
-            const before = await page.getByRole("main").getByRole("main").boundingBox();
+            const before = await page.getByRole("main").boundingBox();
             await launcher.click();
             await expect(popup).toHaveAttribute("aria-modal", "false");
             await expect(composer).toBeFocused();
-            expect(await page.getByRole("main").getByRole("main").boundingBox()).toEqual(before);
+            expect(await page.getByRole("main").boundingBox()).toEqual(before);
 
             ai.plays.push({ chunks: ["Hello ", "from Daniel."] });
             await send("What is on Sabbath?");
