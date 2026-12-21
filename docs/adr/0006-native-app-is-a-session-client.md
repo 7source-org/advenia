@@ -10,18 +10,18 @@ versions and enabled sign-in methods. The logo is always Advenia's: an Instance 
 
 ## Consequences
 
-- How the session reaches a native client (Better Auth's `bearer` or Expo plugin, or another) is chosen in the app
-  project; until then nothing may depend on cookies, browser redirects or form CSRF to work, and `apiHandler` will accept
-  a non-cookie session when the app arrives.
+- The app selected Better Auth's Expo plugin and SecureStore for the pilot. Expose password sign-in,
+  second factor and session management under `/api/v1`. The app manages session cookies without a browser.
+  Web sign-in methods remain available on the web. See the native pilot contract.
 - Links sent by e-mail (Invitation, Consent request, "manage consent", password reset) stay web pages that work in any
   browser; the app may later open them through universal / app links, the web page always the fallback. Their actions
   (accept or decline an Invitation, give or refuse consent) also exist in `/api/v1`, authenticated by the link's token,
   and an acceptance that creates a login returns a session the app can use.
 - `/api/v1` never breaks from 1.0.0 on (already a rule, and the app comes after it): an app release must work against Instances of different versions, and reads
   the versions from `GET /api/v1/instance` to warn when an Instance is too old.
-- Required of Notifications once the app exists: push to the app, with a device registered per session and dropped
-  when the session ends. Until then in-app Notifications are read through `/api/v1` (list, unread count, mark as
-  read); push and device registration arrive with the app project, which also picks the push provider.
+- The app ruled out remote push and device registration to keep Instances independent. It reads the
+  existing inbox, syncs on open and schedules local alerts from the Instance's upcoming Reminders.
+  Delivery can lag behind changes made elsewhere until the next successful sync.
 
 ## Considered Options
 
