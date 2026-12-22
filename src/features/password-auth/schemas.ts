@@ -38,3 +38,8 @@ export const secondFactorSchema = (t: ValidationT) =>
     });
 export type SecondFactor = z.infer<ReturnType<typeof secondFactorSchema>>;
 export const secondFactorOutcome = z.object({ status: z.literal("authenticated") }).meta({ id: "SecondFactorOutcome" });
+
+export const passwordChangeSchema = (t: ValidationT) =>
+    z.object({ currentPassword: signInSchema(t).shape.password, newPassword: newPassword(t) });
+export type PasswordChange = z.infer<ReturnType<typeof passwordChangeSchema>>;
+export const passwordChanged = z.object({ status: z.literal("authenticated") }).meta({ id: "PasswordChangeOutcome" });

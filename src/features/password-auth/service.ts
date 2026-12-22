@@ -1,11 +1,12 @@
+import { audit } from "@/lib/audit";
 import { parseCookies } from "better-auth/cookies";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
-import { API_KEY_HEADER, auth, checkAppOrigin } from "@/lib/auth";
+import { type Actor, API_KEY_HEADER, auth, checkAppOrigin } from "@/lib/auth";
 import { SECOND_FACTOR_LOCKOUT_SECONDS } from "@/lib/auth/constants";
-import type { SignInInput } from "@/lib/auth/schemas";
+import type { ForgotPasswordInput, SignInInput } from "@/lib/auth/schemas";
 import { env } from "@/lib/env";
-import type { PasswordResult, Registration, SecondFactor } from "./schemas";
+import type { PasswordChange, PasswordResult, Registration, SecondFactor } from "./schemas";
 
 const authResponse = z.object({
     code: z.string().optional(),
@@ -89,4 +90,27 @@ async function authenticate(
         return { outcome: { status: "secondFactorRequired" }, cookies: response.headers.getSetCookie() };
     }
     return authenticated(response, data.token);
+}
+
+export async function requestPasswordReset({ email }: ForgotPasswordInput, headers: Headers) {
+    const { response } = await postAuth("request-password-reset", { email, redirectTo: "/reset-password" }, headers);
+    if (response.status === 403) throw ApiError.forbidden("Untrusted origin", "UNTRUSTED_APP_ORIGIN");
+    if (!response.ok) throw new Error("Unexpected password recovery response");
+}
+
+export async function changePassword(
+    actor: Actor,
+    { currentPassword, newPassword }: PasswordChange,
+    headers: Headers,
+): Promise<PasswordResult> {
+    if (actor.via !== "session" || !actor.sessionId) throw ApiError.forbidden("A signed-in session is required", "SESSION_REQUIRED");
+    const session = await auth.api.getSession({ headers });
+    if (session?.session.id !== actor.sessionId || session.user.id !== actor.userId) throw ApiError.unauthorized();
+    const { response, data } = await postAuth("change-password", { currentPassword, newPassword, revokeOtherSessions: true }, headers);
+    if (data.code === "INVALID_PASSWORD" || data.code === "CREDENTIAL_ACCOUNT_NOT_FOUND")
+        throw ApiError.unauthorized("Invalid current password", "INVALID_CREDENTIALS");
+    if (response.status === 401) throw ApiError.unauthorized();
+    const result = authenticated(response, data.token);
+    await audit({ action: "password.change", userId: actor.userId });
+    return result;
 }

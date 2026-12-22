@@ -1,6 +1,9 @@
+import { forgotPasswordSchema } from "@/lib/auth/schemas";
 import { z } from "zod";
 import {
     secondFactorOutcome,
+    passwordChangeSchema,
+    passwordChanged,
     secondFactorSchema,
     registrationOutcome,
     registrationSchema,
@@ -94,5 +97,45 @@ registry.registerPath({
             "Wrong or used code (INVALID_SECOND_FACTOR_CODE). For a missing, expired, invalid, consumed or exhausted challenge (INVALID_SECOND_FACTOR_CHALLENGE), restart password sign-in. Invalid API key (UNAUTHORIZED).",
         ),
         403: error("Disabled login (LOGIN_DISABLED) or API key supplied (SESSION_REQUIRED)"),
+    },
+});
+
+registry.registerPath({
+    ...common,
+    path: "/api/v1/auth/request-password-reset",
+    summary: "Request a password reset by email",
+    description:
+        transport +
+        " Open the emailed link in a browser on this Instance to set a password, including a first password for a web provider login with registration closed. Completing the reset revokes all sessions. After a lost response, repeating the request can send another email and consumes the same rate limit as the web form.",
+    request: {
+        ...common.request,
+        body: { required: true, content: json(forgotPasswordSchema(validation).meta({ id: "PasswordResetRequest" })) },
+    },
+    responses: {
+        ...failures,
+        204: { description: "Request accepted whether or not the address exists", headers: noStore },
+        401: error("Invalid API key (UNAUTHORIZED)"),
+        403: error("Untrusted origin (UNTRUSTED_APP_ORIGIN) or API key supplied (SESSION_REQUIRED)"),
+    },
+});
+
+registry.registerPath({
+    ...common,
+    path: "/api/v1/auth/change-password",
+    security: [{ sessionCookie: [] }],
+    summary: "Change the current login's password",
+    description:
+        "Send this Instance's session cookie and expo-origin: advenia:// from Expo. A successful change revokes all previous sessions, including the caller's. Store the replacement cookies before the next request. Responses are never replayed. If the response is lost, sign in again.",
+    request: {
+        ...common.request,
+        body: { required: true, content: json(passwordChangeSchema(validation).meta({ id: "PasswordChange" })) },
+    },
+    responses: {
+        ...failures,
+        200: { description: "Authenticated with a replacement session", headers, content: json(passwordChanged) },
+        401: error(
+            "Invalid current password or no password set (INVALID_CREDENTIALS), missing or revoked session or invalid API key (UNAUTHORIZED)",
+        ),
+        403: error("Untrusted origin (UNTRUSTED_APP_ORIGIN), disabled login (LOGIN_DISABLED) or API key supplied (SESSION_REQUIRED)"),
     },
 });

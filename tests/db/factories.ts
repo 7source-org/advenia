@@ -302,3 +302,14 @@ export const answer = (
     assignment: { key: { serviceId: string; ministryId: string }; id: string; publishedAt: string },
     response: "confirm" | "decline",
 ) => respondToAssignment(context, assignment.key, assignment.id, { response, publishedAt: assignment.publishedAt });
+
+/** An existing session for a login whose only sign-in method is a web provider. */
+export async function providerOnlyLogin(email: string) {
+    const device = await signedInLogin({ email });
+    await db.account.updateMany({
+        where: { userId: device.login.id, providerId: "credential" },
+        data: { providerId: "google", password: null },
+    });
+    await db.user.update({ where: { id: device.login.id }, data: { locale: "es-419" } });
+    return device;
+}
