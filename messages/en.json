@@ -99,6 +99,8 @@
             "WEBHOOK_URL_NOT_ALLOWED": "Use an HTTPS URL with a public address",
             "WEBHOOK_NOT_FOUND": "Webhook endpoint not found",
             "WEBHOOK_DELIVERY_NOT_FOUND": "Delivery not found",
+            "INVALID_SECOND_FACTOR_CODE": "Invalid second factor code",
+            "INVALID_SECOND_FACTOR_CHALLENGE": "Sign in again to start a new challenge",
             "INVALID_CREDENTIALS": "Invalid e-mail or password",
             "LOGIN_DISABLED": "This login is disabled",
             "SIGN_UP_DISABLED": "Registration is closed",

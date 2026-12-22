@@ -99,6 +99,8 @@
             "WEBHOOK_URL_NOT_ALLOWED": "Usa una URL HTTPS con una dirección pública",
             "WEBHOOK_NOT_FOUND": "Endpoint de webhook no encontrado",
             "WEBHOOK_DELIVERY_NOT_FOUND": "Entrega no encontrada",
+            "INVALID_SECOND_FACTOR_CODE": "Código de autenticación no válido",
+            "INVALID_SECOND_FACTOR_CHALLENGE": "Inicia sesión de nuevo para comenzar otra verificación",
             "INVALID_CREDENTIALS": "Correo electrónico o contraseña incorrectos",
             "LOGIN_DISABLED": "Este acceso está desactivado",
             "SIGN_UP_DISABLED": "El registro está cerrado",

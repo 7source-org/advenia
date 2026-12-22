@@ -1,11 +1,11 @@
-import { expect, test } from "@playwright/test";
+import { type Browser, expect, test } from "@playwright/test";
 import { totp } from "../setup/totp";
 import { newUserContext, signedInContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
-test("two-factor authentication: turn on, sign in with the app code or a backup code, turn off", async ({ browser, baseURL }) => {
-    const { context, user } = await newUserContext(browser, baseURL!);
+async function enroll(browser: Browser, baseURL: string) {
+    const { context, user } = await newUserContext(browser, baseURL);
     const page = await context.newPage();
 
     // Turn on: password → QR code (+ key) → first code → backup codes
@@ -23,15 +23,57 @@ test("two-factor authentication: turn on, sign in with the app code or a backup 
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByText("On", { exact: true })).toBeVisible();
 
+    return { context, user, page, secret, backupCodes };
+}
+
+test("Expo completes password challenges with either factor and opts into device trust", async ({ browser, baseURL }) => {
+    const { context, user, secret, backupCodes } = await enroll(browser, baseURL!);
+    await context.close();
     const native = await browser.newContext({ baseURL, ...signedOut });
-    const headers = { "expo-origin": "advenia://" };
-    const pending = await native.request.post("/api/v1/auth/sign-in", { headers, data: user });
-    expect(pending.status()).toBe(200);
-    expect(await pending.json()).toEqual({ status: "secondFactorRequired" });
+    const headers = { "expo-origin": "advenia://", "Idempotency-Key": crypto.randomUUID() };
+    const { request } = native;
+    const endpoint = "/api/v1/auth/second-factor";
+    const signIn = async () => (await request.post("/api/v1/auth/sign-in", { headers, data: user })).json();
+    const verify = (data: object) => request.post(endpoint, { headers, data });
+    const me = () => request.get("/api/v1/me", { headers });
+    const signOut = async () => expect((await request.delete("/api/v1/me/sessions/current", { headers })).status()).toBe(204);
+    const pending = { status: "secondFactorRequired" };
+    const authenticated = { status: "authenticated" };
+    const backup = { method: "backupCode", code: backupCodes[0], trustDevice: true };
+    const missing = await verify(backup);
+    expect(missing.status()).toBe(401);
+    expect((await missing.json()).error.code).toBe("INVALID_SECOND_FACTOR_CHALLENGE");
+    expect(missing.headers()["cache-control"]).toContain("no-store");
+    expect(await signIn()).toEqual(pending);
     expect((await native.cookies()).some((cookie) => cookie.name.endsWith(".two_factor"))).toBe(true);
-    expect((await native.request.get("/api/v1/me", { headers })).status()).toBe(401);
+    expect((await verify({ ...backup, trustDevice: "false" })).status()).toBe(400);
+    const wrong = await verify({ ...backup, code: "unused-invalid-code" });
+    expect(wrong.status()).toBe(401);
+    expect((await wrong.json()).error.code).toBe("INVALID_SECOND_FACTOR_CODE");
+    expect((await me()).status()).toBe(401);
+    const result = await verify({ method: "totp", code: totp(secret), trustDevice: false });
+    expect(result.status()).toBe(200);
+    expect(result.headers()["cache-control"]).toContain("no-store");
+    expect(await result.json()).toEqual(authenticated);
+    expect((await native.cookies()).some((cookie) => cookie.name.endsWith(".two_factor"))).toBe(false);
+    expect((await (await me()).json()).email).toBe(user.email);
+    await signOut();
+    expect(await signIn()).toEqual(pending);
+    expect(await (await verify(backup)).json()).toEqual(authenticated);
+    expect((await (await me()).json()).email).toBe(user.email);
+    await signOut();
+    expect(await signIn()).toEqual(authenticated);
     await native.close();
 
+    const fresh = await browser.newContext({ baseURL, ...signedOut });
+    expect(await (await fresh.request.post("/api/v1/auth/sign-in", { headers, data: user })).json()).toEqual(pending);
+    expect((await fresh.request.post(endpoint, { headers, data: backup })).status()).toBe(401);
+    expect((await fresh.request.get("/api/v1/me", { headers })).status()).toBe(401);
+    await fresh.close();
+});
+
+test("two-factor authentication: turn on, sign in with the app code or a backup code, turn off", async ({ browser, baseURL }) => {
+    const { context, user, page, secret, backupCodes } = await enroll(browser, baseURL!);
     // Sign in on another device: password, then the code from the app
     const other = await (await browser.newContext({ baseURL, ...signedOut })).newPage();
     await other.goto("/sign-in?callbackUrl=%2Fsettings");

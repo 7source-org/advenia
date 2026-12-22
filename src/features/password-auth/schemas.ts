@@ -25,3 +25,16 @@ export const signInOutcome = registrationOutcome
 
 export type Registration = z.infer<ReturnType<typeof registrationSchema>>;
 export type PasswordResult = { outcome: z.infer<typeof signInOutcome>; cookies: string[] };
+
+export const secondFactorSchema = (t: ValidationT) =>
+    z.object({
+        method: z.enum(["totp", "backupCode"]),
+        code: z
+            .string()
+            .trim()
+            .min(1, t("required"))
+            .max(64, t("maxLength", { max: 64 })),
+        trustDevice: z.boolean().optional(),
+    });
+export type SecondFactor = z.infer<ReturnType<typeof secondFactorSchema>>;
+export const secondFactorOutcome = z.object({ status: z.literal("authenticated") }).meta({ id: "SecondFactorOutcome" });

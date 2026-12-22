@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { registrationOutcome, registrationSchema, signInOutcome, signInSchema } from "@/features/password-auth/schemas";
+import {
+    secondFactorOutcome,
+    secondFactorSchema,
+    registrationOutcome,
+    registrationSchema,
+    signInOutcome,
+    signInSchema,
+} from "@/features/password-auth/schemas";
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
 
 const validation = ((key: string) => key) as never;
@@ -35,7 +42,7 @@ registry.registerPath({
     summary: "Sign in with e-mail and password",
     description:
         transport +
-        " Works with registration closed. verificationRequired resends the verification link. secondFactorRequired returns the pending Better Auth challenge cookie without personal access.",
+        " Works with registration closed. verificationRequired resends the verification link. secondFactorRequired returns the pending Better Auth challenge cookie without personal access. Complete it at POST /api/v1/auth/second-factor.",
     request: { ...common.request, body: { required: true, content: json(signInSchema(validation).meta({ id: "PasswordSignIn" })) } },
     responses: {
         ...failures,
@@ -62,5 +69,27 @@ registry.registerPath({
         401: error("Invalid API key (UNAUTHORIZED)"),
         403: error("Registration closed (SIGN_UP_DISABLED) or API key supplied (SESSION_REQUIRED)"),
         409: error("E-mail already in use when verification is optional (EMAIL_TAKEN)"),
+    },
+});
+
+registry.registerPath({
+    ...common,
+    path: "/api/v1/auth/second-factor",
+    summary: "Complete a password sign-in with TOTP or a single-use backup code",
+    description:
+        transport +
+        " After secondFactorRequired, send the pending two_factor cookie within 10 minutes. Use method totp for an authenticator code or backupCode for an unused backup code. Success clears the challenge and establishes the ordinary session. trustDevice defaults to false. If true, retain the trust_device cookie only for this Instance. Trusted password sign-ins rotate it and renew its 30-day lifetime. Enrollment and backup code management stay on the web.",
+    request: { ...common.request, body: { required: true, content: json(secondFactorSchema(validation).meta({ id: "SecondFactor" })) } },
+    responses: {
+        ...failures,
+        200: {
+            description: "Authenticated. Apply all session, challenge expiration and optional trust cookies.",
+            headers,
+            content: json(secondFactorOutcome),
+        },
+        401: error(
+            "Wrong or used code (INVALID_SECOND_FACTOR_CODE). For a missing, expired, invalid, consumed or exhausted challenge (INVALID_SECOND_FACTOR_CHALLENGE), restart password sign-in. Invalid API key (UNAUTHORIZED).",
+        ),
+        403: error("Disabled login (LOGIN_DISABLED) or API key supplied (SESSION_REQUIRED)"),
     },
 });
