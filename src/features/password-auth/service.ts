@@ -2,6 +2,7 @@ import { parseCookies } from "better-auth/cookies";
 import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
 import { API_KEY_HEADER, auth, checkAppOrigin } from "@/lib/auth";
+import { SECOND_FACTOR_LOCKOUT_SECONDS } from "@/lib/auth/constants";
 import type { SignInInput } from "@/lib/auth/schemas";
 import { env } from "@/lib/env";
 import type { PasswordResult, Registration, SecondFactor } from "./schemas";
@@ -58,9 +59,16 @@ async function postAuth(path: string, input: object, headers: Headers) {
             body: JSON.stringify(input),
         }),
     );
-    if (response.status === 429) throw ApiError.tooManyRequests(Number(response.headers.get("x-retry-after") ?? 60));
     const parsed = authResponse.safeParse(await response.json());
     if (!parsed.success) throw new Error("Unexpected password authentication response");
+    if (response.status === 429) {
+        // The path limiter sends a countdown. For account lockout, allow a full lockout window.
+        const retryAfter =
+            parsed.data.code === "ACCOUNT_TEMPORARILY_LOCKED"
+                ? SECOND_FACTOR_LOCKOUT_SECONDS
+                : Number(response.headers.get("x-retry-after") ?? 60);
+        throw ApiError.tooManyRequests(retryAfter);
+    }
     if (parsed.data.code === "BANNED_USER") throw ApiError.forbidden("Login disabled", "LOGIN_DISABLED");
     return { response, data: parsed.data };
 }

@@ -11,13 +11,16 @@ import { ErrorResponseSchema, registry } from "@/lib/openapi";
 
 const validation = ((key: string) => key) as never;
 const json = (schema: z.ZodType) => ({ "application/json": { schema } });
-const error = (description: string) => ({ description, content: json(ErrorResponseSchema) });
+const noStore = {
+    "Cache-Control": { schema: { type: "string" as const, example: "private, no-store" } },
+};
+const error = (description: string) => ({ description, headers: noStore, content: json(ErrorResponseSchema) });
 const headers = {
     "Set-Cookie": {
         description: "Apply every cookie and expiration separately to this Instance's cookie jar. Only authenticated grants a session.",
         schema: { type: "string" as const },
     },
-    "Cache-Control": { schema: { type: "string" as const, example: "private, no-store" } },
+    ...noStore,
 };
 const common = {
     method: "post" as const,
@@ -31,7 +34,7 @@ const failures = {
     400: error("Invalid JSON or input (VALIDATION_ERROR)"),
     429: {
         ...error("Shared rate limit exceeded (TOO_MANY_REQUESTS)"),
-        headers: { "Retry-After": { description: "Seconds until retry", schema: { type: "integer" as const } } },
+        headers: { ...noStore, "Retry-After": { description: "Seconds until retry", schema: { type: "integer" as const } } },
     },
     500: error("Unexpected failure (INTERNAL_ERROR)"),
 };
@@ -78,7 +81,7 @@ registry.registerPath({
     summary: "Complete a password sign-in with TOTP or a single-use backup code",
     description:
         transport +
-        " After secondFactorRequired, send the pending two_factor cookie within 10 minutes. Use method totp for an authenticator code or backupCode for an unused backup code. Success clears the challenge and establishes the ordinary session. trustDevice defaults to false. If true, retain the trust_device cookie only for this Instance. Trusted password sign-ins rotate it and renew its 30-day lifetime. Enrollment and backup code management stay on the web.",
+        " After secondFactorRequired, send the pending two_factor cookie within 10 minutes. Use method totp for an authenticator code or backupCode for an unused backup code. Success clears the challenge and establishes the ordinary session. trustDevice defaults to false. If true, retain the trust_device cookie only for this Instance. Trusted password sign-ins rotate it and renew its 30-day lifetime. After account lockout, wait the full Retry-After interval (15 minutes) and start a new sign-in. Enrollment and backup code management stay on the web.",
     request: { ...common.request, body: { required: true, content: json(secondFactorSchema(validation).meta({ id: "SecondFactor" })) } },
     responses: {
         ...failures,

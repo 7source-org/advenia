@@ -61,32 +61,60 @@ it("refuses a challenge after its ten minute lifetime", async () => {
     });
 });
 
-it("honors trust only at the issuing Instance and expires renewed trust after 30 days", async () => {
+function trustedDevice(cookies: string[]) {
+    const trust = cookies.filter((value) => /\.trust_device=[^;]+/.test(value));
+    expect(trust).toHaveLength(1);
+    return device(trust);
+}
+
+it("honors trust only at the issuing Instance and expires it 30 days after the last renewal", async () => {
     const { secret } = await enroll();
     const pending = await signIn(login, device());
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const start = Date.now();
+    const day = 86400000;
     const session = await completeSecondFactor({ method: "totp", code: totp(secret), trustDevice: true }, device(pending.cookies));
-    const trusted = device(session.cookies.filter((value) => value.includes(".trust_device=")));
+    const trusted = trustedDevice(session.cookies);
     // Even with the same login and verification store, another Instance has its own secret.
     const other = betterAuth({ ...auth.options, baseURL: "http://other.example.com", secret: crypto.randomUUID() });
     expect(await other.api.signInEmail({ headers: trusted, body: login })).toMatchObject({ twoFactorRedirect: true });
+    vi.setSystemTime(start + 10 * day);
     const renewed = await signIn(login, trusted);
-    expect(renewed.cookies.some((value) => value.includes(".trust_device=") && value.includes("Max-Age=2592000"))).toBe(true);
     expect(renewed.outcome.status).toBe("authenticated");
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(Date.now() + 30 * 86400000 + 1000);
-    expect((await signIn(login, device(renewed.cookies.filter((value) => value.includes(".trust_device="))))).outcome.status).toBe(
-        "secondFactorRequired",
-    );
+    vi.setSystemTime(start + 31 * day);
+    const rotated = await signIn(login, trustedDevice(renewed.cookies));
+    expect(rotated.outcome.status).toBe("authenticated");
+    expect(rotated.cookies.some((value) => value.includes(".trust_device=") && value.includes("Max-Age=2592000"))).toBe(true);
+    vi.setSystemTime(start + 61 * day + 1000);
+    expect((await signIn(login, trustedDevice(rotated.cookies))).outcome.status).toBe("secondFactorRequired");
+});
+
+async function failFiveAttempts(cookies: string[], ip?: string) {
+    for (let i = 0; i < 5; i++) {
+        await expect(
+            completeSecondFactor({ method: i < 3 ? "totp" : "backupCode", code: "wrong" }, device(cookies, ip)),
+        ).rejects.toMatchObject({ status: 401, code: "INVALID_SECOND_FACTOR_CODE" });
+    }
+}
+
+it("reports the account lockout after ten failures across password challenges", async () => {
+    const { secret } = await enroll();
+    for (const ip of ["192.0.2.3", "192.0.2.4"]) {
+        const pending = await signIn(login, device([], ip));
+        await failFiveAttempts(pending.cookies, ip);
+    }
+    const pending = await signIn(login, device());
+    await expect(completeSecondFactor({ method: "totp", code: totp(secret) }, device(pending.cookies))).rejects.toMatchObject({
+        status: 429,
+        code: "TOO_MANY_REQUESTS",
+        headers: { "Retry-After": "900" },
+    });
 });
 
 it("shares the web rate limit and exhausts one challenge across both methods", async () => {
     await enroll();
     const pending = await signIn(login, device());
-    for (let i = 0; i < 5; i++) {
-        await expect(
-            completeSecondFactor({ method: i < 3 ? "totp" : "backupCode", code: "wrong" }, device(pending.cookies)),
-        ).rejects.toMatchObject({ status: 401, code: "INVALID_SECOND_FACTOR_CODE" });
-    }
+    await failFiveAttempts(pending.cookies);
     await expect(completeSecondFactor({ method: "totp", code: "wrong" }, device(pending.cookies))).rejects.toMatchObject({
         status: 429,
         code: "TOO_MANY_REQUESTS",

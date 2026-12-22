@@ -37,6 +37,12 @@ test("OpenAPI spec documents the v1 API and both authentication methods", async 
     expect(spec.openapi).toBe("3.0.3");
     expect(Object.keys(spec.paths)).toEqual(expect.arrayContaining(["/api/health", "/api/health/ready", "/api/v1/users", "/api/v1/me"]));
     expect(Object.keys(spec.components.securitySchemes)).toEqual(expect.arrayContaining(["apiKey", "sessionCookie"]));
+    const responses = spec.paths["/api/v1/auth/second-factor"].post.responses;
+    for (const status of [200, 400, 401, 403, 429, 500]) {
+        expect(responses[status].headers["Cache-Control"].schema.example).toBe("private, no-store");
+    }
+    expect(responses[200].headers["Set-Cookie"]).toBeDefined();
+    expect(responses[429].headers["Retry-After"].schema.type).toBe("integer");
 });
 
 test.describe("public Instance endpoint", () => {

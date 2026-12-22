@@ -10,7 +10,7 @@ import { redirect } from "next/navigation";
 import { cache } from "react";
 import { ApiError } from "@/lib/api/errors";
 import { audit } from "@/lib/audit";
-import { API_KEY_HEADER, EMAIL_AND_PASSWORD_ENABLED } from "@/lib/auth/constants";
+import { API_KEY_HEADER, EMAIL_AND_PASSWORD_ENABLED, SECOND_FACTOR_LOCKOUT_SECONDS } from "@/lib/auth/constants";
 import { API_SCOPES, type ApiScope, type Role, toRole } from "@/lib/auth/permissions";
 import { socialProviders } from "@/lib/auth/social";
 import { db } from "@/lib/db";
@@ -191,7 +191,7 @@ export const auth = betterAuth({
         }),
         // Optional two-factor authentication (TOTP apps + backup codes), enabled by each user in Settings.
         // Sign-in answers `twoFactorRedirect` and the /two-factor page completes it.
-        twoFactor({ issuer: env.NEXT_PUBLIC_APP_NAME }),
+        twoFactor({ issuer: env.NEXT_PUBLIC_APP_NAME, accountLockout: { durationSeconds: SECOND_FACTOR_LOCKOUT_SECONDS } }),
         // nextCookies must be the last plugin: lets server actions set the session cookies
         nextCookies(),
     ],
