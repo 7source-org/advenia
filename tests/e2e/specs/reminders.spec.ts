@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { emailHeaders, waitForEmail } from "../setup/mailpit";
 import { backdateNotification, stopRemindersToken } from "../setup/reminders";
-import { newUserContext } from "../setup/users";
+import { newUserContext, signedInContext } from "../setup/users";
 
 /** Local date and HH:MM in Nairobi (UTC+3, the test Churches' time zone) of an instant. */
 function nairobi(instant: Date) {
@@ -23,6 +23,20 @@ async function personDueForReminder(api: APIRequestContext, church: { id: string
     const email = `remind-${unique()}@example.com`;
     const person = await (await api.post(`${base}/persons`, { data: { name: "Grace Wanjiru", email } })).json();
     const start = new Date(Date.now() + 24 * 3_600_000 - 5 * 60_000);
+    const assignment = await publishMusic(api, church, music, person.id, email, start);
+    await backdateNotification(assignment.id);
+    return { base, music, person, email };
+}
+
+async function publishMusic(
+    api: APIRequestContext,
+    church: { id: string; name: string },
+    music: { id: string },
+    personId: string,
+    email: string,
+    start: Date,
+) {
+    const base = `/api/v1/churches/${church.id}`;
     const from = nairobi(start);
     const to = nairobi(new Date(start.getTime() + 3_600_000));
     const positionId = `implicit:${music.id}`;
@@ -39,13 +53,37 @@ async function personDueForReminder(api: APIRequestContext, church: { id: string
         })
     ).json();
     const path = `${base}/schedules/${service.id}/${music.id}`;
-    const schedule = await (await api.post(`${path}/assignments`, { data: { personId: person.id, positionId } })).json();
+    const schedule = await (await api.post(`${path}/assignments`, { data: { personId, positionId } })).json();
     const [assignment] = schedule.positions.flatMap(({ assignments }: { assignments: { id: string }[] }) => assignments);
     expect((await api.post(`${path}/publish`)).ok()).toBe(true);
     await waitForEmail(email, { subject: new RegExp(`^${church.name}: your Schedule$`) });
-    await backdateNotification(assignment.id);
-    return { base, music, person, email };
+    return assignment;
 }
+
+test("a member syncs upcoming alerts and disables them on another device", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const member = await newUserContext(browser, baseURL!);
+    const web = await signedInContext(browser, baseURL!, member.user);
+    try {
+        const base = `/api/v1/churches/${church.id}`;
+        expect((await api.patch(base, { data: { requireConsent: false, reminderDays: [1] } })).ok()).toBe(true);
+        const personId = await linkToChurch(api, church, member);
+        const music = await (await api.post(`${base}/ministries`, { data: { name: `Music ${unique()}` } })).json();
+        const assignment = await publishMusic(api, church, music, personId, member.user.email, new Date(Date.now() + 72 * 3_600_000));
+        const read = async () => (await member.context.request.get("/api/v1/me/reminders")).json();
+        expect(await read()).toMatchObject({
+            complete: true,
+            reminders: [{ kind: "reminder", days: 1, church: { id: church.id }, assignments: [{ assignmentId: assignment.id }] }],
+        });
+        expect((await web.request.patch("/api/v1/me/preferences", { data: { receiveReminders: false } })).ok()).toBe(true);
+        expect(await read()).toMatchObject({ complete: true, reminders: [] });
+    } finally {
+        await web.close();
+        await member.context.close();
+        await administrator.context.close();
+    }
+});
 
 test("a reminder reaches the Person by e-mail with the Ministry's note, a Response link and a way to stop reminders", async ({
     request,

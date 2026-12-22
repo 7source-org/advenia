@@ -397,3 +397,40 @@ export const personNotificationExportSchema = z
     })
     .meta({ id: "PersonNotificationExport" });
 export type PersonNotificationExport = z.infer<typeof personNotificationExportSchema>;
+
+export const upcomingRemindersSchema = z
+    .object({
+        asOf: z.iso.datetime(),
+        through: z.iso.datetime(),
+        complete: z.literal(true),
+        reminders: z.array(
+            z.object({
+                id: z
+                    .string()
+                    .describe("Stable for this Person, Service and reminder occurrence, even when the listed Assignments change."),
+                dueAt: z.iso.datetime(),
+                kind: z.enum(REMINDER_KINDS),
+                days: z.int().positive().nullable().describe("Service lead time in local days, otherwise null."),
+                deadline: z.iso.date().nullable().describe("Confirmation deadline in the Service time zone, otherwise null."),
+                church: z.object({ id: z.string(), name: z.string(), slug: z.string() }),
+                service: z.object({
+                    id: z.string(),
+                    name: z.string(),
+                    startsAt: z.iso.datetime(),
+                    endsAt: z.iso.datetime(),
+                    timeZone: z.string(),
+                }),
+                assignments: z.array(
+                    z.object({
+                        assignmentId: z.string(),
+                        ministryId: z.string(),
+                        ministry: z.string(),
+                        position: z.string().nullable(),
+                        status: z.enum(["pending", "confirmed"]),
+                    }),
+                ),
+            }),
+        ),
+    })
+    .meta({ id: "UpcomingReminders" });
+export type UpcomingReminders = z.infer<typeof upcomingRemindersSchema>;

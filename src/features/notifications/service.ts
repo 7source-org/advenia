@@ -1727,3 +1727,5 @@ const exportedAttempt = (
     provider: "evolution" | "meta",
     attempt: { number: number; status: string; createdAt: Date; updatedAt: Date },
 ) => ({ provider, ...attempt, status: whatsAppAttemptStatusSchema.parse(attempt.status) });
+
+export { upcomingReminders } from "./reminders";

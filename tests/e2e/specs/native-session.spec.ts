@@ -42,6 +42,10 @@ test("Expo renews a seeded session, restarts and ends only this device", async (
     expect(token).toMatch(/Max-Age=[1-9]/i);
     const restarted = { ...expo, cookie: token!.split(";")[0]! };
     const preferences = url + "/preferences";
+    const reminders = await fetch(url + "/reminders", { headers: restarted });
+    expect(reminders.status).toBe(200);
+    expect(reminders.headers.get("cache-control")).toContain("no-store");
+    expect(await reminders.json()).toMatchObject({ complete: true, reminders: [] });
     expect(
         (
             await fetch(preferences, {
@@ -61,6 +65,7 @@ test("Expo renews a seeded session, restarts and ends only this device", async (
     for (const name of ["session_token", "session_data", "dont_remember"])
         expect(cleared.some((value) => value.includes(name + "=") && /Max-Age=0/i.test(value))).toBe(true);
     expect((await fetch(preferences, { headers: restarted })).status).toBe(401);
+    expect((await fetch(url + "/reminders", { headers: restarted })).status).toBe(401);
     expect((await web.request.get(me)).status()).toBe(200);
     const second = await web.request.delete(current, { headers: key });
     expect(second.status()).toBe(204);
@@ -73,6 +78,7 @@ test("expired Expo sessions lose access and deleting an account requires confirm
     const { context, user } = await newUserContext(browser, baseURL!);
     const expired = await seed(context, "expired");
     expect((await fetch(baseURL + me, { headers: { ...expo, cookie: expired } })).status).toBe(401);
+    expect((await fetch(baseURL + me + "/reminders", { headers: { ...expo, cookie: expired } })).status).toBe(401);
     const active = await signedInContext(browser, baseURL!, user);
     const remove = (confirmEmail: string) => active.request.delete(me, { headers: expo, data: { confirmEmail } });
     expect((await (await remove("wrong@example.com")).json()).error.code).toBe("EMAIL_CONFIRMATION_MISMATCH");

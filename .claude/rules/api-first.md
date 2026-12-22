@@ -79,7 +79,7 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   `If-Match` 412, rate limit 429. Errors always in the standard shape (`toErrorResponse`) with a specific `code`.
 - Lists: `paginationQuery` (+ filters) → `Paginated<T>`, never unbounded. Exception: a Report, bounded by its period, a
   Report's Ministry filter choices (the Ministries of one Church) and a person's Assignment history answer in full,
-  unpaginated; so do the Unified and the Monthly Schedule, bounded by one
+  unpaginated; so does the seven-day upcoming Reminder snapshot, and so do the Unified and the Monthly Schedule, bounded by one
   Service and by one Ministry's month. Dates in ISO 8601 UTC, camelCase field names,
   never secrets or internal fields (`select` explicitly in the service).
 - **No breaking changes in `/api/v1` from 1.0.0 on** (removing or renaming fields, changing types or semantics): add a
