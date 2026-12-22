@@ -1,10 +1,15 @@
 import { z } from "zod";
-import { newPassword, signInSchema } from "@/lib/auth/schemas";
+import { newPassword, PASSWORD_MAX_LENGTH, signInSchema as webSignInSchema } from "@/lib/auth/schemas";
 
-export { signInSchema };
+type ValidationT = Parameters<typeof webSignInSchema>[0];
 
-export const registrationSchema = (t: Parameters<typeof signInSchema>[0]) =>
-    signInSchema(t).extend({
+export const signInSchema = (t: ValidationT) => {
+    const input = webSignInSchema(t);
+    return input.extend({ password: input.shape.password.max(PASSWORD_MAX_LENGTH, t("passwordMax", { max: PASSWORD_MAX_LENGTH })) });
+};
+
+export const registrationSchema = (t: ValidationT) =>
+    webSignInSchema(t).extend({
         name: z.string().trim().min(2, t("nameRequired")),
         password: newPassword(t),
     });

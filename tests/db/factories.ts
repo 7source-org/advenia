@@ -163,6 +163,15 @@ export async function personWithoutLogin(church: { id: string }, overrides: Pers
     return { person, link };
 }
 
+/** A password login without a session, for testing the sign-in flow itself. */
+export async function passwordLogin(
+    credentials: { name: string; email: string; password: string },
+    { emailVerified = true, twoFactorEnabled = false } = {},
+) {
+    const { user } = await auth.api.createUser({ body: { ...credentials, role: "user", data: { emailVerified, twoFactorEnabled } } });
+    return user;
+}
+
 /**
  * A login with a password (its e-mail verified unless told otherwise), signed in through Better Auth: its actor and the request headers carrying its session
  * cookie, for services that hand the session on to Better Auth (changing the e-mail).

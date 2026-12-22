@@ -1,8 +1,15 @@
+import { z } from "zod";
 import { ApiError } from "@/lib/api/errors";
-import { auth, checkAppOrigin } from "@/lib/auth";
+import { API_KEY_HEADER, auth, checkAppOrigin } from "@/lib/auth";
 import type { SignInInput } from "@/lib/auth/schemas";
-import type { PasswordResult, Registration } from "./schemas";
 import { env } from "@/lib/env";
+import type { PasswordResult, Registration } from "./schemas";
+
+const authResponse = z.object({
+    code: z.string().optional(),
+    token: z.string().min(1).nullish(),
+    twoFactorRedirect: z.boolean().optional(),
+});
 
 export function register({ name, email, password }: Registration, headers: Headers) {
     return authenticate("sign-up", { name, email, password }, headers);
@@ -18,6 +25,7 @@ async function authenticate(
     input: SignInInput & { name?: string },
     headers: Headers,
 ): Promise<PasswordResult> {
+    if (headers.has(API_KEY_HEADER)) throw ApiError.forbidden("API keys cannot sign in", "SESSION_REQUIRED");
     const forwarded = new Headers(headers);
     const expo = checkAppOrigin(headers);
     if (expo && !headers.has("origin")) forwarded.set("origin", expo);
@@ -30,7 +38,9 @@ async function authenticate(
         }),
     );
     if (response.status === 429) throw ApiError.tooManyRequests(Number(response.headers.get("x-retry-after") ?? 60));
-    const data = await response.json();
+    const parsed = authResponse.safeParse(await response.json());
+    if (!parsed.success) throw new Error("Unexpected password authentication response");
+    const data = parsed.data;
     if (data.code === "EMAIL_NOT_VERIFIED" || (action === "sign-up" && response.ok && data.token === null)) {
         return { outcome: { status: "verificationRequired" }, cookies: [] };
     }
