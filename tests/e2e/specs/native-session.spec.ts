@@ -29,7 +29,11 @@ test("Expo renews a seeded session, restarts and ends only this device", async (
     const url = baseURL + me;
     const headers = { ...expo, cookie };
     expect((await fetch(url, { headers: { ...headers, origin: "https://untrusted.example" } })).status).toBe(403);
-    expect((await fetch(url, { headers: { ...headers, "expo-origin": "other://" } })).status).toBe(403);
+    for (const path of ["/api/v1/instance", me, me + "/preferences"]) {
+        const denied = await fetch(baseURL + path, { headers: { ...headers, "expo-origin": "other://" } });
+        expect(denied.status).toBe(403);
+        expect((await denied.json()).error.code).toBe("UNTRUSTED_APP_ORIGIN");
+    }
     const renewed = await fetch(url, { headers });
     expect(renewed.status).toBe(200);
     expect(renewed.headers.get("cache-control")).toContain("no-store");

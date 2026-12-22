@@ -3,14 +3,15 @@ import { sessionSchema } from "@/features/sessions/schemas";
 import { ErrorResponseSchema, registry } from "@/lib/openapi";
 
 const error = (description: string) => ({ description, content: { "application/json": { schema: ErrorResponseSchema } } });
-const onlySession = error("Called with an API key (SESSION_REQUIRED) or untrusted Expo origin");
+const security = [{ sessionCookie: [] }];
+const onlySession = error("Called with an API key (SESSION_REQUIRED)");
 
 registry.registerPath({
     method: "get",
     path: "/api/v1/me/sessions",
     tags: ["Users"],
     summary: "Where the current user is signed in",
-    security: [{ sessionCookie: [] }],
+    security,
     responses: {
         200: { description: "Active sessions, most recent first", content: { "application/json": { schema: z.array(sessionSchema) } } },
         401: error("Missing or invalid credentials"),
@@ -23,7 +24,7 @@ registry.registerPath({
     path: "/api/v1/me/sessions",
     tags: ["Users"],
     summary: "Sign out every other session",
-    security: [{ sessionCookie: [] }],
+    security,
     responses: {
         200: {
             description: "How many sessions ended",
@@ -39,7 +40,7 @@ registry.registerPath({
     path: "/api/v1/me/sessions/{id}",
     tags: ["Users"],
     summary: "Sign out one session",
-    security: [{ sessionCookie: [] }],
+    security,
     request: { params: z.object({ id: z.string() }) },
     responses: {
         204: { description: "Session ended" },
@@ -56,7 +57,7 @@ registry.registerPath({
     tags: ["Users"],
     summary: "Sign out the current session",
     description: "No body. Ends only this session. Apply every Set-Cookie expiration to this Instance. Idempotency-Key is ignored.",
-    security: [{ sessionCookie: [] }],
+    security,
     responses: {
         204: {
             description: "Signed out",

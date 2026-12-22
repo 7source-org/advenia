@@ -262,7 +262,7 @@ export async function getRequestActor(request: Request): Promise<Actor | null> {
     const expo = request.headers.get("expo-origin");
     const origin = request.headers.get("origin");
     if (expo !== null && (expo !== nativeOrigin || (origin !== null && origin !== new URL(env.BETTER_AUTH_URL).origin))) {
-        throw ApiError.forbidden("Untrusted app origin");
+        throw ApiError.forbidden("Untrusted app origin", "UNTRUSTED_APP_ORIGIN");
     }
     const session = await getSession();
     return session ? sessionActor(session.user, session.session.id) : null;

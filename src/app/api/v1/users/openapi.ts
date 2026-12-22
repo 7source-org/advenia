@@ -135,7 +135,7 @@ registry.registerPath({
             ...json("Authenticated user", Me),
             headers: { "Set-Cookie": { description: "Session updates when renewal is due", schema: { type: "string" } } },
         },
-        403: error("Untrusted Expo origin or insufficient API key scope"),
+        403: error("Insufficient API key scope"),
         401: error("Missing or invalid credentials"),
     },
 });

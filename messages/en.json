@@ -99,6 +99,7 @@
             "WEBHOOK_URL_NOT_ALLOWED": "Use an HTTPS URL with a public address",
             "WEBHOOK_NOT_FOUND": "Webhook endpoint not found",
             "WEBHOOK_DELIVERY_NOT_FOUND": "Delivery not found",
+            "UNTRUSTED_APP_ORIGIN": "Check that you are using the official Advenia app",
             "SESSION_REQUIRED": "Sign in to do this",
             "EMAIL_CONFIRMATION_MISMATCH": "The e-mail doesn't match your account",
             "CURRENT_SESSION": "To end this session, sign out",

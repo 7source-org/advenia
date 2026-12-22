@@ -1,4 +1,4 @@
-import { OpenAPIRegistry, OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
+import { type RouteConfig, OpenAPIRegistry, OpenApiGeneratorV3 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import { API_KEY_HEADER } from "@/lib/auth/constants";
 import { env } from "@/lib/env";
@@ -9,7 +9,25 @@ import { version } from "../../../package.json";
  * `openapi.ts` next to its route.ts, imported in ./paths.ts.
  * Reusable schemas become named components with `.meta({ id: "Name" })` (no zod extension needed).
  */
-export const registry = new OpenAPIRegistry();
+class ApiRegistry extends OpenAPIRegistry {
+    // apiHandler checks the Expo origin and rate limit even for public operations.
+    override registerPath(route: RouteConfig) {
+        const forbidden = route.responses[403];
+        const existing = forbidden && "description" in forbidden ? forbidden.description : undefined;
+        const origin = "Untrusted Expo origin (UNTRUSTED_APP_ORIGIN)";
+        const content = { "application/json": { schema: ErrorResponseSchema } };
+        super.registerPath({
+            ...route,
+            responses: {
+                429: { description: "Rate limit exceeded", content },
+                ...route.responses,
+                403: { content, ...forbidden, description: existing ? existing + ". " + origin : origin },
+            },
+        });
+    }
+}
+
+export const registry = new ApiRegistry();
 
 export const ErrorResponseSchema = z
     .object({

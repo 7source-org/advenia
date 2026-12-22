@@ -43,6 +43,15 @@ export async function regularLogin(overrides: Omit<LoginOverrides, "role"> = {})
     return { login, actor: actorFor(login) };
 }
 
+/** A session with a persisted device for sign-out and revocation tests. */
+export async function signedInDevice(login: { id: string; role?: string | null }) {
+    const session = await db.session.create({
+        data: { id: randomUUID(), userId: login.id, token: randomUUID(), expiresAt: new Date(Date.now() + 60000) },
+        select: { id: true },
+    });
+    return sessionActor(login, session.id);
+}
+
 /** The actor of a signed-in session of this login (every API scope). */
 export const actorFor = (login: { id: string; role?: string | null }): Actor => sessionActor(login);
 
