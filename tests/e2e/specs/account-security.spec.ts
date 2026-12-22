@@ -23,6 +23,15 @@ test("two-factor authentication: turn on, sign in with the app code or a backup 
     await page.getByRole("button", { name: "Done" }).click();
     await expect(page.getByText("On", { exact: true })).toBeVisible();
 
+    const native = await browser.newContext({ baseURL, ...signedOut });
+    const headers = { "expo-origin": "advenia://" };
+    const pending = await native.request.post("/api/v1/auth/sign-in", { headers, data: user });
+    expect(pending.status()).toBe(200);
+    expect(await pending.json()).toEqual({ status: "secondFactorRequired" });
+    expect((await native.cookies()).some((cookie) => cookie.name.endsWith(".two_factor"))).toBe(true);
+    expect((await native.request.get("/api/v1/me", { headers })).status()).toBe(401);
+    await native.close();
+
     // Sign in on another device: password, then the code from the app
     const other = await (await browser.newContext({ baseURL, ...signedOut })).newPage();
     await other.goto("/sign-in?callbackUrl=%2Fsettings");

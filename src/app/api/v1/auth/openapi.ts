@@ -1,0 +1,66 @@
+import { z } from "zod";
+import { registrationOutcome, registrationSchema, signInOutcome, signInSchema } from "@/features/password-auth/schemas";
+import { ErrorResponseSchema, registry } from "@/lib/openapi";
+
+const validation = ((key: string) => key) as never;
+const json = (schema: z.ZodType) => ({ "application/json": { schema } });
+const error = (description: string) => ({ description, content: json(ErrorResponseSchema) });
+const headers = {
+    "Set-Cookie": {
+        description: "Apply every cookie and expiration separately to this Instance's cookie jar. Only authenticated grants a session.",
+        schema: { type: "string" as const },
+    },
+    "Cache-Control": { schema: { type: "string" as const, example: "private, no-store" } },
+};
+const common = {
+    method: "post" as const,
+    tags: ["Authentication"],
+    security: [],
+    request: { headers: z.object({ "expo-origin": z.literal("advenia://").optional(), Cookie: z.string().optional() }) },
+};
+const transport =
+    "Expo sends expo-origin: advenia:// and this Instance's cookies. No API key. Responses are never replayed. Verification links open on the web.";
+const failures = {
+    400: error("Invalid JSON or input (VALIDATION_ERROR)"),
+    429: {
+        ...error("Shared rate limit exceeded (TOO_MANY_REQUESTS)"),
+        headers: { "Retry-After": { description: "Seconds until retry", schema: { type: "integer" as const } } },
+    },
+    500: error("Unexpected failure (INTERNAL_ERROR)"),
+};
+
+registry.registerPath({
+    ...common,
+    path: "/api/v1/auth/sign-in",
+    summary: "Sign in with e-mail and password",
+    description:
+        transport +
+        " Works with registration closed. verificationRequired resends the verification link. secondFactorRequired returns the pending Better Auth challenge cookie without personal access.",
+    request: { ...common.request, body: { required: true, content: json(signInSchema(validation).meta({ id: "PasswordSignIn" })) } },
+    responses: {
+        ...failures,
+        200: { description: "Authenticated or awaiting verification or a second factor", headers, content: json(signInOutcome) },
+        401: error("Wrong e-mail or password (INVALID_CREDENTIALS) or invalid API key (UNAUTHORIZED)"),
+        403: error("Disabled login (LOGIN_DISABLED) or API key supplied (SESSION_REQUIRED)"),
+    },
+});
+
+registry.registerPath({
+    ...common,
+    path: "/api/v1/auth/sign-up",
+    summary: "Register with e-mail and password",
+    description:
+        transport +
+        " Checks registration policy at submission. When verification is required, verificationRequired grants no session and does not disclose whether the address already exists.",
+    request: {
+        ...common.request,
+        body: { required: true, content: json(registrationSchema(validation).meta({ id: "PasswordRegistration" })) },
+    },
+    responses: {
+        ...failures,
+        201: { description: "Authenticated or awaiting e-mail verification", headers, content: json(registrationOutcome) },
+        401: error("Invalid API key (UNAUTHORIZED)"),
+        403: error("Registration closed (SIGN_UP_DISABLED) or API key supplied (SESSION_REQUIRED)"),
+        409: error("E-mail already in use when verification is optional (EMAIL_TAKEN)"),
+    },
+});

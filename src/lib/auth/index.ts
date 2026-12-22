@@ -258,12 +258,17 @@ export async function getRequestActor(request: Request): Promise<Actor | null> {
         );
         return { userId: result.key.referenceId, role: toRole(owner.role), via: "apiKey", apiKeyId: result.key.id, scopes };
     }
-    // Expo supplies its scheme separately. Never let it override a browser Origin.
-    const expo = request.headers.get("expo-origin");
-    const origin = request.headers.get("origin");
+    checkAppOrigin(request.headers);
+    const session = await getSession();
+    return session ? sessionActor(session.user, session.session.id) : null;
+}
+
+/** Expo supplies its scheme separately. Never let it override a browser Origin. */
+export function checkAppOrigin(headers: Headers) {
+    const expo = headers.get("expo-origin");
+    const origin = headers.get("origin");
     if (expo !== null && (expo !== nativeOrigin || (origin !== null && origin !== new URL(env.BETTER_AUTH_URL).origin))) {
         throw ApiError.forbidden("Untrusted app origin", "UNTRUSTED_APP_ORIGIN");
     }
-    const session = await getSession();
-    return session ? sessionActor(session.user, session.session.id) : null;
+    return expo;
 }
