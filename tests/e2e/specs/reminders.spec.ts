@@ -76,6 +76,7 @@ test("a member syncs upcoming alerts and disables them on another device", async
             complete: true,
             reminders: [{ kind: "reminder", days: 1, church: { id: church.id }, assignments: [{ assignmentId: assignment.id }] }],
         });
+        expect(await (await api.get("/api/v1/me/reminders")).json()).toMatchObject({ complete: true, reminders: [] });
         expect((await web.request.patch("/api/v1/me/preferences", { data: { receiveReminders: false } })).ok()).toBe(true);
         expect(await read()).toMatchObject({ complete: true, reminders: [] });
     } finally {

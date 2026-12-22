@@ -39,45 +39,49 @@ export function deadlineReminderDueAt(deadlineDate: string, timeZone: string): D
     return new Date(day.toPlainDateTime(DEADLINE_REMINDER_TIME).toZonedDateTime(timeZone).epochMilliseconds);
 }
 
-const churchSelect = { id: true, name: true, slug: true, defaultLanguage: true, requireConsent: true, reminderDays: true } as const;
-type ReminderChurch = Prisma.ChurchGetPayload<{ select: typeof churchSelect }>;
 type ReminderWindow = { since: number; through: number };
 
-const candidateSelect = {
-    id: true,
-    positionId: true,
-    status: true,
-    link: {
-        select: {
-            church: { select: churchSelect },
-            personId: true,
-            churchId: true,
-            consentState: true,
-            guardianName: true,
-            guardianEmail: true,
+const candidateSelect = <Delivery extends boolean>(delivery: Delivery) =>
+    ({
+        id: true,
+        positionId: true,
+        status: true,
+        link: {
+            select: {
+                church: {
+                    select: { id: true, name: true, slug: true, requireConsent: true, reminderDays: true, defaultLanguage: delivery },
+                },
+                personId: true,
+                consentState: true,
+                guardianName: delivery,
+                guardianEmail: delivery,
+            },
         },
-    },
-    schedule: {
-        select: {
-            publishedAt: true,
-            publishedPositions: true,
-            confirmationDeadlineDate: true,
-            ministryId: true,
-            ministry: { select: { name: true, note: true } },
-            service: { select: { id: true, name: true, startsAt: true, endsAt: true, timeZone: true } },
+        schedule: {
+            select: {
+                publishedAt: delivery,
+                publishedPositions: true,
+                confirmationDeadlineDate: true,
+                ministryId: true,
+                ministry: { select: { name: true, note: delivery } },
+                service: { select: { id: true, name: true, startsAt: true, endsAt: true, timeZone: true } },
+            },
         },
-    },
-} satisfies Prisma.AssignmentSelect;
-type Candidate = Prisma.AssignmentGetPayload<{ select: typeof candidateSelect }>;
+    }) as const satisfies Prisma.AssignmentSelect;
+const snapshotSelect = candidateSelect(false);
+const deliverySelect = candidateSelect(true);
+type Candidate = Prisma.AssignmentGetPayload<{ select: typeof snapshotSelect }>;
+type DeliveryCandidate = Prisma.AssignmentGetPayload<{ select: typeof deliverySelect }>;
+type ReminderChurch = NonNullable<DeliveryCandidate["link"]>["church"];
 
 /** One reminder: a Person, a Service and the moment it was due for, with the Assignments it lists. */
-type Due = {
+type Due<Row extends Candidate = Candidate> = {
     dueAt: number;
     kind: ReminderKind;
     key: string;
     personId: string;
     serviceId: string;
-    rows: Candidate[];
+    rows: Row[];
     days?: number;
     deadline?: string;
 };
@@ -98,13 +102,12 @@ function datesAround(now: Date, before: number, after: number): string[] {
  * Person who keeps reminders on, in a Service that stands and is still ahead. One query, narrowed in SQL around each reminder day in use (a few hours either side for DST), then
  * checked exactly per Church.
  */
-async function candidates(
-    tx: Prisma.TransactionClient,
+function candidateWhere(
     reminderDays: readonly number[],
     now: Date,
     { since, through }: ReminderWindow,
-    userId?: string,
-): Promise<Candidate[]> {
+    scope: "dispatcher" | { userId: string },
+): Prisma.AssignmentWhereInput {
     const slack = 3 * HOUR_MS;
     const byDays: Prisma.AssignmentWhereInput[] = reminderDays.map((days) => ({
         schedule: {
@@ -118,21 +121,21 @@ async function candidates(
         status: "pending",
         schedule: { confirmationDeadlineDate: { in: datesAround(now, 1, 2 + Math.ceil((through - now.getTime()) / DAY_MS)) } },
     };
-    return tx.assignment.findMany({
-        where: {
-            ...notDeleted,
-            status: { in: ["pending", "confirmed"] },
-            link: { active: true, person: { userId, receiveReminders: true }, church: { active: true, ...notDeleted } },
-            schedule: {
-                ...notDeleted,
-                status: "published",
-                ministry: notDeleted,
-                service: { ...notDeleted, cancelledAt: null, pausedAt: null, startsAt: { gt: now } },
-            },
-            OR: [...byDays, byDeadline],
+    return {
+        status: { in: ["pending", "confirmed"] },
+        link: {
+            active: true,
+            person: { ...(scope === "dispatcher" ? {} : scope), receiveReminders: true },
+            church: { active: true, ...notDeleted },
         },
-        select: candidateSelect,
-    });
+        schedule: {
+            ...notDeleted,
+            status: "published",
+            ministry: notDeleted,
+            service: { ...notDeleted, cancelledAt: null, pausedAt: null, startsAt: { gt: now } },
+        },
+        OR: [...byDays, byDeadline],
+    };
 }
 
 /**
@@ -140,19 +143,23 @@ async function candidates(
  * Position), never one due before they were told nor within 12 hours after (the deadline's: only not before), and never
  * one already sent.
  */
-async function dueReminders(tx: Prisma.TransactionClient, rows: readonly Candidate[], { since, through }: ReminderWindow): Promise<Due[]> {
+async function dueReminders<Row extends Candidate>(
+    tx: Prisma.TransactionClient,
+    rows: readonly Row[],
+    { since, through }: ReminderWindow,
+): Promise<Due<Row>[]> {
     if (!rows.length) return [];
     const toldRows = await tx.communicatedAssignment.findMany({
         where: { assignmentId: { in: rows.map(({ id }) => id) } },
         select: { assignmentId: true, personId: true, startsAt: true, endsAt: true, positionId: true, communicatedAt: true },
     });
     const toldOf = new Map(toldRows.map((told) => [told.assignmentId, told]));
-    const groups = new Map<string, Due>();
-    const add = (row: Candidate, due: Omit<Due, "rows" | "personId" | "serviceId">) => {
+    const groups = new Map<string, Due<Row>>();
+    const add = (row: Row, due: Omit<Due, "rows" | "personId" | "serviceId">) => {
         const personId = row.link!.personId;
         const serviceId = row.schedule.service.id;
         const id = `${personId}|${serviceId}|${due.key}`;
-        const group = groups.get(id) ?? { ...due, personId, serviceId, rows: [] };
+        const group: Due<Row> = groups.get(id) ?? { ...due, personId, serviceId, rows: [] };
         group.rows.push(row);
         groups.set(id, group);
     };
@@ -212,7 +219,7 @@ function reminded(row: Candidate): NotifiedAssignment {
 }
 
 /** Sends one reminder and records it, under the Person's lock so two dispatchers never both send it. */
-async function sendReminder(church: ReminderChurch, due: Due): Promise<boolean> {
+async function sendReminder(church: ReminderChurch, due: Due<DeliveryCandidate>): Promise<boolean> {
     return db.$transaction(async (tx) => {
         await lockNotificationRecipient(tx, church.id, due.personId);
         const sent = await tx.sentReminder.findUnique({
@@ -278,14 +285,20 @@ export async function runDueReminders(now = new Date()): Promise<number> {
     const inUse = await db.$queryRaw<{ days: number }[]>`
         SELECT DISTINCT unnest("reminderDays") AS "days" FROM "church" WHERE "active" AND "deletedAt" IS NULL`;
     const window = { since: now.getTime() - CATCH_UP_MS, through: now.getTime() };
-    const rows = await candidates(
-        db,
-        inUse.map(({ days }) => days),
-        now,
-        window,
-    );
+    const rows = await db.assignment.findMany({
+        where: {
+            ...notDeleted,
+            ...candidateWhere(
+                inUse.map(({ days }) => days),
+                now,
+                window,
+                "dispatcher",
+            ),
+        },
+        select: deliverySelect,
+    });
     if (!rows.length) return 0;
-    const byChurch = Map.groupBy(rows, (row) => row.link!.churchId);
+    const byChurch = Map.groupBy(rows, (row) => row.link!.church.id);
     let sent = 0;
     for (const [churchId, churchRows] of byChurch) {
         const church = churchRows[0]!.link!.church;
@@ -341,7 +354,10 @@ export async function upcomingReminders(actor: Actor): Promise<UpcomingReminders
                 select: { reminderDays: true },
             });
             const days = [...new Set(churches.flatMap((c) => c.reminderDays))];
-            const rows = await candidates(tx, days, now, window, actor.userId);
+            const rows = await tx.assignment.findMany({
+                where: { ...notDeleted, ...candidateWhere(days, now, window, { userId: actor.userId }) },
+                select: snapshotSelect,
+            });
             const due = await dueReminders(tx, rows, window);
             return {
                 asOf: now.toISOString(),
