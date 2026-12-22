@@ -1,3 +1,4 @@
+import { sessionFrom } from "@test/db/sessions";
 import { resolveChurchContext } from "@/features/churches/service";
 import { auth, sessionActor } from "@/lib/auth";
 import { expect, it } from "vitest";
@@ -30,8 +31,7 @@ it("requires a live session and the current password, then replaces the session"
         code: "INVALID_CREDENTIALS",
     });
     const result = await changePassword(actor, input, headers);
-    const cookie = result.cookies.map((value) => value.split(";")[0]).join("; ");
-    expect((await auth.api.getSession({ headers: { cookie } }))?.user.id).toBe(login.id);
+    expect((await sessionFrom(result.cookies))?.user.id).toBe(login.id);
     expect(await auth.api.getSession({ headers })).toBeNull();
     await expect(
         changePassword(actor, { currentPassword: input.newPassword, newPassword: input.currentPassword }, headers),
@@ -56,8 +56,7 @@ it("adds a first password to a provider login on a closed Instance without repla
     expect(await auth.api.getSession({ headers: old })).toBeNull();
     await expect(auth.api.resetPassword({ body })).rejects.toMatchObject({ body: { code: "INVALID_TOKEN" } });
     const { cookies } = await signIn(credentials, headers);
-    const cookie = cookies.map((value) => value.split(";")[0]).join("; ");
-    const session = await auth.api.getSession({ headers: { cookie } });
+    const session = await sessionFrom(cookies);
     expect(session?.user.id).toBe(login.id);
     for (const link of links) {
         const context = await resolveChurchContext(sessionActor(session!.user, session!.session.id), { id: link.churchId });

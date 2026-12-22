@@ -1,3 +1,4 @@
+import { sessionFrom } from "@test/db/sessions";
 import { instanceAdministrator, passwordLogin } from "@test/db/factories";
 import { updateUser } from "@/features/users/service";
 import { expect, it } from "vitest";
@@ -6,11 +7,6 @@ import { register, signIn } from "./service";
 
 const login = { name: "Alice Example", email: "alice@example.com", password: "a-long-password" };
 const headers = new Headers({ "x-forwarded-for": "192.0.2.1" });
-
-function sessionFrom(cookies: string[]) {
-    const cookie = cookies.map((value) => value.split(";")[0]).join("; ");
-    return auth.api.getSession({ headers: { cookie } });
-}
 
 it("refuses API keys even when called directly with valid credentials", async () => {
     await passwordLogin(login);
