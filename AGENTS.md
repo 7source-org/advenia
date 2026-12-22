@@ -109,6 +109,10 @@ Upstream skills in `.agents/skills/` stay byte-identical; this repo's adaptation
 
 ## Agent skills
 
+Codex and Antigravity share `.agents/skills/`. Claude Code uses relative links in `.claude/skills/`.
+For UI work, follow the [frontend skill selection](docs/agents/workflow.md#frontend-skills) during planning,
+implementation and review. See the [installation guide](.agents/skills/README.md) for all three agents.
+
 ### Issue tracker
 
 Local markdown under `.scratch/` until the project moves to GitHub. See `docs/agents/issue-tracker.md`.

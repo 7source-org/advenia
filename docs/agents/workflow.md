@@ -5,6 +5,23 @@ Spec-driven workflow built on [mattpocock/skills](https://github.com/mattpocock/
 [`.agents/skills/README.md`](../../.agents/skills/README.md)). Skills stay byte-identical to upstream: the rules below
 are this repo's adaptations and take precedence over a skill's own steps.
 
+## Frontend skills
+
+Use [Vercel’s skills](https://github.com/vercel-labs/agent-skills) alongside Matt’s workflow. Load only the
+matching `.agents/skills/<name>/SKILL.md` files for the UI in scope. Skip them for backend-only work.
+
+| Skill                           | When to use it                                                                                                                                                                                                                                |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web-design-guidelines`         | For new or changed interactions, use the bundled checklist to turn keyboard, focus, validation and accessibility requirements into ticket examples. Check the implementation against them alongside Playwright and axe.                       |
+| `vercel-react-best-practices`   | When implementing or reviewing React and Next.js changes, check independent reads, client bundle size, rendering and data sent to client components.                                                                                          |
+| `vercel-composition-patterns`   | Pair with `codebase-design` when designing a reusable component or simplifying variants. Preserve Base UI’s `render` convention and explicit permission props.                                                                                |
+| `vercel-react-view-transitions` | When a ticket includes route, shared element, list or state transitions, specify what the motion communicates. Check support in the installed React and Next.js versions. Verify the flow with reduced motion and without transition support. |
+
+During `/implement`, apply the relevant guidance within the ticket’s scope. Keep the [UI rules](../../.claude/rules/ui.md),
+[visual identity](../product/README.md#visual-identity) and installed framework documentation authoritative. Preserve authorization before dependent reads,
+Church isolation in caches and `prefetch={false}` on Church entry links. Do not enable experimental features or add
+animations solely because a skill lists them.
+
 ## Planning and tickets
 
 - Plan: `/grill-with-docs` → `/to-spec` → `/to-tickets` in one context window; use `/wayfinder` when the effort is too
@@ -65,6 +82,8 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
 - Launch both reviewers (**Standards** and **Spec**) as read-only `research` subagents.
 - **Standards** sources: always read `CODING_STANDARDS.md` and `GLOSSARY.md`; inspect `git diff --stat` first and load
   only the `.claude/rules/` files (matching the area table in `AGENTS.md`) and `docs/adr/` files relevant to the
-  touched areas.
+  touched areas. For UI changes, apply the relevant [frontend skills](#frontend-skills) to the diff. Explain the
+  concrete impact of each finding in the existing review format. Keep **Spec** focused on the acceptance examples
+  and ticket requirements.
 - End each sub-agent brief with: `"Perform this review directly: do not invoke code-review or spawn additional agents"`
   (guards against the sub-agent recursion bug, upstream issues #530 and #573).
