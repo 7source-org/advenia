@@ -922,7 +922,12 @@
         "submit": "Send link",
         "submitting": "Sending...",
         "sent": "If an account exists for {email}, a link is on its way. Check your inbox.",
-        "backToSignIn": "Back to sign in"
+        "backToSignIn": "Back to sign in",
+        "sentAgain": "Asked again. If the account exists, a new link is on its way.",
+        "tooManyRequests": "Too many requests, so no link was sent. Try again in {seconds, plural, one {# second} other {# seconds}}.",
+        "failed": "Could not ask for the link. Try again.",
+        "sendAgain": "Send again",
+        "useAnotherEmail": "Use another email"
     },
     "ResetPassword": {
         "metaTitle": "Choose a new password",
@@ -935,7 +940,10 @@
         "submitting": "Saving...",
         "success": "Password saved. Sign in with your new password.",
         "invalidLink": "This link is invalid or has expired.",
-        "requestNew": "Request a new link"
+        "requestNew": "Request a new link",
+        "successSignedIn": "Password saved. You're still signed in as {email}.",
+        "signedInAs": "You're signed in as {email}.",
+        "signedInNote": "The new password is for the account this link was sent to, which will be signed out everywhere."
     },
     "Invitation": {
         "metaTitle": "Invitation",
@@ -1109,7 +1117,8 @@
         "backToSignIn": "Back to sign in",
         "invalidCode": "Invalid code. Try again.",
         "tooManyAttempts": "Too many attempts. Wait a few minutes and try again.",
-        "expired": "The sign-in expired. Sign in again."
+        "expired": "The sign-in expired. Sign in again.",
+        "tooManyCodes": "Too many wrong codes. Sign in again."
     },
     "FileUpload": {
         "choose": "Choose file",
@@ -2170,7 +2179,9 @@
             "app": "In the app",
             "other": "Other channel"
         },
-        "forMinor": "{church} asks for your consent as {name}’s Guardian."
+        "forMinor": "{church} asks for your consent as {name}’s Guardian.",
+        "linkCopied": "Link copied",
+        "linkCopyFailed": "Your browser could not copy the link. Select the address and copy it."
     },
     "PrivacyExport": {
         "metaTitle": "Person data",

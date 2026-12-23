@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getInstance } from "@/features/instance/service";
+import { getSession } from "@/lib/auth";
+import { safeCallbackUrl } from "@/lib/auth/redirect";
 import { SignInForm } from "./sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,7 +13,13 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-export default function SignInPage() {
+type SignInPageProps = { searchParams: Promise<{ callbackUrl?: string | string[] }> };
+
+export default async function SignInPage({ searchParams }: SignInPageProps) {
+    const [session, { callbackUrl }] = await Promise.all([getSession(), searchParams]);
+    // Already signed in: straight to where the link was going, when that is a page of this app
+    if (session) redirect(safeCallbackUrl(callbackUrl));
+
     const { signIn } = getInstance();
     // Suspense is required by useSearchParams in the form (callbackUrl)
     return (

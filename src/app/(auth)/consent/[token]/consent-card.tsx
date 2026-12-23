@@ -11,13 +11,29 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
 import type { ConsentPage, WhatsAppAuthorization } from "@/features/privacy/schemas";
 import { answerConsentAction, authorizeRequestedWhatsAppAction } from "./actions";
-export function ConsentCard({ token, data, authorization }: { token: string; data: ConsentPage; authorization: WhatsAppAuthorization }) {
+type ConsentCardProps = {
+    token: string;
+    /** The Instance's public address, for the link the person keeps */
+    appUrl: string;
+    data: ConsentPage;
+    authorization: WhatsAppAuthorization;
+};
+export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardProps) {
     const t = useTranslations("Consent");
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [pending, start] = useTransition();
     const [confirming, setConfirming] = useState(false);
     const [answer, setAnswer] = useState<{ manageToken: string | null } | null | undefined>();
-    const manageUrl = answer?.manageToken ? `/consent-management/${answer.manageToken}` : "/settings/churches";
+    // Only an answer given without a Login has a private link: with one, consent is managed in My Churches
+    const privateLink = answer?.manageToken ? `${appUrl}/consent-management/${answer.manageToken}` : null;
+    const copyPrivateLink = async (link: string) => {
+        try {
+            await navigator.clipboard.writeText(link);
+            toast.success(t("linkCopied"));
+        } catch {
+            toast.error(t("linkCopyFailed"));
+        }
+    };
     const submit = async (give: boolean) => {
         const result = await answerConsentAction(
             token,
@@ -88,11 +104,18 @@ export function ConsentCard({ token, data, authorization }: { token: string; dat
                         <p>{t(answer ? "given" : "refused")}</p>
                         {answer && (
                             <>
-                                {answer.manageToken && <p>{t("keepLink")}</p>}
-                                <a className={buttonVariants({ variant: "outline" })} href={manageUrl}>
+                                {privateLink && (
+                                    <>
+                                        <p>{t("keepLink")}</p>
+                                        <p className="text-sm break-all">{privateLink}</p>
+                                        <Button type="button" onClick={() => copyPrivateLink(privateLink)}>
+                                            {t("copy")}
+                                        </Button>
+                                    </>
+                                )}
+                                <a className={buttonVariants({ variant: "outline" })} href={privateLink ?? "/settings/churches"}>
                                     {t("manage")}
                                 </a>
-                                <p className="break-all text-sm">{manageUrl}</p>
                             </>
                         )}
                     </div>

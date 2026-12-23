@@ -1,9 +1,10 @@
 import { expect, test } from "@playwright/test";
 import { E2E_USER } from "../setup/accounts";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { startWebhookReceiver } from "../setup/webhook-receiver";
-import { newUserContext } from "../setup/users";
+import { newUserContext, signedInContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 /** The Users page finds no one by name or e-mail in its address: a login just created is among the newest. */
@@ -33,6 +34,99 @@ test("forgot password: the e-mailed link lets the user choose a new password", a
     await page.getByLabel("Password").fill("brand-new-password");
     await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page).toHaveURL("/");
+});
+
+test("a password link opened where its own login is signed in shows the form and the account, then ends its sessions", async ({
+    browser,
+    baseURL,
+}) => {
+    const { context, user } = await newUserContext(browser, baseURL!);
+    await context.request.post("/api/auth/request-password-reset", {
+        data: { email: user.email, redirectTo: "/reset-password" },
+        headers: { Origin: baseURL! },
+    });
+    const page = await context.newPage();
+    await page.goto((await waitForEmail(user.email, { subject: /Reset your/ })).link!);
+    await expect(page).toHaveURL(/\/reset-password\?token=/);
+    await expect(page.getByText(`You're signed in as ${user.email}.`)).toBeVisible();
+    await expectAccessible(page);
+    await page.getByLabel("New password").fill("brand-new-password");
+    await page.getByLabel("Confirm password").fill("brand-new-password");
+    await page.getByRole("button", { name: "Save password" }).click();
+
+    await expect(page).toHaveURL("/sign-in");
+    await expect(page.getByText("Password saved. Sign in with your new password.")).toBeVisible();
+    expect((await context.request.get("/api/v1/me")).status()).toBe(401);
+    await context.close();
+});
+
+test("a password link opened where another login is signed in changes only the link's login", async ({ browser, baseURL }) => {
+    const owner = await newUserContext(browser, baseURL!);
+    const other = await newUserContext(browser, baseURL!);
+    await owner.context.request.post("/api/auth/request-password-reset", {
+        data: { email: owner.user.email, redirectTo: "/reset-password" },
+        headers: { Origin: baseURL! },
+    });
+    const { link } = await waitForEmail(owner.user.email, { subject: /Reset your/ });
+    const page = await other.context.newPage();
+    await page.goto(link!);
+    await expect(page.getByText(`You're signed in as ${other.user.email}.`)).toBeVisible();
+    // The token alone does not say whose password it changes
+    await expect(page.getByText(owner.user.email)).toHaveCount(0);
+    await page.getByLabel("New password").fill("brand-new-password");
+    await page.getByLabel("Confirm password").fill("brand-new-password");
+    await page.getByRole("button", { name: "Save password" }).click();
+
+    await expect(page.getByText(`Password saved. You're still signed in as ${other.user.email}.`)).toBeVisible();
+    await expect(page).toHaveURL("/");
+    expect((await other.context.request.get("/api/v1/me")).status()).toBe(200);
+    expect((await owner.context.request.get("/api/v1/me")).status()).toBe(401);
+    const renewed = await signedInContext(browser, baseURL!, { ...owner.user, password: "brand-new-password" });
+
+    // The link is spent: a new one can be asked for without signing out
+    await page.goto(link!);
+    await expect(page.getByText("This link is invalid or has expired.")).toBeVisible();
+    await page.getByRole("link", { name: "Request a new link" }).click();
+    await expect(page.getByRole("button", { name: "Send link" })).toBeVisible();
+    await Promise.all([owner.context.close(), other.context.close(), renewed.close()]);
+});
+
+test("a refused request for a password link says how long to wait; a sent one can be repeated or corrected", async ({
+    browser,
+    baseURL,
+}) => {
+    const { context: owner, user } = await newUserContext(browser, baseURL!);
+    await owner.close();
+    const visitor = await browser.newContext({ baseURL, ...signedOut });
+    const page = await visitor.newPage();
+    // The test server has its rate limits off: the limiter's own answer, as password-auth's service test meets it
+    const endpoint = "**/api/auth/request-password-reset";
+    await page.route(endpoint, (route) =>
+        route.fulfill({ status: 429, headers: { "X-Retry-After": "42" }, json: { message: "Too many requests. Please try again later." } }),
+    );
+    await page.goto("/forgot-password");
+    await page.getByLabel("Email").fill(user.email);
+    await page.getByRole("button", { name: "Send link" }).click();
+    await expect(page.getByText("Too many requests, so no link was sent. Try again in 42 seconds.")).toBeVisible();
+    await expect(page.getByText(/on its way/)).toHaveCount(0);
+    await page.unroute(endpoint);
+
+    // Unknown and known addresses get the same answer
+    const unknown = `nobody-${Date.now()}@example.com`;
+    await page.getByLabel("Email").fill(unknown);
+    await page.getByRole("button", { name: "Send link" }).click();
+    await expect(page.getByText(`If an account exists for ${unknown}, a link is on its way. Check your inbox.`)).toBeVisible();
+    await page.getByRole("button", { name: "Use another email" }).click();
+    await expect(page.getByLabel("Email")).toBeFocused();
+    await page.getByLabel("Email").fill(user.email);
+    await page.getByRole("button", { name: "Send link" }).click();
+    await expect(page.getByText(`If an account exists for ${user.email}, a link is on its way. Check your inbox.`)).toBeVisible();
+    await expectAccessible(page);
+    const first = await waitForEmail(user.email, { subject: /Reset your/ });
+    await page.getByRole("button", { name: "Send again" }).click();
+    await expect(page.getByText("Asked again. If the account exists, a new link is on its way.")).toBeVisible();
+    await expect.poll(async () => (await waitForEmail(user.email, { subject: /Reset your/ })).link).not.toBe(first.link);
+    await visitor.close();
 });
 
 test("an invited user sets a password from the e-mail and signs in", async ({ page, browser, baseURL }) => {

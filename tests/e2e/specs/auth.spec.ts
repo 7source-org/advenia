@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { E2E_USER } from "../setup/accounts";
+import { newUserContext } from "../setup/users";
 
 // These tests start signed out
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -58,4 +59,39 @@ test("sign-out asks for confirmation and returns to sign-in", async ({ page }) =
     await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
 
     await expect(page).toHaveURL("/sign-in");
+});
+
+test("sign-in opened by someone already signed in goes to its destination, never to another site", async ({ browser, baseURL }) => {
+    const { context } = await newUserContext(browser, baseURL!);
+    const page = await context.newPage();
+    await page.goto("/sign-in?callbackUrl=%2Fsettings%2Fchurches%3Fpage%3D1");
+    await expect(page).toHaveURL("/settings/churches?page=1");
+
+    const elsewhere = [
+        "https://evil.example",
+        "//evil.example",
+        "\\\\evil.example",
+        "/\\evil.example",
+        "/\t/evil.example",
+        "/.//evil.example",
+    ];
+    for (const destination of elsewhere) {
+        const answer = await context.request.get(`/sign-in?callbackUrl=${encodeURIComponent(destination)}`, { maxRedirects: 0 });
+        expect(answer.status(), destination).toBe(307);
+        expect(answer.headers().location, destination).toBe("/");
+    }
+    await page.goto(`/sign-in?callbackUrl=${encodeURIComponent("//evil.example")}`);
+    await expect(page).toHaveURL("/");
+    // The parameter sent twice is no destination
+    await page.goto("/sign-in?callbackUrl=%2Fsettings&callbackUrl=%2F%2Fevil.example");
+    await expect(page).toHaveURL("/");
+    await context.close();
+});
+
+test("sign-in never leaves for another site named in its address", async ({ page }) => {
+    await page.goto(`/sign-in?callbackUrl=${encodeURIComponent("/\t/evil.example")}`);
+    await page.getByLabel("Email").fill(E2E_USER.email);
+    await page.getByLabel("Password").fill(E2E_USER.password);
+    await page.getByRole("button", { name: "Sign in" }).click();
+    await expect(page).toHaveURL("/");
 });

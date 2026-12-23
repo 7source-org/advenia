@@ -922,7 +922,12 @@
         "submit": "Enviar enlace",
         "submitting": "Enviando...",
         "sent": "Si existe una cuenta para {email}, el enlace va en camino. Revisa tu bandeja de entrada.",
-        "backToSignIn": "Volver a iniciar sesión"
+        "backToSignIn": "Volver a iniciar sesión",
+        "sentAgain": "Pedido enviado de nuevo. Si el acceso existe, un nuevo enlace va en camino.",
+        "tooManyRequests": "Demasiados pedidos, y no se envió ningún enlace. Inténtalo de nuevo en {seconds, plural, one {# segundo} other {# segundos}}.",
+        "failed": "No se pudo pedir el enlace. Inténtalo de nuevo.",
+        "sendAgain": "Enviar de nuevo",
+        "useAnotherEmail": "Usar otro correo"
     },
     "ResetPassword": {
         "metaTitle": "Elige una nueva contraseña",
@@ -935,7 +940,10 @@
         "submitting": "Guardando...",
         "success": "Contraseña guardada. Inicia sesión con tu nueva contraseña.",
         "invalidLink": "Este enlace no es válido o ya venció.",
-        "requestNew": "Pedir un nuevo enlace"
+        "requestNew": "Pedir un nuevo enlace",
+        "successSignedIn": "Contraseña guardada. Sigues con la sesión iniciada como {email}.",
+        "signedInAs": "Iniciaste sesión como {email}.",
+        "signedInNote": "La nueva contraseña es del acceso que recibió este enlace, cuya sesión se cerrará en todos los dispositivos."
     },
     "Invitation": {
         "metaTitle": "Invitación",
@@ -1109,7 +1117,8 @@
         "backToSignIn": "Volver al inicio de sesión",
         "invalidCode": "Código no válido. Inténtalo de nuevo.",
         "tooManyAttempts": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
-        "expired": "El inicio de sesión expiró. Vuelve a iniciar sesión."
+        "expired": "El inicio de sesión expiró. Vuelve a iniciar sesión.",
+        "tooManyCodes": "Demasiados códigos incorrectos. Vuelve a iniciar sesión."
     },
     "FileUpload": {
         "choose": "Elegir archivo",
@@ -2170,7 +2179,9 @@
             "app": "En la aplicación",
             "other": "Otro canal"
         },
-        "forMinor": "{church} solicita tu consentimiento como responsable de {name}."
+        "forMinor": "{church} solicita tu consentimiento como responsable de {name}.",
+        "linkCopied": "Enlace copiado",
+        "linkCopyFailed": "El navegador no pudo copiar el enlace. Selecciona la dirección y cópiala."
     },
     "PrivacyExport": {
         "metaTitle": "Datos de la persona",

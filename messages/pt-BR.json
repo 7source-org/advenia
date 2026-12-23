@@ -922,7 +922,12 @@
         "submit": "Enviar link",
         "submitting": "Enviando...",
         "sent": "Se existir uma conta para {email}, o link está a caminho. Verifique sua caixa de entrada.",
-        "backToSignIn": "Voltar para o login"
+        "backToSignIn": "Voltar para o login",
+        "sentAgain": "Pedido refeito. Se o login existir, um novo link está a caminho.",
+        "tooManyRequests": "Muitos pedidos, e nenhum link foi enviado. Tente de novo em {seconds, plural, one {# segundo} other {# segundos}}.",
+        "failed": "Não foi possível pedir o link. Tente de novo.",
+        "sendAgain": "Enviar de novo",
+        "useAnotherEmail": "Usar outro e-mail"
     },
     "ResetPassword": {
         "metaTitle": "Escolha uma nova senha",
@@ -935,7 +940,10 @@
         "submitting": "Salvando...",
         "success": "Senha salva. Entre com a nova senha.",
         "invalidLink": "Este link é inválido ou expirou.",
-        "requestNew": "Pedir um novo link"
+        "requestNew": "Pedir um novo link",
+        "successSignedIn": "Senha salva. Você continua conectado como {email}.",
+        "signedInAs": "Você entrou como {email}.",
+        "signedInNote": "A nova senha é do login que recebeu este link, que será desconectado de todos os dispositivos."
     },
     "Invitation": {
         "metaTitle": "Convite",
@@ -1109,7 +1117,8 @@
         "backToSignIn": "Voltar para o login",
         "invalidCode": "Código inválido. Tente novamente.",
         "tooManyAttempts": "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
-        "expired": "O login expirou. Entre novamente."
+        "expired": "O login expirou. Entre novamente.",
+        "tooManyCodes": "Muitos códigos errados. Entre novamente."
     },
     "FileUpload": {
         "choose": "Escolher arquivo",
@@ -2170,7 +2179,9 @@
             "app": "No aplicativo",
             "other": "Outro canal"
         },
-        "forMinor": "{church} pede seu consentimento como responsável por {name}."
+        "forMinor": "{church} pede seu consentimento como responsável por {name}.",
+        "linkCopied": "Link copiado",
+        "linkCopyFailed": "O navegador não conseguiu copiar o link. Selecione o endereço e copie."
     },
     "PrivacyExport": {
         "metaTitle": "Dados da pessoa",

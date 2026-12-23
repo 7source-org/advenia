@@ -22,11 +22,13 @@ const fields = [
 type ResetPasswordFormProps = {
     token: string | null;
     invite: boolean;
+    /** The e-mail of the login signed in on this browser, if any: not always the one whose password the link sets */
+    signedInAs: string | null;
     /** The Welcome phrase, under the card while the link is valid: one that is not only explains itself */
     welcome: ReactNode;
 };
 
-export function ResetPasswordForm({ token, invite, welcome }: ResetPasswordFormProps) {
+export function ResetPasswordForm({ token, invite, signedInAs, welcome }: ResetPasswordFormProps) {
     const t = useTranslations("ResetPassword");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
@@ -40,7 +42,9 @@ export function ResetPasswordForm({ token, invite, welcome }: ResetPasswordFormP
             setInvalid(true);
             return;
         }
-        toast.success(t("success"));
+        // Saving ends the sessions of the link's login. One still open is another login's: `/sign-in` takes it home
+        const session = signedInAs ? (await authClient.getSession()).data : null;
+        toast.success(session ? t("successSignedIn", { email: session.user.email }) : t("success"));
         router.replace("/sign-in");
     }
 
@@ -59,6 +63,11 @@ export function ResetPasswordForm({ token, invite, welcome }: ResetPasswordFormP
                     ) : (
                         <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
                             <FieldGroup>
+                                {signedInAs && (
+                                    <p className="text-sm break-words text-muted-foreground">
+                                        {t("signedInAs", { email: signedInAs })} {t("signedInNote")}
+                                    </p>
+                                )}
                                 {fields.map(({ name, labelKey }) => (
                                     <Controller
                                         key={name}

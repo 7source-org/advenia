@@ -5,6 +5,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getConsentPage, getRequestedWhatsAppAuthorization } from "@/features/privacy/service";
 import { ApiError } from "@/lib/api/errors";
+import { env } from "@/lib/env";
 import { ConsentCard } from "./consent-card";
 export async function generateMetadata(): Promise<Metadata> {
     return { title: (await getTranslations("Consent"))("title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
@@ -30,7 +31,7 @@ export default async function ConsentPage({ params }: { params: Promise<{ token:
         reason = error.code === "CONSENT_LINK_EXPIRED" ? "expired" : "invalid";
     }
     return data && authorization ? (
-        <ConsentCard token={token} data={data} authorization={authorization} />
+        <ConsentCard token={token} appUrl={env.NEXT_PUBLIC_APP_URL} data={data} authorization={authorization} />
     ) : (
         <div className="rounded-xl border bg-card p-6">
             <h1 className="type-title">{t("title")}</h1>

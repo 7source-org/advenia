@@ -42,6 +42,16 @@ test("Consent request from Mailpit: read the notice, consent, and see proof in t
     await page.getByRole("button", { name: "Consent", exact: true }).click();
     await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage consent" })).toHaveAttribute("href", /\/consent-management\//);
+    await expectAccessible(page);
+    // The whole address is shown, copied, and opens on its own
+    await visitor.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.getByRole("button", { name: "Copy link", exact: true }).click();
+    await expect(page.getByText("Link copied", { exact: true })).toBeVisible();
+    const kept = await page.evaluate(() => navigator.clipboard.readText());
+    expect(new URL(kept).pathname).toMatch(/^\/consent-management\//);
+    await expect(page.getByText(kept, { exact: true })).toBeVisible();
+    await page.goto(kept);
+    await expect(page.getByRole("heading", { name: "Manage consent", exact: true })).toBeVisible();
     const confirmation = await waitForEmail(email, { subject: /consent recorded/ });
     expect(confirmation.link).toContain("/consent-management/");
     await page.goto(message.link!);
@@ -444,6 +454,29 @@ test("A logged-in person reads and answers the Church Home prompt; API consent b
         stranger.context.close(),
         beforeChurch.administrator.context.close(),
     ]);
+});
+
+test("A person with a Login who consents from the link is shown no private link", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!);
+    // Linked before the Privacy notice exists: their consent is still to be given
+    const personId = await linkToChurch(administrator.context.request, church, member);
+    const api = administrator.context.request;
+    await api.patch(`/api/v1/churches/${church.id}`, {
+        data: { dataProtectionContact: { name: "Privacy desk", email: "privacy@example.com" } },
+    });
+    expect((await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: {} })).ok()).toBe(true);
+    const copied = await (await api.post(`/api/v1/churches/${church.id}/persons/${personId}/consent-link`)).json();
+    const visitor = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const page = await visitor.newPage();
+    await page.goto(copied.url);
+    await page.getByRole("button", { name: "Consent", exact: true }).click();
+    await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Manage consent" })).toHaveAttribute("href", "/settings/churches");
+    await expect(page.getByText(/Keep this private link/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(0);
+    await expect(page.getByText("/settings/churches")).toHaveCount(0);
+    await Promise.all([visitor.close(), administrator.context.close(), member.context.close()]);
 });
 
 test("A login's consent confirmation reaches the bell, the API and its e-mail", async ({ request, browser, baseURL }) => {

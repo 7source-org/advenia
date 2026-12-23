@@ -108,6 +108,49 @@ test("two-factor authentication: turn on, sign in with the app code or a backup 
     await context.close();
 });
 
+test("a wrong backup code keeps the sign-in; an expired challenge or too many wrong codes end it", async ({ browser, baseURL }) => {
+    const { context, user, backupCodes } = await enroll(browser, baseURL!);
+    await context.close();
+    const device = await browser.newContext({ baseURL, ...signedOut });
+    const page = await device.newPage();
+    const challenge = async () => {
+        await page.goto("/sign-in");
+        await page.getByLabel("Email").fill(user.email);
+        await page.getByLabel("Password").fill(user.password);
+        await page.getByRole("button", { name: "Sign in" }).click();
+        await page.getByRole("button", { name: "Use a backup code instead" }).click();
+    };
+    const verify = async (code: string) => {
+        await page.getByLabel("Backup code").fill(code);
+        const answered = page.waitForResponse("**/api/auth/two-factor/verify-backup-code");
+        await page.getByRole("button", { name: "Verify" }).click();
+        return (await answered).status();
+    };
+
+    await challenge();
+    expect(await verify("wrong-codes")).toBe(401);
+    await expect(page.getByText("Invalid code. Try again.")).toBeVisible();
+    await expect(page).toHaveURL(/\/two-factor/);
+    await verify(backupCodes[0]!);
+    await expect(page).toHaveURL("/");
+
+    // The challenge lives in a cookie: without it, as after its ten minutes, it is over
+    await device.clearCookies();
+    await challenge();
+    await device.clearCookies({ name: /two_factor/ });
+    await verify(backupCodes[1]!);
+    await expect(page.getByText("The sign-in expired. Sign in again.")).toBeVisible();
+    await expect(page).toHaveURL("/sign-in");
+
+    await challenge();
+    for (let attempt = 1; attempt <= 5; attempt++) expect(await verify("wrong-codes")).toBe(401);
+    await expect(page).toHaveURL(/\/two-factor/);
+    expect(await verify("wrong-codes")).toBe(400);
+    await expect(page.getByText("Too many wrong codes. Sign in again.")).toBeVisible();
+    await expect(page).toHaveURL("/sign-in");
+    await device.close();
+});
+
 test("active sessions: see where you're signed in and sign other devices out", async ({ browser, baseURL }) => {
     const { context, user } = await newUserContext(browser, baseURL!);
     const phone = await signedInContext(browser, baseURL!, user, {
