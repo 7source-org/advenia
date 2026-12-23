@@ -545,13 +545,30 @@ function Composer({
     const blocked = chat.blockedUntil;
     const paused = !!blocked || chat.wait !== null;
     const tasks = useTranslations("AssistantTasks");
-    const submit = (background = false) => {
-        const content = text.trim();
-        if (!content || chat.streaming || paused) return;
+    /** Sent during a reply: the message stays in the composer and goes when the reply ends, unless it is edited */
+    const [waiting, setWaiting] = React.useState(false);
+    const dispatch = async (content: string, background = false) => {
         setText("");
         setReviewing(false);
-        void chat.send(content, background);
+        setWaiting(false);
+        // A refused message comes back, unless the Person already wrote something else.
+        if (!(await chat.send(content, background))) setText((current) => current || content);
     };
+    const submit = (background = false) => {
+        const content = text.trim();
+        if (!content || paused) return;
+        if (chat.streaming) setWaiting(true);
+        else void dispatch(content, background);
+    };
+    const proceed = React.useEffectEvent((settled: boolean) => {
+        // After a reply that did not finish the Person chooses: try it again, or send this.
+        if (settled && !paused) void dispatch(text.trim());
+        else setWaiting(false);
+    });
+    const { onReplyEnd } = chat;
+    React.useEffect(() => {
+        if (waiting) return onReplyEnd((settled) => proceed(settled));
+    }, [waiting, onReplyEnd]);
     const subject = chat.context ? t("about", { subject: t(subjectKeys[chat.context.subject]) }) : null;
     return (
         <form
@@ -576,6 +593,11 @@ function Composer({
             {reviewing && !blocked && (
                 <p role="status" className="mb-2 text-xs text-muted-foreground">
                     {t("reviewTranscript")}
+                </p>
+            )}
+            {waiting && (
+                <p role="status" className="mb-2 text-xs text-muted-foreground">
+                    {t("waiting", { name })}
                 </p>
             )}
             {subject && (
@@ -607,7 +629,10 @@ function Composer({
                     aria-label={t("composer", { name })}
                     value={text}
                     maxLength={chat.caps.maxCharacters}
-                    onChange={(event) => setText(event.target.value)}
+                    onChange={(event) => {
+                        setText(event.target.value);
+                        setWaiting(false);
+                    }}
                     onKeyDown={(event) => {
                         if (event.key === "Enter" && !event.shiftKey) {
                             event.preventDefault();

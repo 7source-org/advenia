@@ -3283,6 +3283,7 @@
         "retry": "Try again",
         "empty": "Ask {name} about Services, Schedules, Ministries or how to use Advenia.",
         "writing": "{name} is writing…",
+        "waiting": "Your message will be sent when {name} finishes. Edit it to hold it.",
         "about": "About {subject}",
         "removeContext": "Stop sending what is on this screen",
         "thisService": "this Service",

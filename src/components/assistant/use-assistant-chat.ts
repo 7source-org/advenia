@@ -30,6 +30,9 @@ export type ChatLink = {
     blockedUntil: string | null;
 };
 
+/** Hears a reply end: `settled` when it was answered or the Person stopped it, false when it was interrupted or failed. */
+type ReplyEnd = (settled: boolean) => void;
+
 /** How often confirmations are checked again while the chat is open: a change elsewhere can invalidate one. */
 const confirmationsEvery = 15_000;
 /** Whether a confirmation still asks something of the Person: approval, or a look at what changed. */
@@ -59,6 +62,17 @@ export function useAssistantChat(link: ChatLink) {
     /** Seconds to wait after the Link's limit per minute, while the wait lasts */
     const [wait, setWait] = useState<number | null>(null);
     const controller = useRef<AbortController | null>(null);
+    const listeners = useRef(new Set<ReplyEnd>());
+    /** Tells when the reply in progress ends, as the next message can go. Returns how to stop listening. */
+    const onReplyEnd = useCallback((listener: ReplyEnd) => {
+        listeners.current.add(listener);
+        return () => void listeners.current.delete(listener);
+    }, []);
+    const release = (settled: boolean) => {
+        setStreaming(null);
+        controller.current = null;
+        for (const listener of [...listeners.current]) listener(settled);
+    };
     const [confirmations, setConfirmations] = useState<Confirmation[]>([]);
     /** What is announced at once (`aria-live="assertive"`): a confirmation invalidated */
     const [urgent, setUrgent] = useState("");
@@ -216,8 +230,26 @@ export function useAssistantChat(link: ChatLink) {
         return conversation.id;
     }
 
+    /**
+     * Shows a reply as it streams. It is over at its `end` event, when the next message can go: the server may hold the
+     * stream open for a while longer, and its closing no longer changes anything here. False when the request was
+     * refused before the server kept anything of it (a pause or the limit per minute).
+     */
     async function follow(id: string, events: AsyncGenerator<StreamEvent>, placeholder?: ChatMessage) {
         let reply: ChatMessage | null = null;
+        let over = false;
+        let settled = false;
+        const finish = () => {
+            over = true;
+            release(settled);
+            void refresh();
+            void refreshConfirmations();
+            // A counted request may have started a pause.
+            void api
+                .access()
+                .then((state) => setBlockedUntil(state.blockedUntil))
+                .catch(() => undefined);
+        };
         try {
             for await (const event of events) {
                 if (event.type === "start") {
@@ -234,26 +266,26 @@ export function useAssistantChat(link: ChatLink) {
                 } else if (event.type === "end") {
                     setMessages((list) => list.map((m) => (m.id === event.reply.id ? event.reply : m)));
                     if (event.reply.status === "complete") setAnnouncement(event.reply.content);
+                    settled = event.reply.status !== "interrupted";
+                    finish();
                 } else throw new ChatApiError(500, event.error.code);
             }
         } catch (error) {
+            // The reply arrived whole: how its stream closed is of no interest.
+            if (over) return true;
             fail(error);
+            // A stop aborts the request: the Person ended that reply, nothing failed.
+            settled = error instanceof DOMException && error.name === "AbortError";
             // What the server kept (an interrupted reply to retry, or nothing for a refused request) is the truth.
             await api
                 .messages(id)
                 .then(setMessages)
                 .catch(() => undefined);
+            return !(error instanceof ChatApiError && ["AI_BLOCKED", "AI_RATE_LIMITED"].includes(error.code));
         } finally {
-            setStreaming(null);
-            controller.current = null;
-            void refresh();
-            void refreshConfirmations();
-            // A counted request may have started a pause.
-            void api
-                .access()
-                .then((state) => setBlockedUntil(state.blockedUntil))
-                .catch(() => undefined);
+            if (!over) finish();
         }
+        return true;
     }
 
     /** The transcript of a recorded voice note, or null when it could not be transcribed (the reason is shown). */
@@ -264,11 +296,17 @@ export function useAssistantChat(link: ChatLink) {
         });
     }
 
+    /** Sends a message and follows its reply. False when nothing was sent, so the composer can give the text back. */
     async function send(content: string, background?: boolean) {
-        const id = activeId ?? (await create());
-        if (!id) return;
         const abort = new AbortController();
         controller.current = abort;
+        // From here on, so a message sent while the conversation is created waits instead of creating another.
+        setStreaming({ replyId: null });
+        const id = activeId ?? (await create());
+        if (!id) {
+            release(false);
+            return false;
+        }
         const now = new Date().toISOString();
         const placeholder: ChatMessage = {
             id: "pending",
@@ -282,10 +320,10 @@ export function useAssistantChat(link: ChatLink) {
             updatedAt: now,
         };
         setMessages((list) => [...list, placeholder]);
-        setStreaming({ replyId: null });
         const page = context ? { serviceId: context.serviceId, ministryId: context.ministryId } : undefined;
-        await follow(id, api.send(id, content, page, abort.signal, background), placeholder);
-        await refreshTasks();
+        const kept = await follow(id, api.send(id, content, page, abort.signal, background), placeholder);
+        void refreshTasks();
+        return kept;
     }
 
     async function retry(messageId: string) {
@@ -298,8 +336,10 @@ export function useAssistantChat(link: ChatLink) {
 
     async function stop() {
         const replyId = streaming?.replyId;
+        // The reply may end while its stop is answered, and the next one begin: only the stopped one is aborted.
+        const current = controller.current;
         if (activeId && replyId) await api.stop(activeId, replyId).catch(() => undefined);
-        controller.current?.abort();
+        current?.abort();
     }
 
     async function rate(message: ChatMessage, rating: 1 | -1) {
@@ -367,6 +407,7 @@ export function useAssistantChat(link: ChatLink) {
         active,
         messages,
         streaming,
+        onReplyEnd,
         context,
         setContext,
         announcement,

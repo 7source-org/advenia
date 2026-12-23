@@ -317,6 +317,19 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expectAccessible(page, { label: "assistant popup", colorSchemes: ["light", "dark"] });
         });
 
+        await test.step("a message sent during a reply waits in the composer and goes once the reply ends", async () => {
+            ai.plays.push({ chunks: ["The choir ", "sings first."], pauseMs: 2000 }, { chunks: ["Then the sermon."] });
+            await send("What opens the Service?");
+            await expect(popup.getByRole("log").getByText("The choir")).toBeVisible();
+            await send("And what follows?");
+            await expect(popup.getByText("Your message will be sent when Daniel finishes. Edit it to hold it.")).toBeVisible();
+            await expect(composer).toHaveValue("And what follows?");
+            await expect(popup.getByRole("log").getByText("Then the sermon.")).toBeVisible();
+            await expect(composer).toHaveValue("");
+            await expect(popup.getByRole("log").getByText("The choir sings first.")).toBeVisible();
+            await expect(popup.getByRole("log").getByText("And what follows?")).toHaveCount(1);
+        });
+
         await test.step("conversations are managed in the slide-over, and Esc closes the subview before the popup", async () => {
             const trigger = popup.getByRole("button", { name: "Conversations" });
             await trigger.click();

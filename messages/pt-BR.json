@@ -3283,6 +3283,7 @@
         "retry": "Tentar de novo",
         "empty": "Pergunte a {name} sobre cultos, escalas, ministérios ou como usar o Advenia.",
         "writing": "{name} está escrevendo…",
+        "waiting": "Sua mensagem será enviada quando {name} terminar. Edite-a para não enviar ainda.",
         "about": "Sobre {subject}",
         "removeContext": "Parar de enviar o que está nesta tela",
         "thisService": "este culto",
