@@ -89,6 +89,24 @@ test("a deactivated user is signed out and can't sign in until reactivated", asy
     await victim.close();
 });
 
+test("the Users table and its actions send only the fields shown", async ({ page, browser, baseURL }) => {
+    const { context, user } = await newUserContext(browser, baseURL!);
+    const html = await (await page.request.get(NEWEST_USERS)).text();
+    expect(html).toContain(user.email);
+    expect(html).not.toContain("emailVerified");
+
+    await page.goto(NEWEST_USERS);
+    const row = page.getByRole("row", { name: user.email });
+    await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
+    await page.getByRole("menuitem", { name: "Deactivate" }).click();
+    const answered = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/users"));
+    await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
+    const answer = await (await answered).text();
+    expect(answer).toContain(user.email);
+    expect(answer).not.toContain("emailVerified");
+    await context.close();
+});
+
 test("an Instance administrator names another one from the users screen, who then operates the Instance", async ({
     page,
     browser,

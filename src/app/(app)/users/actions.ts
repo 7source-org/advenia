@@ -14,9 +14,8 @@ export async function inviteUserAction(input: InviteUserInput) {
         const data = inviteUserSchema(await getTranslations("Validation")).parse(input);
         // The invite e-mail goes out in the admin's current language unless the form chose another
         const locale = await getLocale();
-        const user = await inviteUser(actor, { ...data, locale: data.locale ?? (isLocale(locale) ? locale : undefined) });
+        await inviteUser(actor, { ...data, locale: data.locale ?? (isLocale(locale) ? locale : undefined) });
         revalidatePath("/users");
-        return user;
     });
 }
 
@@ -24,8 +23,7 @@ export async function inviteUserAction(input: InviteUserInput) {
 export async function updateUserAction(id: string, input: UpdateUserInput, version: string) {
     return runAction(async () => {
         const actor = await requireActor();
-        const user = await updateUser(actor, id, updateUserSchema.parse(input), new Date(version));
+        await updateUser(actor, id, updateUserSchema.parse(input), new Date(version));
         revalidatePath("/users");
-        return user;
     });
 }

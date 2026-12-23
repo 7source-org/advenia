@@ -16,12 +16,9 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/user-avatar";
-import type { User } from "@/features/users/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { updateUserAction } from "./actions";
-
-/** Serializable row: dates of the version travel as ISO strings (they go back to the server in actions) */
-type UserRow = Omit<User, "updatedAt"> & { updatedAt: string };
+import type { UserRow } from "./user-row";
 
 type UsersTableProps = {
     data: UserRow[];

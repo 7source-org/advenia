@@ -19,9 +19,8 @@ import { requireActor } from "@/lib/auth";
 export async function createChurchAction(input: CreateChurchInput) {
     return runAction(async () => {
         const actor = await requireActor();
-        const church = await createChurch(actor, createChurchSchema(await getTranslations("Validation")).parse(input));
+        await createChurch(actor, createChurchSchema(await getTranslations("Validation")).parse(input));
         revalidatePath("/churches");
-        return church;
     });
 }
 
@@ -42,10 +41,9 @@ export async function setChurchActiveAction(id: string, active: boolean, version
             .pick({ active: true })
             .required()
             .parse({ active });
-        const church = await updateChurch(await requireActor(), id, input, new Date(version));
+        await updateChurch(await requireActor(), id, input, new Date(version));
         // Its people's switchers and landing change too
         revalidatePath("/", "layout");
-        return church;
     });
 }
 

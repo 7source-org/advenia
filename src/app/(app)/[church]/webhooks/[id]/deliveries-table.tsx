@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { WebhookDelivery } from "@/features/webhooks/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { redeliverWebhookAction } from "../actions";
+import type { DeliveryRow } from "./delivery-row";
 
 type Column = "columnEvent" | "columnStatus" | "columnResponse" | "columnAttempts" | "columnDate" | "actions";
 
@@ -20,12 +20,12 @@ function Header({ column }: { column: Column }) {
 const statusLabel = { pending: "statusPending", succeeded: "statusSucceeded", failed: "statusFailed" } as const;
 const statusVariant = { pending: "outline", succeeded: "default", failed: "destructive" } as const;
 
-function DeliveryStatus({ status }: { status: WebhookDelivery["status"] }) {
+function DeliveryStatus({ status }: { status: DeliveryRow["status"] }) {
     const t = useTranslations("Webhooks");
     return <Badge variant={statusVariant[status]}>{t(statusLabel[status])}</Badge>;
 }
 
-function Response({ delivery }: { delivery: WebhookDelivery }) {
+function Response({ delivery }: { delivery: DeliveryRow }) {
     const t = useTranslations("Webhooks");
     return (
         <span className="text-sm" title={delivery.lastError ?? undefined}>
@@ -39,7 +39,7 @@ function CreatedAt({ value }: { value: Date }) {
     return format.dateTime(value, { dateStyle: "short", timeStyle: "medium" });
 }
 
-function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpointId: string; delivery: WebhookDelivery }) {
+function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpointId: string; delivery: DeliveryRow }) {
     const t = useTranslations("Webhooks");
     const [pending, startTransition] = useTransition();
     if (delivery.status === "pending") return null;
@@ -66,13 +66,13 @@ type DeliveriesTableProps = {
     /** false: read-only — no "Redeliver" */
     canManage: boolean;
     endpointId: string;
-    data: WebhookDelivery[];
-    pagination: Paginated<WebhookDelivery>["pagination"];
+    data: DeliveryRow[];
+    pagination: Paginated<DeliveryRow>["pagination"];
 };
 
 export function DeliveriesTable({ churchId, canManage, endpointId, data, pagination }: DeliveriesTableProps) {
     const t = useTranslations("Webhooks");
-    const columns: DataTableColumn<WebhookDelivery>[] = [
+    const columns: DataTableColumn<DeliveryRow>[] = [
         {
             accessorKey: "eventType",
             header: () => <Header column="columnEvent" />,

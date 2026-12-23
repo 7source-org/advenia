@@ -33,6 +33,32 @@ test.describe("Church lifecycle (UI)", () => {
         await member.context.close();
     });
 
+    test("the Church list and its actions send no data protection contact", async ({ page, request, browser, baseURL }) => {
+        const member = await newUserContext(browser, baseURL!);
+        const church = await createChurchRunBy(request, member);
+        const email = `desk-${church.slug}@example.com`;
+        const planted = await member.context.request.patch(`/api/v1/churches/${church.id}`, {
+            data: { dataProtectionContact: { name: "Privacy desk", email } },
+        });
+        expect(planted.status()).toBe(200);
+
+        const list = `/churches?search=${church.slug}`;
+        const html = await (await request.get(list)).text();
+        expect(html).toContain(church.name);
+        expect(html).not.toContain(email);
+
+        await page.goto(list);
+        await page.getByRole("button", { name: `Actions for ${church.name}` }).click();
+        await page.getByRole("menuitem", { name: "Deactivate" }).click();
+        const answered = page.waitForResponse((response) => response.request().method() === "POST" && response.url().includes("/churches"));
+        await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
+        const answer = await (await answered).text();
+        expect(answer).toContain(church.name);
+        expect(answer).not.toContain(email);
+        await member.context.close();
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+    });
+
     test("deleting asks for the Church's name, then erases it", async ({ page, request, browser, baseURL }) => {
         const member = await newUserContext(browser, baseURL!);
         const church = await createChurchRunBy(request, member);

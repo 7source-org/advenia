@@ -7,6 +7,7 @@ import { listUsers } from "@/features/users/service";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { InviteUserDialog } from "./invite-user-dialog";
+import { toUserRow } from "./user-row";
 import { UsersTable } from "./users-table";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,7 +41,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
                 {canManage && <InviteUserDialog />}
             </div>
             <UsersTable
-                data={users.data.map((user) => ({ ...user, updatedAt: user.updatedAt.toISOString() }))}
+                data={users.data.map(toUserRow)}
                 pagination={users.pagination}
                 currentUserId={actor.userId}
                 sort={query.sort}

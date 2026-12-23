@@ -12,6 +12,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../current-church";
 import { EventLabel } from "../event-label";
 import { StatusBadge } from "../webhooks-table";
+import { toDeliveryRow } from "./delivery-row";
 import { DeliveriesTable } from "./deliveries-table";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -64,7 +65,7 @@ export default async function WebhookPage({ params, searchParams }: WebhookPageP
                 churchId={context.church.id}
                 canManage={can(context, "church:administer")}
                 endpointId={id}
-                data={deliveries.data}
+                data={deliveries.data.map(toDeliveryRow)}
                 pagination={deliveries.pagination}
             />
             <WelcomePhrase subject="administration" />

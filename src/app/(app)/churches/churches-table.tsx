@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
-import type { ChurchListItem } from "@/features/churches/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { ChurchActions } from "./church-actions";
+import type { ChurchRow } from "./church-row";
 
 type ChurchesTableProps = {
-    data: ChurchListItem[];
-    pagination: Paginated<ChurchListItem>["pagination"];
+    data: ChurchRow[];
+    pagination: Paginated<ChurchRow>["pagination"];
     /** Current `sort` of the list query */
     sort: string;
     /** Country names in the reader's language, by code */
@@ -32,7 +32,7 @@ function DateTime({ value }: { value: Date }) {
     return format.dateTime(value, { dateStyle: "short" });
 }
 
-function StatusBadge({ church: { active, importedAt } }: { church: ChurchListItem }) {
+function StatusBadge({ church: { active, importedAt } }: { church: ChurchRow }) {
     const t = useTranslations("Churches");
     return (
         <Badge variant={active ? "outline" : "destructive"}>
@@ -59,7 +59,7 @@ function AdministratorCount({ count }: { count: number }) {
 
 export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
     const t = useTranslations("WhatsApp");
-    const columns: DataTableColumn<ChurchListItem>[] = [
+    const columns: DataTableColumn<ChurchRow>[] = [
         {
             accessorKey: "name",
             header: () => <Header column="name" />,

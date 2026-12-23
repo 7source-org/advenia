@@ -17,6 +17,7 @@ import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import type { MinistryCatalogOption } from "@/app/(app)/[church]/ministries/ministry-catalog-checklist";
 import { ChurchImports } from "./church-imports";
+import { toChurchRow } from "./church-row";
 import { ChurchesTable } from "./churches-table";
 import { CreateChurchDialog } from "./create-church-dialog";
 
@@ -89,7 +90,7 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
                         </Button>
                     </form>
                     <ChurchesTable
-                        data={churches.data}
+                        data={churches.data.map(toChurchRow)}
                         pagination={churches.pagination}
                         sort={query.sort}
                         countryNames={countryNames}

@@ -18,11 +18,12 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { type ChurchListItem, type DeleteChurchInput, awaitsFirstActivation, deleteChurchSchema } from "@/features/churches/schemas";
+import { type DeleteChurchInput, awaitsFirstActivation, deleteChurchSchema } from "@/features/churches/schemas";
 import { deleteChurchAction, setChurchActiveAction } from "./actions";
+import type { ChurchRow } from "./church-row";
 
 type ChurchActionsProps = {
-    church: Pick<ChurchListItem, "id" | "name" | "active" | "updatedAt" | "importedAt" | "importActivatedAt">;
+    church: Pick<ChurchRow, "id" | "name" | "active" | "updatedAt" | "importedAt" | "importActivatedAt">;
 };
 
 /** The Instance administrator's acts on one Church of the list: deactivate or reactivate it, or delete it for good. */
@@ -42,7 +43,7 @@ export function ChurchActions({ church }: ChurchActionsProps) {
 
     const setActive = (active: boolean) =>
         startTransition(async () => {
-            const result = await setChurchActiveAction(church.id, active, church.updatedAt.toISOString());
+            const result = await setChurchActiveAction(church.id, active, church.updatedAt);
             const done = !active ? "deactivated" : invites ? "importedActivated" : "reactivated";
             if (result.ok) toast.success(t(done, { name: church.name }));
             else toast.error(result.error);

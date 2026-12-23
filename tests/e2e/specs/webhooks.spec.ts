@@ -132,6 +132,42 @@ test("a linked login without the role finds no screen; the Instance administrato
     await context.close();
 });
 
+test("the delivery history keeps a payload's personal data out of the browser", async ({ request, browser, baseURL }) => {
+    const receiver = await startWebhookReceiver();
+    const { context, church } = await administeredChurch(request, browser, baseURL!);
+    const api = `/api/v1/churches/${church.id}`;
+    const phone = "+254712345699";
+    const endpoint = await (
+        await context.request.post(`${api}/webhooks`, { data: { url: receiver.url, events: ["person.created"] } })
+    ).json();
+    expect((await context.request.post(`${api}/persons`, { data: { name: "Quintela Ana", phone } })).status()).toBe(201);
+    await receiver.waitFor((w) => w.payload.data.phone === phone);
+
+    const history = `/${church.slug}/webhooks/${endpoint.id}`;
+    const page = await context.newPage();
+    await page.goto(history);
+    const row = page.getByRole("row", { name: /person\.created/ });
+    await expect(async () => {
+        await page.reload();
+        await expect(row).toContainText("Delivered", { timeout: 1000 });
+    }).toPass();
+    const html = await (await context.request.get(history)).text();
+    expect(html).toContain("person.created");
+    expect(html).not.toContain(phone);
+
+    // The answer of an action on the page brings the table again
+    const answered = page.waitForResponse((response) => response.request().method() === "POST" && response.url().endsWith(history));
+    await row.getByRole("button", { name: "Redeliver" }).click();
+    const answer = await (await answered).text();
+    expect(answer).toContain("person.created");
+    expect(answer).not.toContain(phone);
+
+    // Other systems still read the whole event
+    const { data } = await (await context.request.get(`${api}/webhooks/${endpoint.id}/deliveries`)).json();
+    expect(data).toEqual([expect.objectContaining({ payload: expect.objectContaining({ data: expect.objectContaining({ phone }) }) })]);
+    await context.close();
+});
+
 test.describe("webhooks API", () => {
     test("failed deliveries are recorded and can be redelivered; paused endpoints get nothing", async ({ request, browser, baseURL }) => {
         // The receiver fails the first time, then recovers
