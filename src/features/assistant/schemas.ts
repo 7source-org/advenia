@@ -10,7 +10,8 @@ export type Purpose = (typeof purposes)[number];
 export type Check = (typeof checks)[number];
 const id = z.string().regex(/^[a-zA-Z0-9_-]{1,48}$/);
 const tokens = z.int().positive().max(100000000);
-const currencyCode = z.string().regex(/^[A-Z]{3}$/);
+export const currencyCode = z.string().regex(/^[A-Z]{3}$/);
+export const exchangeRate = z.number().positive().max(1000000);
 const money = z.number().nonnegative().max(1000000000);
 /**
  * Monthly limits of a Church's assistant: tokens and/or an amount in the reporting currency (null: no limit), the
@@ -32,7 +33,7 @@ export type Budget = z.infer<typeof budget>;
 export const usageSettings = z
     .object({
         currency: currencyCode,
-        rates: z.record(currencyCode, z.number().positive().max(1000000)),
+        rates: z.record(currencyCode, exchangeRate),
         limits: budget,
     })
     .meta({ id: "AssistantUsageSettings" });

@@ -175,9 +175,36 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
         await adminPage.getByRole("tab", { name: "WhatsApp" }).click();
         const panel = adminPage.getByRole("tabpanel", { name: "WhatsApp" });
         await expect(panel.getByRole("status")).toHaveText("Off");
-        await panel.getByLabel("Provider").click();
-        await adminPage.getByRole("option", { name: "EvolutionAPI" }).click();
-        await panel.getByRole("button", { name: "Save changes" }).click();
+        const chooseEvolution = async () => {
+            await panel.getByLabel("Provider").click();
+            await adminPage.getByRole("option", { name: "EvolutionAPI" }).click();
+            await panel.getByRole("button", { name: "Save changes" }).click();
+        };
+        const saveDeadline = async (days: string) => {
+            await adminPage.getByRole("tab", { name: "General" }).click();
+            const enabled = adminPage.getByRole("checkbox", { name: "Set a confirmation deadline for published Schedules" });
+            await enabled.setChecked(true);
+            await adminPage.getByLabel("Days before the Service", { exact: true }).fill(days);
+            await adminPage.getByRole("button", { name: "Save deadline" }).click();
+            // Disabled once the page brings the saved value, and with it the Church's new version
+            await expect(adminPage.getByRole("button", { name: "Save deadline" })).toBeDisabled();
+            const saved = await administrator.context.request.get(`/api/v1/churches/${church.id}`);
+            expect((await saved.json()).confirmationDeadlineDays).toBe(Number(days));
+            await adminPage.getByRole("tab", { name: "WhatsApp" }).click();
+        };
+
+        await test.step("WhatsApp settings are refused after another administrator changed the Church", async () => {
+            const elsewhere = await administrator.context.request.patch(`/api/v1/churches/${church.id}`, { data: { reminderDays: [3] } });
+            expect(elsewhere.status()).toBe(200);
+            await chooseEvolution();
+            await expect(adminPage.getByText("This was changed by someone else. Reload the page and try again.")).toBeVisible();
+            expect(await latestSummary()).toEqual({ provider: "off", status: "off" });
+            await adminPage.reload();
+            await adminPage.getByRole("tab", { name: "WhatsApp" }).click();
+        });
+
+        await saveDeadline("5");
+        await chooseEvolution();
         await expect(panel.getByRole("status")).toHaveText("Awaiting connection");
         await adminPage.getByRole("tab", { name: "General" }).click();
         await adminPage.getByRole("tab", { name: "WhatsApp" }).click();
@@ -185,6 +212,16 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
         expect(await latestSummary()).toEqual({ provider: "evolution", status: "awaitingConnection" });
         await panel.getByRole("button", { name: "Connect WhatsApp" }).click();
         await expect(panel.getByRole("img", { name: /QR code/ })).toBeVisible({ timeout: 20000 });
+
+        await test.step("a General card saves after WhatsApp, and the pairing goes on", async () => {
+            await saveDeadline("6");
+            await expect(panel.getByRole("img", { name: /QR code/ })).toBeVisible();
+            await panel.getByRole("button", { name: "Refresh QR code" }).click();
+            await expect(panel.getByRole("button", { name: "Refresh QR code" })).toBeEnabled();
+            await expect(panel.getByRole("img", { name: /QR code/ })).toBeVisible();
+            await expect(adminPage.getByText("This was changed by someone else. Reload the page and try again.")).toBeHidden();
+        });
+
         const pairedThroughApi = await administrator.context.request.post(`${settingsPath}/pairing`);
         expect(pairedThroughApi.status()).toBe(200);
         expect(await pairedThroughApi.json()).toMatchObject({ provider: "evolution", qr: fakeQr });

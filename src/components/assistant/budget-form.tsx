@@ -7,17 +7,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ExchangeRates, useExchangeRates } from "@/components/assistant/exchange-rates";
 import { budget as budgetSchema, type Budget, type UsageSettings } from "@/features/assistant/schemas";
-
-/** Rates as typed: `USD=5.1, EUR=5.9`. */
-const ratesOf = (text: string) =>
-    Object.fromEntries(
-        text
-            .split(/[,;\n]/)
-            .map((entry) => entry.split("=").map((part) => part.trim()))
-            .filter(([code, rate]) => code && rate)
-            .map(([code, rate]) => [code!.toUpperCase(), Number(rate)]),
-    );
 
 /**
  * Monthly assistant limits: the Instance's (with its reporting currency and exchange rates), the caps of every Church,
@@ -41,6 +32,7 @@ export function BudgetForm({
     const t = useTranslations("AssistantBudget");
     const errors = useTranslations("Errors");
     const id = useId();
+    const rates = useExchangeRates(usage?.rates ?? {});
     const limit = (key: "tokens" | "amount") => (
         <Field>
             <FieldLabel htmlFor={id + key}>{t(key)}</FieldLabel>
@@ -90,17 +82,19 @@ export function BudgetForm({
                         });
                         if (!parsed.success) return void toast.error(errors("invalidData"));
                         if (!usage) return onSave({ limits: parsed.data });
+                        const read = rates.read();
+                        if (!read) return;
                         onSave({
                             limits: parsed.data,
                             currency: String(data.get("currency") ?? "")
                                 .trim()
                                 .toUpperCase(),
-                            rates: ratesOf(String(data.get("rates") ?? "")),
+                            rates: read,
                         });
                     }}>
                     <fieldset disabled={busy} className="space-y-4">
                         {usage && (
-                            <div className="grid gap-3 sm:grid-cols-2">
+                            <>
                                 <Field>
                                     <FieldLabel htmlFor={id + "currency"}>{t("currency")}</FieldLabel>
                                     <Input
@@ -112,19 +106,8 @@ export function BudgetForm({
                                         defaultValue={usage.currency}
                                     />
                                 </Field>
-                                <Field>
-                                    <FieldLabel htmlFor={id + "rates"}>{t("rates")}</FieldLabel>
-                                    <Input
-                                        id={id + "rates"}
-                                        name="rates"
-                                        defaultValue={Object.entries(usage.rates)
-                                            .map(([code, rate]) => `${code}=${rate}`)
-                                            .join(", ")}
-                                        aria-describedby={id + "rates-hint"}
-                                    />
-                                    <FieldDescription id={id + "rates-hint"}>{t("ratesHint")}</FieldDescription>
-                                </Field>
-                            </div>
+                                <ExchangeRates {...rates.fields} />
+                            </>
                         )}
                         <div className="grid gap-3 sm:grid-cols-2">
                             {limit("tokens")}

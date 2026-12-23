@@ -1215,11 +1215,27 @@ test("Administrators set monthly limits, read usage reports with missing charges
         await test.step("the Instance administrator sets the reporting currency, exchange rates and caps on its settings page", async () => {
             await instancePage.goto("/churches/ai");
             const form = instancePage.locator("form", { has: instancePage.getByRole("button", { name: "Save monthly limits" }) });
-            await form.getByLabel("Exchange rates into the reporting currency").fill("USD=5.1, eur=6");
+            const row = form.getByRole("group", { name: "Exchange rates into the reporting currency" }).getByRole("listitem");
+            await expect(row).toHaveCount(1);
+            await expect(row.first().getByLabel("Currency code")).toHaveValue("USD");
+            await row.first().getByLabel("Rate").fill("5,10,3");
+            await form.getByRole("button", { name: "Add a currency" }).click();
+            await row.last().getByLabel("Currency code").fill("usd");
+            await row.last().getByLabel("Rate").fill("0");
+            await form.getByRole("button", { name: "Save monthly limits" }).click();
+            await expect(row.first().getByLabel("Rate")).toBeFocused();
+            await expect(row.first()).toContainText("Enter a number greater than zero");
+            await expect(row.last()).toContainText("This currency already has a rate");
+            await expect(row.last()).toContainText("Enter a number greater than zero");
+            await expectAccessible(instancePage, { label: "refused rates", colorSchemes: ["light", "dark"] });
+            expect((await (await request.get(path)).json()).usage.rates).toEqual({ USD: 5 });
+            await row.first().getByLabel("Rate").fill("5,10");
+            await row.last().getByLabel("Currency code").fill("eur");
+            await row.last().getByLabel("Rate").fill("6.25");
             await form.getByRole("button", { name: "Save monthly limits" }).click();
             await expect(instancePage.getByText("Changes saved")).toBeVisible();
             const { usage } = await (await request.get(path)).json();
-            expect(usage).toMatchObject({ currency: "BRL", rates: { USD: 5.1, EUR: 6 }, limits: { tokens: 1000000000, amount: null } });
+            expect(usage).toMatchObject({ currency: "BRL", rates: { USD: 5.1, EUR: 6.25 }, limits: { tokens: 1000000000, amount: null } });
         });
 
         await test.step("a Church administrator sets limits within the Instance's caps on the settings page", async () => {

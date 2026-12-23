@@ -26,6 +26,20 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
     const [pairing, setPairing] = useState(!!initial.qr);
     const [needsInitialRead, setNeedsInitialRead] = useState(initial.provider === "evolution");
 
+    // Every card of the page shares the Church's version: once the page brings a newer one, this card sends that one, and
+    // a pairing in progress stays. With another provider, chosen elsewhere, an untouched card shows it; an edited one keeps
+    // its old version, so saving over that choice is refused.
+    if (Date.parse(initial.updatedAt) > Date.parse(settings.updatedAt)) {
+        if (initial.provider === settings.provider) {
+            setSettings({ ...settings, choices: initial.choices, updatedAt: initial.updatedAt });
+        } else if (selection === settings.provider) {
+            setSettings(initial);
+            setSelection(initial.provider);
+            setPairing(false);
+            setNeedsInitialRead(initial.provider === "evolution");
+        }
+    }
+
     useEffect(() => {
         if ((!pairing && !needsInitialRead) || pending) return;
         const timeout = setTimeout(
