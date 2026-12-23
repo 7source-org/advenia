@@ -44,7 +44,8 @@ export type InitiableAssignment = SwapAssignmentSnapshot & {
 
 export type InitialSwapComposer = {
     kind: SwapKind;
-    assignmentId: string;
+    /** The caller's Assignment, kept when it can no longer be swapped; null when there is none to preselect. */
+    assignmentId: string | null;
     targetAssignmentId?: string;
     targetMinistryId?: string;
 };
@@ -100,6 +101,7 @@ export function SwapsView({
     page,
     list,
     selected,
+    requestUnavailable = false,
     initiableAssignments,
     initialComposer = null,
 }: {
@@ -114,6 +116,8 @@ export function SwapsView({
     page: number;
     list: SwapList;
     selected: SwapRequestDetail | null;
+    /** The request asked for by id does not exist or may not be read: the same text for both. */
+    requestUnavailable?: boolean;
     initiableAssignments: readonly InitiableAssignment[];
     initialComposer?: InitialSwapComposer | null;
 }) {
@@ -121,7 +125,7 @@ export function SwapsView({
     const services = useTranslations("Services");
     const format = useFormatter();
     const router = useRouter();
-    const [composing, setComposing] = useState(Boolean(initialComposer && initiableAssignments.length > 0));
+    const [composing, setComposing] = useState(initialComposer !== null);
     const [composerSeed, setComposerSeed] = useState<InitialSwapComposer | null>(initialComposer);
 
     const baseHref = `/${churchSlug}/swaps`;
@@ -160,7 +164,7 @@ export function SwapsView({
         ...oversightMinistries.map((m) => [m.ministryId, m.name]),
     ]);
 
-    if (composing && initiableAssignments.length > 0) {
+    if (composing) {
         return (
             <InlineSwapComposer
                 churchId={churchId}
@@ -371,7 +375,9 @@ export function SwapsView({
                     {selected ? (
                         <SwapDetailPane churchId={churchId} request={selected} onUpdated={() => router.refresh()} />
                     ) : (
-                        <p className="py-12 text-center text-sm text-muted-foreground">{t("selectRequest")}</p>
+                        <p className="py-12 text-center text-sm text-muted-foreground">
+                            {requestUnavailable ? t("requestUnavailable") : t("selectRequest")}
+                        </p>
                     )}
                 </div>
             </div>
@@ -616,11 +622,7 @@ function InlineSwapComposer({
         : assignments;
     const effectiveAssignments = pickerAssignments.length > 0 ? pickerAssignments : assignments;
 
-    const [sourceId, setSourceId] = useState(
-        initialComposer?.assignmentId && effectiveAssignments.some((a) => a.id === initialComposer.assignmentId)
-            ? initialComposer.assignmentId
-            : effectiveAssignments[0]!.id,
-    );
+    const [sourceId, setSourceId] = useState(initialComposer ? initialComposer.assignmentId : (assignments[0]?.id ?? null));
     const [kind, setKind] = useState<SwapKind>(initialComposer?.kind ?? "swap");
     const [optionsState, setOptionsState] = useState<{ assignmentId: string; data: SwapOptions | null } | null>(null);
     const [targetAssignmentId, setTargetAssignmentId] = useState<string | null>(initialComposer?.targetAssignmentId ?? null);
@@ -628,26 +630,36 @@ function InlineSwapComposer({
     const [reason, setReason] = useState("");
     const [submitting, startSubmit] = useTransition();
 
-    const activeSource = effectiveAssignments.find((a) => a.id === sourceId) ?? effectiveAssignments[0]!;
-    const loadingOptions = optionsState?.assignmentId !== activeSource.id;
-    const options = loadingOptions ? null : optionsState.data;
+    // Never another Assignment in place of the chosen one: the request would be about something the person did not pick.
+    const activeSource = effectiveAssignments.find((a) => a.id === sourceId) ?? null;
+    const activeSourceId = activeSource?.id ?? null;
+    const loadingOptions = activeSourceId !== null && optionsState?.assignmentId !== activeSourceId;
+    const options = activeSourceId !== null && optionsState?.assignmentId === activeSourceId ? optionsState.data : null;
 
     useEffect(() => {
+        if (activeSourceId === null) return;
         let cancelled = false;
-        loadSwapOptionsAction(churchId, activeSource.id).then((result) => {
+        loadSwapOptionsAction(churchId, activeSourceId).then((result) => {
             if (cancelled) return;
-            if (result.ok) setOptionsState({ assignmentId: activeSource.id, data: result.data });
+            if (result.ok) setOptionsState({ assignmentId: activeSourceId, data: result.data });
             else {
-                setOptionsState({ assignmentId: activeSource.id, data: null });
+                setOptionsState({ assignmentId: activeSourceId, data: null });
                 toast.error(result.error);
             }
         });
         return () => {
             cancelled = true;
         };
-    }, [churchId, activeSource.id]);
+    }, [churchId, activeSourceId]);
 
     const selectedSwapTarget = options?.swapTargets.find((item) => item.assignmentId === targetAssignmentId) ?? null;
+    // Sending the request takes the Assignment out of the list, which is no news to whoever is sending it.
+    const sourceUnavailable = sourceId !== null && !activeSource && !submitting;
+    const targetUnavailable =
+        kind === "swap" &&
+        targetAssignmentId !== null &&
+        !selectedSwapTarget &&
+        (sourceId === null || (options !== null && options.blocker === null));
     const selectedHandoverRecipient = options?.handoverRecipients.find((item) => item.personId === recipientPersonId) ?? null;
     const canSubmit =
         !loadingOptions &&
@@ -687,19 +699,39 @@ function InlineSwapComposer({
         });
     }
 
+    const unavailableNotice = (sourceUnavailable || targetUnavailable) && (
+        <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">
+            {sourceUnavailable ? t("assignmentUnavailable") : t("targetUnavailable")}
+        </p>
+    );
+
+    const header = (
+        <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-1">
+                <h1 className="type-title">{t("composerTitle")}</h1>
+                <p className="text-sm text-muted-foreground">{t("composerDescription")}</p>
+            </div>
+            <Button type="button" variant="outline" onClick={onCancel}>
+                <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
+                {t("backToList")}
+            </Button>
+        </div>
+    );
+
+    if (assignments.length === 0 && !submitting) {
+        return (
+            <section className="space-y-6">
+                {header}
+                {unavailableNotice}
+                <p className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">{t("nothingToOffer")}</p>
+            </section>
+        );
+    }
+
     return (
         <section className="space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="space-y-1">
-                    <h1 className="type-title">{t("composerTitle")}</h1>
-                    <p className="text-sm text-muted-foreground">{t("composerDescription")}</p>
-                </div>
-                <Button type="button" variant="outline" onClick={onCancel}>
-                    <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
-                    {t("backToList")}
-                </Button>
-            </div>
-
+            {header}
+            {unavailableNotice}
             <form method="post" onSubmit={handleSubmit} className="grid gap-6 lg:grid-cols-2">
                 {/* Left column: selectors */}
                 <div className="space-y-5 rounded-xl border bg-card p-5 text-card-foreground">
@@ -708,13 +740,18 @@ function InlineSwapComposer({
                         {/* eslint-disable-next-line no-restricted-syntax -- native select kept for existing Playwright selectOption flow */}
                         <select
                             id={assignmentSelectId}
-                            value={activeSource.id}
+                            value={activeSourceId ?? ""}
                             onChange={(event) => {
                                 setSourceId(event.target.value);
                                 if (!initialComposer?.targetAssignmentId) setTargetAssignmentId(null);
                                 setRecipientPersonId(null);
                             }}
                             className="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
+                            {!activeSource && (
+                                <option value="" disabled>
+                                    {t("chooseAssignment")}
+                                </option>
+                            )}
                             {effectiveAssignments.map((item) => (
                                 <option key={item.id} value={item.id}>
                                     {item.ministry.name}
@@ -757,7 +794,9 @@ function InlineSwapComposer({
 
                     <div className="space-y-2">
                         <p className="text-sm font-medium">{kind === "swap" ? t("stepSwapTarget") : t("stepHandoverRecipient")}</p>
-                        {loadingOptions ? (
+                        {!activeSource ? (
+                            <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{t("chooseAssignmentFirst")}</p>
+                        ) : loadingOptions ? (
                             <p className="py-4 text-sm text-muted-foreground">{t("loadingOptions")}</p>
                         ) : options?.blocker ? (
                             <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
@@ -824,7 +863,7 @@ function InlineSwapComposer({
                     <div className="space-y-5">
                         <div className="space-y-2">
                             <h2 className="text-sm font-semibold">{t("previewTitle")}</h2>
-                            {(kind === "swap" && selectedSwapTarget) || (kind === "handover" && selectedHandoverRecipient) ? (
+                            {activeSource && (kind === "swap" ? selectedSwapTarget : selectedHandoverRecipient) ? (
                                 <div className="space-y-3 rounded-lg border bg-muted/30 p-4 text-sm">
                                     <div className="space-y-1">
                                         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t("before")}</p>

@@ -83,8 +83,9 @@ export default async function SwapsPage({ params, searchParams }: Props) {
 
     const list = await listSwaps(context, query);
 
+    // A request asked for by id and not readable is reported as such: opening another in its place would mislead.
     let selectedDetail: SwapRequestDetail | null = requestedDetail;
-    if (!selectedDetail && list.data[0]) {
+    if (!requestedId && list.data[0]) {
         selectedDetail = await getSwap(context, list.data[0].id).catch((error: unknown) => {
             if (error instanceof ApiError && [400, 403, 404].includes(error.status)) return null;
             throw error;
@@ -93,23 +94,21 @@ export default async function SwapsPage({ params, searchParams }: Props) {
 
     const wantsCompose = !requestedId && (rawNew === "1" || Boolean(rawAssignmentId) || Boolean(rawTargetAssignmentId));
     let initialComposer: InitialSwapComposer | null = null;
-    if (wantsCompose && initiableAssignments.length > 0) {
+    if (wantsCompose) {
         const targetMinistryId = rawTargetAssignmentId
             ? (rawMinistryId ?? (await resolveTargetAssignmentMinistryId(context, rawTargetAssignmentId)) ?? undefined)
             : undefined;
-        const matchedSource = rawAssignmentId && initiableAssignments.some((a) => a.id === rawAssignmentId) ? rawAssignmentId : undefined;
         const kind: SwapKind = rawTargetAssignmentId ? "swap" : rawKind === "handover" ? "handover" : "swap";
         const pool = targetMinistryId
             ? initiableAssignments.filter((a) => a.ministry.ministryId === targetMinistryId)
             : initiableAssignments;
-        if (pool.length > 0) {
-            initialComposer = {
-                kind,
-                assignmentId: matchedSource && pool.some((a) => a.id === matchedSource) ? matchedSource : pool[0]!.id,
-                ...(rawTargetAssignmentId && { targetAssignmentId: rawTargetAssignmentId }),
-                ...(targetMinistryId && { targetMinistryId }),
-            };
-        }
+        initialComposer = {
+            kind,
+            // The Assignment of the link even when it can no longer be swapped: the composer says so.
+            assignmentId: rawAssignmentId ?? pool[0]?.id ?? null,
+            ...(rawTargetAssignmentId && { targetAssignmentId: rawTargetAssignmentId }),
+            ...(targetMinistryId && { targetMinistryId }),
+        };
     }
 
     return (
@@ -126,6 +125,7 @@ export default async function SwapsPage({ params, searchParams }: Props) {
                 page={query.page}
                 list={list}
                 selected={selectedDetail}
+                requestUnavailable={Boolean(requestedId) && !requestedDetail}
                 initiableAssignments={initiableAssignments}
                 initialComposer={initialComposer}
             />

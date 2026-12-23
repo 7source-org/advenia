@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { versesIn } from "../../helpers/verses";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
@@ -328,6 +329,68 @@ test("Swaps API parity with session and API keys (200, 201, 400, 401, 403, 404, 
         }
     } finally {
         await Promise.all([f.close(), anonymous.dispose()]);
+    }
+});
+
+test("a stale link says what is not available and selects nothing else", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const handOver = async (from: typeof f.alice, assignmentId: string, publishedAt: string, recipientPersonId: string) => {
+            const response = await from.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: assignmentId,
+                    requesterSchedulePublishedAt: publishedAt,
+                    recipientPersonId,
+                },
+            });
+            expect(response.status()).toBe(201);
+            return (await response.json()) as { id: string };
+        };
+        const toCarol = await handOver(f.alice, f.aliceAssign1.id, f.s1.schedule.publishedAt, f.carolId);
+        const toAlice = await handOver(f.bob, f.bobAssign2.id, f.s2.schedule.publishedAt, f.aliceId);
+        const swaps = `/${f.church.slug}/swaps`;
+
+        // A request that does not exist and one between other people read the same; the list stays, with nothing selected
+        const carolPage = await f.carol.context.newPage();
+        const listed = carolPage.getByRole("link", { name: /Alice Swap → Carol Swap/ });
+        for (const id of ["00000000-0000-7000-8000-000000000000", "not-an-id", toAlice.id]) {
+            await carolPage.goto(`${swaps}?request=${id}`);
+            await expect(carolPage.getByText("This request is not available to you.")).toBeVisible();
+            await expect(listed).toBeVisible();
+            await expect(listed).not.toHaveAttribute("aria-current");
+            await expect(carolPage.getByRole("button", { name: "Accept handover" })).toHaveCount(0);
+        }
+
+        // A valid link still opens its request
+        await carolPage.goto(`${swaps}?request=${toCarol.id}`);
+        await expect(carolPage.getByRole("heading", { level: 2, name: "Alice Swap → Carol Swap" })).toBeVisible();
+        await expect(listed).toHaveAttribute("aria-current", "true");
+        await expect(carolPage.getByRole("button", { name: "Accept handover" })).toBeVisible();
+
+        // An Assignment that already has a request: the composer says so and preselects no other
+        const alicePage = await f.alice.context.newPage();
+        const ownAssignment = alicePage.getByLabel("1. Your Assignment");
+        await alicePage.goto(`${swaps}?new=1&assignmentId=${f.aliceAssign1.id}&kind=swap`);
+        await expect(alicePage.getByText("The Assignment you chose can no longer be swapped or handed over.")).toBeVisible();
+        await expect(ownAssignment).toHaveValue("");
+        await expectAccessible(alicePage, { label: "composer from a stale link" });
+
+        // A colleague's Assignment that stopped being eligible is reported, and the person's own stays chosen
+        const target = `kind=swap&targetAssignmentId=${f.bobAssign2.id}&ministryId=${f.sound.id}`;
+        await alicePage.goto(`${swaps}?new=1&${target}&assignmentId=${f.aliceAssign3.id}`);
+        await expect(alicePage.getByText("The colleague's Assignment you chose is not available for a Swap with yours.")).toBeVisible();
+        await expect(ownAssignment).toHaveValue(f.aliceAssign3.id);
+
+        // With nothing at all to offer, it says that too
+        const bobPage = await f.bob.context.newPage();
+        await bobPage.goto(`${swaps}?new=1&assignmentId=${f.bobAssign2.id}&kind=handover`);
+        await expect(bobPage.getByText("The Assignment you chose can no longer be swapped or handed over.")).toBeVisible();
+        await expect(bobPage.getByText("You have no Assignment that can be swapped or handed over now.")).toBeVisible();
+        await bobPage.getByRole("button", { name: "Back to requests" }).click();
+        await expect(bobPage.getByRole("heading", { level: 1, name: "Swaps and handovers" })).toBeVisible();
+    } finally {
+        await f.close();
     }
 });
 
