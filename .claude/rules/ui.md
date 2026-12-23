@@ -42,6 +42,9 @@ paths:
 - A name or e-mail typed to find someone never goes into an address: the text stays in client state and a Server Action
   answers with only the fields shown (`PeopleList`, `src/app/(app)/[church]/people/people-list.tsx`). Pages leave `search`
   out of the query they read. Rows sent to a table name each field (`people-page.ts`), never spread a record.
+- A picker that finds a person by name is `PersonCombobox` (`src/components/person-combobox.tsx`, over `usePersonSearch`):
+  give it a Server Action that names the fields it shows. It searches only what is typed, never the name just chosen, ignores
+  late answers and tells a failed search ("Try again") from nobody found.
 - Links that open a Church (`/<slug>...`) from a list, the switcher or the menu take `prefetch={false}`: rendering a
   Church page, a prefetch too, records it as the last used or audits an Instance administrator's visit.
 - Menu: `src/config/navigation.ts` + key in the `Nav` namespace. A Church screen goes into `churchNavigation` (shown

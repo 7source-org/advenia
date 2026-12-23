@@ -118,7 +118,7 @@ export function PeopleList({ churchId, list, query, ministries }: PeopleListProp
             <div aria-busy={busy} className={cn("transition-opacity", busy && "opacity-60")}>
                 {failed ? (
                     <div role="alert" className="flex flex-col items-start gap-3 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                        <p>{answered.error ?? t("searchFailed")}</p>
+                        <p>{answered.error ?? tCommon("searchFailed")}</p>
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => ask(search)}>
                             {tCommon("tryAgain")}
                         </Button>

@@ -82,14 +82,19 @@ export async function addFromMinistryCatalogAction(churchId: string, input: AddF
     });
 }
 
+/** A person a picker of the Ministry offers: every field is named, so nothing else travels. */
+export type PersonCandidate = { id: string; name: string; photo: string | null; minor: boolean };
+
+const toCandidate = ({ personId, name, photo, minor = false }: MinistryLeader): PersonCandidate => ({ id: personId, name, photo, minor });
+
 // ── Ministry leaders ─────────────────────────────────────────────────────────
 
-/** The people the picker offers (name and photo only), first page of the search. */
+/** The people the picker offers (name, photo and whether they are a minor), first page of the search. */
 export async function searchLeaderCandidatesAction(churchId: string, ministryId: string, search: string) {
-    return runAction(async (): Promise<MinistryLeader[]> => {
+    return runAction(async (): Promise<PersonCandidate[]> => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         const query = listLeaderCandidatesQuery.parse({ search: search.trim() || undefined, pageSize: 10 });
-        return (await listLeaderCandidates(context, ministryId, query)).data;
+        return (await listLeaderCandidates(context, ministryId, query)).data.map(toCandidate);
     });
 }
 
@@ -112,12 +117,12 @@ export async function removeMinistryLeaderAction(churchId: string, ministryId: s
 
 // ── Who serves in a Ministry ─────────────────────────────────────────────────
 
-/** The people "Add person" offers (name and photo only), first page of the search. */
+/** The people "Add person" offers (name, photo and whether they are a minor), first page of the search. */
 export async function searchPeopleCandidatesAction(churchId: string, ministryId: string, search: string) {
-    return runAction(async (): Promise<MinistryLeader[]> => {
+    return runAction(async (): Promise<PersonCandidate[]> => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         const query = listPeopleCandidatesQuery.parse({ search: search.trim() || undefined, pageSize: 10 });
-        return (await listPeopleCandidates(context, ministryId, query)).data;
+        return (await listPeopleCandidates(context, ministryId, query)).data.map(toCandidate);
     });
 }
 

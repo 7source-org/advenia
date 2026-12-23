@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { useTimeZone, useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,7 +9,6 @@ import { knowledgeSourceForm, type sourceView } from "@/features/assistant/schem
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -17,14 +16,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { FileUpload } from "@/components/file-upload";
 import { ifMatch, knowledgeRequest, useRefusal, type KnowledgeCategory, type KnowledgeSourceSummary } from "./knowledge-api";
+import { PersonSearch } from "./person-search";
 import { utcToZoned, zonedToUtc } from "./zoned-time";
 
 type Source = z.infer<typeof sourceView>;
 type Values = z.input<ReturnType<typeof knowledgeSourceForm>>;
 type Named = { id: string; name: string };
 const visibilities = ["church", "leaders", "administrators", "ministries", "persons"] as const;
-/** Typing pauses this long before searching people, so each keystroke isn't a request */
-const searchDelay = 250;
 
 const empty = (categoryId = ""): Values => ({
     title: "",
@@ -482,50 +480,5 @@ export function KnowledgeSourceDialog({
                 </form>
             </DialogContent>
         </Dialog>
-    );
-}
-
-/** Finds a person of the Church by name, a page of matches at a time (never the whole list). */
-export function PersonSearch({ id, churchId, onChoose }: { id: string; churchId: string; onChoose: (person: Named) => void }) {
-    const t = useTranslations("Knowledge");
-    const [found, setFound] = useState<Named[]>([]);
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    const latest = useRef(0);
-    useEffect(() => () => clearTimeout(timer.current), []);
-
-    function search(value: string) {
-        clearTimeout(timer.current);
-        const request = ++latest.current;
-        timer.current = setTimeout(async () => {
-            const result = await knowledgeRequest<{ data: Named[] }>(`/api/v1/churches/${churchId}/persons/search`, {
-                method: "POST",
-                body: JSON.stringify({ pageSize: 20, search: value.trim() || undefined }),
-            });
-            if (request === latest.current && result.ok) setFound(result.body.data.map(({ id, name }) => ({ id, name })));
-        }, searchDelay);
-    }
-
-    return (
-        <Combobox<Named>
-            items={found}
-            filter={null}
-            value={null}
-            onValueChange={(person) => person && onChoose(person)}
-            onInputValueChange={search}
-            onOpenChange={(open) => open && search("")}
-            itemToStringLabel={(person) => person.name}
-            isItemEqualToValue={(a, b) => a.id === b.id}>
-            <ComboboxInput id={id} placeholder={t("searchPeople")} />
-            <ComboboxContent>
-                <ComboboxEmpty>{t("noPeople")}</ComboboxEmpty>
-                <ComboboxList>
-                    {(person: Named) => (
-                        <ComboboxItem key={person.id} value={person}>
-                            {person.name}
-                        </ComboboxItem>
-                    )}
-                </ComboboxList>
-            </ComboboxContent>
-        </Combobox>
     );
 }

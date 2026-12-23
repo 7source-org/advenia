@@ -3,23 +3,28 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { UserPlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { PersonCombobox } from "@/components/person-combobox";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { UserAvatar } from "@/components/user-avatar";
 import {
-    type MinistryLeader,
     type NameMinistryLeaderFormValues,
     type NameMinistryLeaderInput,
     addMinistryPersonSchema,
     nameMinistryLeaderSchema,
 } from "@/features/ministries/schemas";
-import { addMinistryPersonAction, nameMinistryLeaderAction, searchLeaderCandidatesAction, searchPeopleCandidatesAction } from "../actions";
+import {
+    type PersonCandidate,
+    addMinistryPersonAction,
+    nameMinistryLeaderAction,
+    searchLeaderCandidatesAction,
+    searchPeopleCandidatesAction,
+} from "../actions";
 
 /** What the picker picks for: a leader of the Ministry, or someone to serve in it. */
 type PickerKind = "leader" | "person";
@@ -56,9 +61,6 @@ const KINDS = {
 
 type PersonPickerDialogProps = { kind: PickerKind; churchId: string; ministryId: string; ministryName: string };
 
-/** Typing pauses this long before searching, so each keystroke isn't a request */
-const SEARCH_DELAY_MS = 250;
-
 /**
  * "Name leader" and "Add person": the design system's PersonPicker over the Ministry's candidates, found by name (only
  * names and photos travel to the browser).
@@ -70,10 +72,8 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
     const { search, submit, text } = KINDS[kind];
     const inputId = useId();
     const [open, setOpen] = useState(false);
-    const [candidates, setCandidates] = useState<MinistryLeader[]>([]);
-    const [searching, setSearching] = useState(false);
     // The person chosen, to show their name in the field (the form holds only their id)
-    const [chosen, setChosen] = useState<MinistryLeader | null>(null);
+    const [chosen, setChosen] = useState<PersonCandidate | null>(null);
     // Both kinds send `{ personId }`; only the message of an empty choice differs
     const schema = useMemo(
         () => (kind === "leader" ? nameMinistryLeaderSchema : addMinistryPersonSchema)(tValidation),
@@ -83,31 +83,12 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
         resolver: zodResolver(schema),
         defaultValues: { personId: "" },
     });
-    const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-    // Only the latest search's answer is shown (an earlier one may arrive after it)
-    const latest = useRef(0);
-
-    function searchCandidates(value: string) {
-        clearTimeout(timer.current);
-        const request = ++latest.current;
-        setSearching(true);
-        timer.current = setTimeout(async () => {
-            const result = await search(churchId, ministryId, value);
-            if (request !== latest.current) return;
-            setSearching(false);
-            if (result.ok) setCandidates(result.data);
-            else toast.error(result.error);
-        }, SEARCH_DELAY_MS);
-    }
-
-    useEffect(() => () => clearTimeout(timer.current), []);
 
     function handleOpenChange(next: boolean) {
         setOpen(next);
         if (next) {
             setChosen(null);
             form.reset({ personId: "" });
-            searchCandidates("");
         }
     }
 
@@ -135,36 +116,26 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
                         render={({ field, fieldState }) => (
                             <Field data-invalid={fieldState.invalid}>
                                 <FieldLabel htmlFor={inputId}>{t("leaderPerson")}</FieldLabel>
-                                <Combobox<MinistryLeader>
-                                    items={candidates}
-                                    filter={null}
+                                <PersonCombobox
+                                    id={inputId}
+                                    placeholder={t("leaderSearchPlaceholder")}
+                                    aria-invalid={fieldState.invalid}
+                                    onBlur={field.onBlur}
+                                    search={(name) => search(churchId, ministryId, name)}
                                     value={chosen}
-                                    onValueChange={(value) => {
-                                        setChosen(value ?? null);
-                                        field.onChange(value?.personId ?? "");
+                                    onChoose={(person) => {
+                                        setChosen(person);
+                                        field.onChange(person?.id ?? "");
                                     }}
-                                    onInputValueChange={searchCandidates}
-                                    itemToStringLabel={(person) => person.name}
-                                    isItemEqualToValue={(a, b) => a.personId === b.personId}>
-                                    <ComboboxInput
-                                        id={inputId}
-                                        placeholder={t("leaderSearchPlaceholder")}
-                                        aria-invalid={fieldState.invalid}
-                                        onBlur={field.onBlur}
-                                    />
-                                    <ComboboxContent>
-                                        <ComboboxEmpty>{searching ? t("searchingPeople") : t(text.empty)}</ComboboxEmpty>
-                                        <ComboboxList>
-                                            {(person: MinistryLeader) => (
-                                                <ComboboxItem key={person.personId} value={person}>
-                                                    <UserAvatar user={{ name: person.name, image: person.photo }} className="size-6" />
-                                                    <span className="min-w-0 flex-1 break-words">{person.name}</span>
-                                                    {person.minor && <Badge variant="secondary">{tPeople("minor")}</Badge>}
-                                                </ComboboxItem>
-                                            )}
-                                        </ComboboxList>
-                                    </ComboboxContent>
-                                </Combobox>
+                                    emptyMessage={t(text.empty)}>
+                                    {(person) => (
+                                        <>
+                                            <UserAvatar user={{ name: person.name, image: person.photo }} className="size-6" />
+                                            <span className="min-w-0 flex-1 break-words">{person.name}</span>
+                                            {person.minor && <Badge variant="secondary">{tPeople("minor")}</Badge>}
+                                        </>
+                                    )}
+                                </PersonCombobox>
                                 {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                             </Field>
                         )}

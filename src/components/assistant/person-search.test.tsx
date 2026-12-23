@@ -1,23 +1,53 @@
-import { screen } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
-import { PersonSearch } from "./knowledge-source-dialog";
+import { searchKnowledgePeopleAction } from "@/app/(app)/[church]/knowledge/actions";
+import { PersonSearch } from "./person-search";
 
-afterEach(() => vi.unstubAllGlobals());
+vi.mock("@/app/(app)/[church]/knowledge/actions", () => ({ searchKnowledgePeopleAction: vi.fn() }));
 
-it("finds a person by name without putting the name in an address", async () => {
-    const fetched = vi.fn(async (_url: string, init: RequestInit = {}) => {
-        const { search } = JSON.parse((init.body as string | undefined) ?? "{}") as { search?: string };
-        return Response.json({ data: search === "Davi" ? [{ id: "davi", name: "Davi Rocha" }] : [] });
-    });
-    vi.stubGlobal("fetch", fetched);
+const search = vi.mocked(searchKnowledgePeopleAction);
+/** Longer than the pause before a search: what was not sent by now never is */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 400)));
+
+beforeEach(() => {
+    search.mockReset();
+    search.mockResolvedValue({ ok: true, data: [{ id: "davi", name: "Davi Rocha" }] });
+});
+
+it("hands over the person chosen, empties the field and searches nothing more", async () => {
     const chosen = vi.fn();
     renderWithIntl(<PersonSearch id="person" churchId="church" onChoose={chosen} />);
+    const box = screen.getByRole("combobox");
+    await userEvent.type(box, "Davi");
+    await waitFor(() => expect(search).toHaveBeenLastCalledWith("church", "Davi"));
+    const option = await screen.findByRole("option", { name: "Davi Rocha" });
+    search.mockClear();
 
-    await userEvent.type(screen.getByRole("combobox"), "Davi");
-    await userEvent.click(await screen.findByRole("option", { name: "Davi Rocha" }));
+    await userEvent.click(option);
+    await settle();
+    expect(chosen).toHaveBeenCalledExactlyOnceWith({ id: "davi", name: "Davi Rocha" });
+    expect(box).toHaveValue("");
+    expect(search).not.toHaveBeenCalled();
+});
 
-    expect(chosen).toHaveBeenCalledWith({ id: "davi", name: "Davi Rocha" });
-    expect(fetched.mock.calls.filter(([url]) => /davi/i.test(url))).toEqual([]);
+it("searches a text pasted into the closed field, not everyone", async () => {
+    renderWithIntl(<PersonSearch id="person" churchId="church" onChoose={vi.fn()} />);
+    screen.getByRole("combobox").focus();
+    await userEvent.paste("Davi");
+    await settle();
+    expect(search.mock.calls).toEqual([["church", "Davi"]]);
+});
+
+it("tells a failed search from nobody found", async () => {
+    search.mockResolvedValue({ ok: false, error: "Too many requests" });
+    renderWithIntl(<PersonSearch id="person" churchId="church" onChoose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("combobox"));
+    expect(await screen.findByText("Too many requests")).toBeInTheDocument();
+    expect(screen.queryByText("No one found")).not.toBeInTheDocument();
+
+    search.mockResolvedValue({ ok: true, data: [] });
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("No one found")).toBeInTheDocument();
 });

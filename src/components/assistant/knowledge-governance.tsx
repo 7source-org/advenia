@@ -11,7 +11,7 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
-import { PersonSearch } from "./knowledge-source-dialog";
+import { PersonSearch } from "./person-search";
 import { ifMatch, knowledgeRequest, useRefusal, type KnowledgeCategory } from "./knowledge-api";
 
 export type KnowledgeDelegate = z.infer<typeof delegateView>;
