@@ -46,6 +46,18 @@ const unstableUpdateCheck = {
     message: "Call the Server Action through useServerAction (src/hooks/use-server-action.ts), which already handles it.",
 };
 
+// Text in the attributes people see or hear; react/jsx-no-literals reads only what is between the tags. An address to
+// follow as an example ("https://") is not text.
+const TEXT_ATTRIBUTES = "/^(aria-(label|description|roledescription|valuetext|placeholder)|title|alt|placeholder)$/";
+const noFixedAttributeText = [
+    `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > Literal[value=/^(?!https:).*\\p{L}/u]`,
+    `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > JSXExpressionContainer > Literal[value=/^(?!https:).*\\p{L}/u]`,
+    `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > JSXExpressionContainer > :matches(ConditionalExpression, LogicalExpression) > Literal[value=/^(?!https:).*\\p{L}/u]`,
+    `JSXAttribute[name.name=${TEXT_ATTRIBUTES}] > JSXExpressionContainer > TemplateLiteral > TemplateElement[value.raw=/\\p{L}/u]`,
+].map((selector) => ({ selector, message: "Take the text from messages/*.json (useTranslations / getTranslations)." }));
+
+const noFixedText = ["error", { noStrings: true, ignoreProps: true, allowedStrings: ["·", "…", "—", "/", "|", ":"] }];
+
 const noDirectRoleChecks = [
     {
         selector: "MemberExpression[object.name='actor'][property.name='role']",
@@ -302,12 +314,13 @@ const config = [
         ignores: ["src/components/ui/**", "src/app/global-error.tsx"],
         rules: {
             // UI text comes from messages/*.json (useTranslations / getTranslations)
-            "react/jsx-no-literals": ["error", { noStrings: true, ignoreProps: true, allowedStrings: ["·", "…", "—", "/", "|", ":"] }],
+            "react/jsx-no-literals": noFixedText,
             // only semantic theme tokens — fixed colors don't follow the app's theme or dark mode
             "no-restricted-syntax": [
                 "error",
                 ...noDirectRoleChecks,
                 ...noRawDates,
+                ...noFixedAttributeText,
                 {
                     selector: String.raw`JSXAttribute[name.name="className"] Literal[value=/(^|\s|:)(bg|text|border|ring|fill|stroke|outline|divide|from|via|to|shadow|decoration|accent|caret|placeholder)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(-\d{2,3})?(\/\d+)?(\s|$)/]`,
                     message: "Use theme tokens (bg-primary, text-muted-foreground...) instead of fixed colors.",
@@ -326,6 +339,14 @@ const config = [
                     message: "Use the shadcn Select component instead of a native controlled <select> (or disable with the reason).",
                 },
             ],
+        },
+    },
+    {
+        // the shared UI primitives speak the person's language too; shadcn writes them with English text and fixed overlays
+        files: ["src/components/ui/**/*.tsx"],
+        rules: {
+            "react/jsx-no-literals": noFixedText,
+            "no-restricted-syntax": ["error", ...noDirectRoleChecks, ...noFixedAttributeText],
         },
     },
 ];

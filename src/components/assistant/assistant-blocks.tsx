@@ -9,6 +9,9 @@ import type { Block } from "@/features/assistant/schemas";
 // The rich results of a reply (built by Advenia from its tools, already in the Person's language): tables, lists, a
 // month calendar, a bar chart, authorized downloads and the sources an answer cites.
 
+/** Told when the Person follows a link of a reply to a page of Advenia: where the chat covers that page, it closes. */
+export const FollowedLink = React.createContext<(() => void) | undefined>(undefined);
+
 const heading = "text-xs font-semibold text-muted-foreground";
 
 function Table({ block }: { block: Extract<Block, { type: "table" }> }) {
@@ -51,6 +54,7 @@ function Table({ block }: { block: Extract<Block, { type: "table" }> }) {
 }
 
 function List({ block }: { block: Extract<Block, { type: "list" }> }) {
+    const followed = React.useContext(FollowedLink);
     return (
         <section className="flex flex-col gap-1">
             <h3 className={heading}>{block.title}</h3>
@@ -58,7 +62,11 @@ function List({ block }: { block: Extract<Block, { type: "list" }> }) {
                 {block.items.map((item, index) => (
                     <li key={index}>
                         {item.href ? (
-                            <Link href={item.href} prefetch={false} className="font-medium underline underline-offset-2">
+                            <Link
+                                href={item.href}
+                                prefetch={false}
+                                onNavigate={followed}
+                                className="font-medium underline underline-offset-2">
                                 {item.label}
                             </Link>
                         ) : (
@@ -81,6 +89,7 @@ function List({ block }: { block: Extract<Block, { type: "list" }> }) {
 function Calendar({ block }: { block: Extract<Block, { type: "calendar" }> }) {
     const format = useFormatter();
     const t = useTranslations("AssistantChat");
+    const followed = React.useContext(FollowedLink);
     const [year, month] = block.month.split("-").map(Number) as [number, number];
     const first = new Date(Date.UTC(year, month - 1, 1));
     const days = new Date(Date.UTC(year, month, 0)).getUTCDate();
@@ -144,7 +153,7 @@ function Calendar({ block }: { block: Extract<Block, { type: "calendar" }> }) {
                         </time>
                         {" · "}
                         {event.href ? (
-                            <Link href={event.href} prefetch={false} className="underline underline-offset-2">
+                            <Link href={event.href} prefetch={false} onNavigate={followed} className="underline underline-offset-2">
                                 {event.label}
                             </Link>
                         ) : (

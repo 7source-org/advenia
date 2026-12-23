@@ -17,6 +17,7 @@ import {
     SidebarMenuButton,
     SidebarMenuItem,
     SidebarRail,
+    useSidebar,
 } from "@/components/ui/sidebar";
 import { type NavItem, churchNavigation, instanceNavigation, personalNavigation } from "@/config/navigation";
 import { churchSlugOfPath } from "@/features/churches/slug";
@@ -48,6 +49,9 @@ const landingEntry: MenuEntry = { titleKey: "home", href: "/", icon: HouseIcon }
 export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarProps) {
     const t = useTranslations("Nav");
     const pathname = usePathname();
+    // On a phone the menu lies over the page: a choice closes it, the page already open included
+    const { setOpenMobile } = useSidebar();
+    const closeMenu = () => setOpenMobile(false);
 
     // The current Church and the person's roles in it, resolved on the server (src/app/(app)/layout.tsx). A Church
     // that isn't one of the person's own is reachable only by an Instance administrator (read-only); for anyone else
@@ -88,7 +92,7 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
                                         matches(item.href) && !entries.some(({ href }) => href.length > item.href.length && matches(href))
                                     }
                                     tooltip={t(item.titleKey)}
-                                    render={<Link href={item.href} prefetch={item.prefetch} />}>
+                                    render={<Link href={item.href} prefetch={item.prefetch} onNavigate={closeMenu} />}>
                                     <item.icon />
                                     <span>{t(item.titleKey)}</span>
                                 </SidebarMenuButton>
@@ -105,6 +109,7 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
                 {/* Not a SidebarMenuButton: it shrinks every icon inside it to 16 px, below the logo's minimum */}
                 <Link
                     href="/"
+                    onNavigate={closeMenu}
                     className="flex h-12 items-center rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:px-0">
                     <Logo />
                 </Link>

@@ -11,10 +11,13 @@ function subscribe(onChange: () => void) {
     return () => mql.removeEventListener("change", onChange);
 }
 
+/** Whether the screen is a phone's right now, for event handlers: while the page hydrates the hook still says it is not. */
+export const isMobileNow = () => window.matchMedia(QUERY).matches;
+
 export function useIsMobile() {
     return useSyncExternalStore(
         subscribe,
-        () => window.matchMedia(QUERY).matches,
+        isMobileNow,
         () => false, // server: assume desktop
     );
 }

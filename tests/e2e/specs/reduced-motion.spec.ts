@@ -89,8 +89,7 @@ test.describe("someone who asked for less motion", () => {
     test("the mobile menu only fades, and leaves the document when it closes", async ({ page }) => {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.goto(`/${CHURCH.slug}`);
-        // The server sends the desktop menu, which the page drops once it knows it is on a phone: pressed earlier, the
-        // button collapses that one
+        // The server sends the desktop menu, which the page drops once it is ready: the button may not answer before
         await expect(page.locator('[data-slot="sidebar"]')).toHaveCount(0);
         const motion = await motionOf(page, '[data-slot="sidebar"][data-mobile="true"]', page.getByRole("dialog"), () =>
             page.locator('[data-slot="sidebar-trigger"]').click(),

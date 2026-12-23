@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
@@ -44,6 +45,8 @@ function DialogContent({
 }: DialogPrimitive.Popup.Props & {
     showCloseButton?: boolean;
 }) {
+    // Fix: the text of these primitives comes from the messages
+    const t = useTranslations("Common");
     return (
         <DialogPortal>
             <DialogOverlay />
@@ -60,7 +63,7 @@ function DialogContent({
                         data-slot="dialog-close"
                         render={<Button variant="ghost" className="absolute top-2 right-2" size="icon-sm" />}>
                         <XIcon />
-                        <span className="sr-only">Close</span>
+                        <span className="sr-only">{t("close")}</span>
                     </DialogPrimitive.Close>
                 )}
             </DialogPrimitive.Popup>
@@ -80,6 +83,7 @@ function DialogFooter({
 }: React.ComponentProps<"div"> & {
     showCloseButton?: boolean;
 }) {
+    const t = useTranslations("Common");
     return (
         <div
             data-slot="dialog-footer"
@@ -89,7 +93,7 @@ function DialogFooter({
             )}
             {...props}>
             {children}
-            {showCloseButton && <DialogPrimitive.Close render={<Button variant="outline" />}>Close</DialogPrimitive.Close>}
+            {showCloseButton && <DialogPrimitive.Close render={<Button variant="outline" />}>{t("close")}</DialogPrimitive.Close>}
         </div>
     );
 }

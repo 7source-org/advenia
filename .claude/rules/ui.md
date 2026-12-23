@@ -13,7 +13,12 @@ paths:
   product needs it (their copy and sample data are placeholders, never domain rules). 
 - Only semantic theme tokens (`bg-background`, `text-muted-foreground`, `bg-primary`, `border`...) — fixed colors
   (`bg-blue-500`, `text-white`, `bg-[#fff]`) are a lint error.
-- No hardcoded text in JSX (lint `react/jsx-no-literals`): `useTranslations` / `getTranslations`.
+- No hardcoded text in JSX, nor in the attributes people see or hear (`aria-label`, `title`, `alt`, `placeholder`...):
+  `useTranslations` / `getTranslations`. Lint checks both, in `src/components/ui` too: a primitive that `shadcn add` brings
+  with English text ("Close") takes it from `Common`.
+- What covers the page on a phone closes when a link in it is followed, the page already open included: `onNavigate` on the
+  `Link` (`app-sidebar.tsx`, `user-menu.tsx`; a link in a chat's reply calls `FollowedLink`, `assistant-blocks.tsx`). A
+  new link in the menu or in a reply does the same.
 - shadcn on **Base UI**: compose with `render` (not `asChild`), e.g. `<DropdownMenuItem render={<Link href="/" />}>`;
   a link that looks like a button is `<Link className={buttonVariants({ variant })}>` (lint forbids
   `<Button render={<Link />}>` and controlled native `<select>`). `Select` and `Combobox` take `items`. Missing a

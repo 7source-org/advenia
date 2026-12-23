@@ -6,6 +6,7 @@ import { renderWithIntl } from "@test/helpers/render";
 import { PendingButton } from "@/components/pending-button";
 
 const text = "Save";
+const field = "Name";
 
 function Saving({ save, label }: { save: () => void; label?: string }) {
     const [pending, setPending] = useState(false);
@@ -17,7 +18,7 @@ function Saving({ save, label }: { save: () => void; label?: string }) {
                 save();
                 setPending(true);
             }}>
-            <input aria-label="Name" />
+            <input aria-label={field} />
             <PendingButton type="submit" pending={pending} pendingLabel={label}>
                 {text}
             </PendingButton>

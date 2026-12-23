@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { cn } from "cn";
+import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
@@ -46,6 +47,8 @@ function SheetContent({
     side?: "top" | "right" | "bottom" | "left";
     showCloseButton?: boolean;
 }) {
+    // Fix: the text comes from the messages
+    const t = useTranslations("Common");
     return (
         <SheetPortal>
             <SheetOverlay />
@@ -64,7 +67,7 @@ function SheetContent({
                         data-slot="sheet-close"
                         render={<Button variant="ghost" className="absolute top-3 right-3" size="icon-sm" />}>
                         <XIcon />
-                        <span className="sr-only">Close</span>
+                        <span className="sr-only">{t("close")}</span>
                     </SheetPrimitive.Close>
                 )}
             </SheetPrimitive.Popup>

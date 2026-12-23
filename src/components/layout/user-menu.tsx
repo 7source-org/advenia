@@ -14,7 +14,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
+import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
 import { isLostRequest, signOut } from "@/lib/auth/client";
 import type { Role } from "@/lib/auth/permissions";
@@ -26,6 +26,9 @@ export function UserMenu({ user }: { user: SessionUser }) {
     const errors = useTranslations("Errors");
     const router = useRouter();
     const confirmSignOut = useConfirmDialog();
+    // On a phone this menu is inside the one that lies over the page: a choice closes both
+    const { setOpenMobile } = useSidebar();
+    const closeMenu = () => setOpenMobile(false);
 
     const userInfo = (
         <>
@@ -52,10 +55,10 @@ export function UserMenu({ user }: { user: SessionUser }) {
                             <DropdownMenuLabel className="flex items-center gap-2 font-normal">{userInfo}</DropdownMenuLabel>
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem render={<Link href="/history" />}>
+                        <DropdownMenuItem render={<Link href="/history" onNavigate={closeMenu} />}>
                             <HistoryIcon /> {t("history")}
                         </DropdownMenuItem>
-                        <DropdownMenuItem render={<Link href="/settings" />}>
+                        <DropdownMenuItem render={<Link href="/settings" onNavigate={closeMenu} />}>
                             <SettingsIcon /> {t("settings")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={confirmSignOut.show}>

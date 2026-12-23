@@ -3,6 +3,7 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
+import en from "../../../messages/en.json";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ChatMessage, StreamEvent } from "./chat-api";
 import { useAssistantChat } from "./use-assistant-chat";
@@ -141,7 +142,7 @@ function Chat({ voice = false }: { voice?: boolean }) {
         blockedUntil: null,
     });
     if (closed) return null;
-    const close = <button type="button" aria-label="Close" onClick={() => setClosed(true)} />;
+    const close = <button type="button" aria-label={en.AssistantChat.close} onClick={() => setClosed(true)} />;
     return <AssistantWorkspace chat={chat} name="Daniel" churchName="Central" composerRef={composerRef} controls={close} />;
 }
 

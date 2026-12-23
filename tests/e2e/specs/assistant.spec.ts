@@ -396,6 +396,18 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             expect(ai.turns().at(-1)!.messages![0]!.content).toContain(`Ministry on screen: ${name}`);
         });
 
+        const churchLink = popup.getByRole("log").getByRole("link", { name: church.name });
+
+        await test.step("a link in a reply opens its page and leaves the desktop popup open", async () => {
+            ai.plays.push({ chunks: [], calls: [{ name: "church_attention", input: {} }] }, { chunks: ["Nothing urgent."] });
+            await send("What needs attention?");
+            await expect(popup.getByRole("log").getByText("Nothing urgent.")).toBeVisible();
+            await churchLink.click();
+            await expect(page).toHaveURL(`/${church.slug}`);
+            await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            await expect(popup).toBeVisible();
+        });
+
         await test.step("on mobile the popup is a full-screen modal dialog", async () => {
             await page.setViewportSize({ width: 390, height: 844 });
             await page.goto(`/${church.slug}`);
@@ -408,6 +420,23 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await page.keyboard.press("Escape");
             await expect(popup).toBeHidden();
             await expect(launcher).toBeFocused();
+        });
+
+        await test.step("on mobile a link in a reply closes the chat and shows its page, the one already open too", async () => {
+            for (const from of ["/people", ""]) {
+                await page.goto(`/${church.slug}${from}`);
+                await launcher.click();
+                ai.plays.push(
+                    { chunks: [], calls: [{ name: "church_attention", input: {} }] },
+                    { chunks: [`Nothing to do, seen from ${from || "Home"}.`] },
+                );
+                await send("What needs attention now?");
+                await expect(popup.getByRole("log").getByText(`Nothing to do, seen from ${from || "Home"}.`)).toBeVisible();
+                await churchLink.last().click();
+                await expect(popup).toBeHidden();
+                await expect(page).toHaveURL(`/${church.slug}`);
+                await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+            }
         });
 
         await test.step("the dedicated page shares the same conversations", async () => {

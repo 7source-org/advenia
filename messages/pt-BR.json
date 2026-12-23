@@ -8,7 +8,12 @@
         "searching": "Buscando…",
         "searchFailed": "A busca não terminou. Verifique sua conexão e tente novamente.",
         "showOptions": "Mostrar opções",
-        "toasts": "Avisos"
+        "toasts": "Avisos",
+        "close": "Fechar",
+        "toggleSidebar": "Mostrar ou ocultar o menu",
+        "closeToast": "Fechar aviso",
+        "menu": "Menu",
+        "menuDescription": "As páginas que você pode abrir."
     },
     "Validation": {
         "emailInvalid": "Informe um e-mail válido",

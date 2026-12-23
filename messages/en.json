@@ -8,7 +8,12 @@
         "searching": "Searching…",
         "searchFailed": "The search didn't finish. Check your connection and try again.",
         "showOptions": "Show options",
-        "toasts": "Alerts"
+        "toasts": "Alerts",
+        "close": "Close",
+        "toggleSidebar": "Toggle Sidebar",
+        "closeToast": "Close toast",
+        "menu": "Menu",
+        "menuDescription": "The pages you can open."
     },
     "Validation": {
         "emailInvalid": "Enter a valid email",

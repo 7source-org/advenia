@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { FollowedLink } from "./assistant-blocks";
 import { AssistantWorkspace } from "./assistant-workspace";
 import { assistantEvent, type AssistantRequest } from "./assistant-shortcut";
 import type { AssistantChat } from "./use-assistant-chat";
@@ -52,7 +53,17 @@ export function AssistantLauncher({ chat, name, churchName, churchSlug }: Props)
     if (pathname === page) return null;
 
     const workspace = (controls?: React.ReactNode) => (
-        <AssistantWorkspace chat={chat} name={name} churchName={churchName} composerRef={composer} onEscape={close} controls={controls} />
+        // On a phone the chat covers the page a reply links to; the desktop popup floats beside it and stays
+        <FollowedLink value={mobile ? () => setOpen(false) : undefined}>
+            <AssistantWorkspace
+                chat={chat}
+                name={name}
+                churchName={churchName}
+                composerRef={composer}
+                onEscape={close}
+                controls={controls}
+            />
+        </FollowedLink>
     );
     const toPage = (
         <Link
