@@ -3,11 +3,13 @@
 import { useTranslations } from "next-intl";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { MetaTemplateVariant } from "@/features/whatsapp/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames } from "@/i18n/config";
 import { submitTemplateVariantAction } from "./actions";
 
@@ -15,6 +17,7 @@ type Catalogue = { origin: string | null; variants: MetaTemplateVariant[] };
 
 function SubmitButton({ variant, onSubmitted }: { variant: MetaTemplateVariant; onSubmitted: (next: MetaTemplateVariant) => void }) {
     const t = useTranslations("WhatsApp");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     if (!variant.submittable) return null;
     return (
@@ -24,9 +27,9 @@ function SubmitButton({ variant, onSubmitted }: { variant: MetaTemplateVariant; 
             disabled={pending}
             onClick={() =>
                 startTransition(async () => {
-                    const result = await submitTemplateVariantAction(variant.name, variant.locale);
+                    const result = await call(submitTemplateVariantAction, variant.name, variant.locale);
                     if (!result.ok) {
-                        toast.error(result.error);
+                        toastFailure(result);
                         return;
                     }
                     onSubmitted(result.data);

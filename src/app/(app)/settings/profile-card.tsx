@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useRef, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PhoneInput } from "@/components/phone-input";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/user-avatar";
 import { AVATAR_MAX_BYTES, AVATAR_MAX_SIZE_MB, AVATAR_TYPES } from "@/features/avatars/schemas";
 import { type MyProfile, type ProfileFormValues, profileFormSchema, toUpdateProfileInput } from "@/features/persons/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { formatPhone } from "@/lib/phone";
 import { removeAvatarAction, saveProfileAction, uploadAvatarAction } from "./actions";
 import { EmailChangeDialog } from "./email-change-dialog";
@@ -39,12 +41,13 @@ const valuesOf = (profile: MyProfile): ProfileFormValues => ({
 export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile; emailChangeError: string | null }) {
     const t = useTranslations("Settings");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const schema = useMemo(() => profileFormSchema(tValidation), [tValidation]);
     const form = useForm<ProfileFormValues>({ resolver: zodResolver(schema), values: valuesOf(profile) });
     const router = useRouter();
 
     async function save(values: ProfileFormValues) {
-        const result = await saveProfileAction(toUpdateProfileInput(values));
+        const result = await call(saveProfileAction, toUpdateProfileInput(values));
         if (result.ok) {
             toast.success(t("profileSaved"));
             return router.refresh();
@@ -54,7 +57,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
             form.setError(name as keyof ProfileFormValues, { message: messages?.[0] });
         }
-        toast.error(result.error);
+        toastFailure(result);
     }
 
     return (
@@ -129,6 +132,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
 function ProfilePicture({ user }: { user: { name: string; image: string | null } }) {
     const t = useTranslations("Settings");
     const tErrors = useTranslations("Errors.codes");
+    const call = useServerAction();
     const router = useRouter();
     const input = useRef<HTMLInputElement>(null);
     const [pending, startTransition] = useTransition();
@@ -142,8 +146,8 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
         const formData = new FormData();
         formData.set("file", file);
         startTransition(async () => {
-            const result = await uploadAvatarAction(formData);
-            if (!result.ok) return void toast.error(result.error);
+            const result = await call(uploadAvatarAction, formData);
+            if (!result.ok) return void toastFailure(result);
             toast.success(t("avatarSaved"));
             router.refresh();
         });
@@ -151,8 +155,8 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
 
     function remove() {
         startTransition(async () => {
-            const result = await removeAvatarAction();
-            if (!result.ok) return void toast.error(result.error);
+            const result = await call(removeAvatarAction);
+            if (!result.ok) return void toastFailure(result);
             toast.success(t("avatarRemoved"));
             router.refresh();
         });

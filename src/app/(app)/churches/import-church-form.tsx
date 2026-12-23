@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { FileUpload } from "@/components/file-upload";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -12,6 +13,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle
 import { Input } from "@/components/ui/input";
 import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
 import type { Upload } from "@/features/uploads/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { startChurchImportAction } from "./actions";
 
 type ImportChurchFormProps = {
@@ -29,7 +31,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
     const t = useTranslations("Churches.import");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
-    const tErrors = useTranslations("Errors");
+    const call = useServerAction();
     const schema = useMemo(() => startChurchImportSchema(tValidation), [tValidation]);
     const form = useForm<StartChurchImportInput>({ resolver: zodResolver(schema), defaultValues: { uploadId: "", password: "" } });
     const [file, setFile] = useState<Upload | null>(null);
@@ -47,8 +49,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
     }
 
     async function onSubmit(values: StartChurchImportInput) {
-        const result = await startChurchImportAction(values).catch(() => null);
-        if (!result) return void toast.error(tErrors("internal"));
+        const result = await call(startChurchImportAction, values);
         if (result.ok) {
             toast.success(t("started", { church: result.data.sourceChurchName }));
             return onStarted();
@@ -65,7 +66,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
             choose(null);
             form.setError("uploadId", { message });
         } else {
-            toast.error(message);
+            toastFailure(result);
         }
     }
 

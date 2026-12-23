@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RichTextEditor } from "@/components/rich-text-editor";
 import { PendingButton } from "@/components/pending-button";
@@ -15,6 +16,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTICE_SUMMARY_MAX_LENGTH, type NoticeTexts } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { type Locale, localeNames, locales } from "@/i18n/config";
 import { pullNoticeReadyTextAction, publishNoticeAction, saveNoticeDraftAction } from "./actions";
 
@@ -48,6 +50,7 @@ export function NoticeEditor({
 }: NoticeEditorProps) {
     const t = useTranslations("PrivacyNotice");
     const tCommon = useTranslations("Common");
+    const call = useServerAction();
     const router = useRouter();
     const labelId = useId();
     const summaryId = useId();
@@ -70,13 +73,14 @@ export function NoticeEditor({
     /** Saves the languages changed; false when it failed (the error is already shown). */
     async function save(): Promise<boolean> {
         if (changed.length === 0) return true;
-        const result = await saveNoticeDraftAction(
+        const result = await call(
+            saveNoticeDraftAction,
             churchId,
             { texts: Object.fromEntries(changed.map((locale) => [locale, texts[locale] ?? ""])) },
             version,
         );
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return false;
         }
         setSaved(texts);
@@ -96,9 +100,9 @@ export function NoticeEditor({
     function onPublish() {
         startTransition(async () => {
             if (!(await save())) return;
-            const result = await publishNoticeAction(churchId, { summary: summary.trim() || null });
+            const result = await call(publishNoticeAction, churchId, { summary: summary.trim() || null });
             if (!result.ok) {
-                toast.error(result.error);
+                toastFailure(result);
                 return;
             }
             toast.success(t("published", { version: result.data.number }));
@@ -127,7 +131,7 @@ export function NoticeEditor({
                     confirmLabel={t("pullReadyText")}
                     destructive
                     onConfirm={async () => {
-                        const result = await pullNoticeReadyTextAction(churchId, version);
+                        const result = await call(pullNoticeReadyTextAction, churchId, version);
                         if (result.ok) {
                             setTexts(result.data.texts);
                             setSaved(result.data.texts);

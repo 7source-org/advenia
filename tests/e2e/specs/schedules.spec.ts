@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
+import { withoutConnection } from "../setup/lost-connection";
 import { newUserContext } from "../setup/users";
 
 const execFileAsync = promisify(execFile);
@@ -1260,7 +1261,18 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
         const keyboardItem = leaderPage.locator("li", { has: leaderPage.getByRole("heading", { name: "Keyboard" }) });
         const vocalsItem = leaderPage.locator("li", { has: leaderPage.getByRole("heading", { name: "Vocals" }) });
         await expect(keyboardItem.getByText("Confirmed", { exact: true })).toBeVisible();
-        await keyboardItem.getByRole("button", { name: "Move", exact: true }).click();
+        const move = keyboardItem.getByRole("button", { name: "Move", exact: true });
+        await withoutConnection(leaderPage, () => move.click());
+        await expect(keyboardItem.getByText("Confirmed", { exact: true })).toBeVisible();
+        // Adding runs inside a transition, whose failures used to take the whole page away
+        await vocalsItem.getByRole("button", { name: "Add person" }).click();
+        const adding = leaderPage.getByRole("dialog", { name: "Add person" });
+        const addExtra = adding.getByRole("button", { name: /^Add / }).first();
+        await expect(addExtra).toBeEnabled();
+        await withoutConnection(leaderPage, () => addExtra.click());
+        await expect(addExtra).toBeEnabled();
+        await adding.getByRole("button", { name: "Close" }).click();
+        await move.click();
         await expect(leaderPage.getByText("Assignment moved.")).toBeVisible();
         await expect(vocalsItem.getByText("Confirmed", { exact: true })).toBeVisible();
         await expect(keyboardItem.getByText("Vacancies: 1")).toBeVisible();

@@ -3,12 +3,13 @@
 import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { AuditActor } from "@/features/audit/schemas";
 import type { ChurchExport, ChurchExportContents, ListedChurchExport } from "@/features/church-transfer/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
 import { ChurchExportWizard, churchExportFileUrl } from "./church-export-wizard";
 import { listChurchExportsAction } from "./export-actions";
@@ -28,13 +29,13 @@ type ChurchExportsProps = {
 /** The Export tab: the wizard and, below it, every export of the Church, kept up to date with what the wizard does. */
 export function ChurchExports({ churchId, contents, followed, initial }: ChurchExportsProps) {
     const t = useTranslations("ChurchExport.list");
-    const tErrors = useTranslations("Errors");
+    const call = useServerAction();
     const [exports, setExports] = useState(initial);
 
     async function load(page: number) {
-        const result = await listChurchExportsAction(churchId, page).catch(() => null);
-        if (result?.ok) setExports(result.data);
-        else toast.error(result?.error ?? tErrors("internal"));
+        const result = await call(listChurchExportsAction, churchId, page);
+        if (result.ok) setExports(result.data);
+        else toastFailure(result);
     }
     const reloadSoon = () => void setTimeout(() => void load(exports.pagination.page), RELOAD_DELAY_MS);
 

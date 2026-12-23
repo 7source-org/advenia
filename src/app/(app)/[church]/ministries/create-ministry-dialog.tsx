@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -16,6 +17,7 @@ import {
     type MinistryColor,
     createMinistrySchema,
 } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { createMinistryAction } from "./actions";
 import { MinistryFormFields } from "./ministry-form-fields";
 
@@ -30,6 +32,7 @@ type CreateMinistryDialogProps = {
 export function CreateMinistryDialog({ churchId, suggestedColor, label }: CreateMinistryDialogProps) {
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const [open, setOpen] = useState(false);
 
     const schema = useMemo(() => createMinistrySchema(tValidation), [tValidation]);
@@ -42,8 +45,8 @@ export function CreateMinistryDialog({ churchId, suggestedColor, label }: Create
     }
 
     async function onSubmit(values: CreateMinistryInput) {
-        const result = await createMinistryAction(churchId, values);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(createMinistryAction, churchId, values);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("created", { name: values.name }));
         setOpen(false);
     }

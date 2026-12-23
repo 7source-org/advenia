@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { type Control, Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -23,6 +24,7 @@ import {
 } from "@/features/services/schemas";
 import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions";
 import type { ConfirmResult } from "@/hooks/use-confirm";
+import { useServerAction } from "@/hooks/use-server-action";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
@@ -130,6 +132,7 @@ export function ServiceSeriesDialog({
 }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const [open, setOpen] = useState(false);
     const [choice, setChoice] = useState<Choice>("custom");
     const id = useId();
@@ -143,8 +146,8 @@ export function ServiceSeriesDialog({
     ];
 
     async function submit(values: CreateServiceSeriesInput) {
-        const result = await createServiceSeriesAction(churchId, values);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(createServiceSeriesAction, churchId, values);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("seriesCreated"));
         setOpen(false);
     }
@@ -266,6 +269,7 @@ function EditServiceSeriesForm({
 }: EditServiceSeriesDialogProps & { confirmation: ReturnType<typeof useDraftDiscardConfirmation>; onClose: () => void }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const [series] = useState(current);
     const id = useId();
     const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
@@ -300,7 +304,7 @@ function EditServiceSeriesForm({
         if (!samePlanInput(values.ministries, baseline.ministries)) payload.ministries = values.ministries;
         if (Object.keys(payload).length === 1) return { ok: false, error: validation("serviceEditRequired") };
         if (discardDraftIds) payload.discardDraftIds = discardDraftIds;
-        const result = await updateServiceSeriesAction(churchId, series.id, payload, series.version);
+        const result = await call(updateServiceSeriesAction, churchId, series.id, payload, series.version);
         if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return { ok: false };
         if (!result.ok) return result;
         toast.success(t("seriesUpdated"));
@@ -310,7 +314,7 @@ function EditServiceSeriesForm({
 
     async function save(values: ServiceSeriesEditFormInput) {
         const result = await submit(values);
-        if (!result.ok && result.error) toast.error(result.error);
+        if (!result.ok && result.error) toastFailure(result);
     }
 
     return (

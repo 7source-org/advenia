@@ -91,7 +91,7 @@ it("searches again with the same text when the filter changes, and shows everyon
 
 it.each([
     ["refused", () => search.mockResolvedValueOnce({ ok: false, error: "Too many requests" }), "Too many requests"],
-    ["lost", () => search.mockRejectedValueOnce(new TypeError("Failed to fetch")), "The search didn't finish."],
+    ["lost", () => search.mockRejectedValueOnce(new TypeError("Failed to fetch")), "No connection. Try again."],
 ])("says that a %s search failed, keeps the text and tries again", async (_, fail, message) => {
     fail();
     renderWithIntl(list());

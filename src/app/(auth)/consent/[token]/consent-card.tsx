@@ -99,7 +99,7 @@ export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardP
                                 name={data.person.name}
                                 minor={data.minor}
                                 initial={authorization}
-                                save={(input) => authorizeRequestedWhatsAppAction(token, input)}
+                                save={(input) => call(authorizeRequestedWhatsAppAction, token, input)}
                             />
                         )}
                     </>

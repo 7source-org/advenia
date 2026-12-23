@@ -1,7 +1,8 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import type { ReactElement } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster, toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
 import { updateMinistryAction } from "./ministries/actions";
 import { MinistryCardActions } from "./ministries/ministry-card-actions";
@@ -13,7 +14,8 @@ import { ServiceDialog } from "./services/service-dialog";
 import { EditServiceSeriesDialog } from "./services/service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./services/service-series-pause-dialog";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+    ...(await original<object>()),
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
     usePathname: () => "/central/people",
     useSearchParams: () => new URLSearchParams(),
@@ -149,6 +151,9 @@ const dialogs: Record<string, EditDialog> = {
     },
 };
 
+// sonner keeps its toasts between renders
+afterEach(() => void toast.dismiss());
+
 describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
     const field = async () => within(await screen.findByRole("dialog")).findByLabelText(dialog.field);
     const save = async (user: UserEvent) => {
@@ -175,6 +180,25 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
 
         expect((await save(user)).at(-1)).toBe(OPENED);
         expect(await field()).toHaveValue(dialog.typed);
+    });
+
+    it("keeps what was typed when the connection is lost, and sends nothing again by itself", async () => {
+        dialog.action.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        const user = userEvent.setup();
+        renderWithIntl(
+            <>
+                {dialog.render(dialog.before, OPENED)}
+                <Toaster />
+            </>,
+        );
+        await dialog.open(user);
+        await user.clear(await field());
+        await user.type(await field(), dialog.typed);
+        await save(user);
+
+        expect(await screen.findByText("No connection. Try again.")).toBeInTheDocument();
+        expect(await field()).toHaveValue(dialog.typed);
+        expect(dialog.action).toHaveBeenCalledOnce();
     });
 
     it("shows and sends the record as the page has it when it opens", async () => {

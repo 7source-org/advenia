@@ -5,10 +5,12 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type SaveCoverageInput, type Schedule, saveCoverageSchema } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { saveCoverageAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
@@ -17,6 +19,7 @@ type Props = ScheduleControls & {
 };
 
 export function CoverageForm({ churchId, schedule, position, version }: Props) {
+    const call = useServerAction();
     const id = useId();
     const t = useTranslations("Schedules");
     const validation = useTranslations("Validation");
@@ -26,9 +29,9 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
     });
 
     async function submit(values: SaveCoverageInput) {
-        const result = await saveCoverageAction(churchId, schedule, values, version);
+        const result = await call(saveCoverageAction, churchId, schedule, values, version);
         if (result.ok) toast.success(t("saved"));
-        else toast.error(result.error);
+        else toastFailure(result);
     }
 
     return (

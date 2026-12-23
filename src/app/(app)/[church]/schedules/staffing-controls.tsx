@@ -5,6 +5,7 @@ import { useId, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,6 +21,7 @@ import {
     type ScheduleKey,
     moveAssignmentSchema,
 } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { addAssignmentAction, moveAssignmentAction, removeAssignmentAction, searchSchedulePeopleAction } from "./actions";
 import { ConflictBadges, ConflictList, type ConflictDetails } from "./conflict-list";
 import { formatPersonContact } from "./format-contact";
@@ -30,6 +32,7 @@ type Assignment = Position["assignments"][number];
 
 export function AddPerson({ churchId, country, schedule, positionId, version }: ScheduleControls & { positionId: string }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     const inputId = useId();
     const [open, setOpen] = useState(false);
     const [pending, startTransition] = useTransition();
@@ -40,8 +43,8 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
     function search(value: string, page = 1) {
         setTerm(value);
         startTransition(async () => {
-            const result = await searchSchedulePeopleAction(churchId, schedule, value, page, positionId);
-            if (!result.ok) return void toast.error(result.error);
+            const result = await call(searchSchedulePeopleAction, churchId, schedule, value, page, positionId);
+            if (!result.ok) return void toastFailure(result);
             setCandidates(result.data.candidates);
             setDetails(result.data.details);
         });
@@ -49,8 +52,8 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
 
     function assign(personId: string) {
         startTransition(async () => {
-            const result = await addAssignmentAction(churchId, schedule, { personId, positionId }, version);
-            if (!result.ok) return void toast.error(result.error);
+            const result = await call(addAssignmentAction, churchId, schedule, { personId, positionId }, version);
+            if (!result.ok) return void toastFailure(result);
             setOpen(false);
             toast.success(t("personAdded"));
         });
@@ -147,6 +150,7 @@ export function AssignmentControls({
 }: ScheduleControls & { assignment: Assignment; destinations: ReadonlyArray<Pick<Position, "positionId" | "name">> }) {
     const t = useTranslations("Schedules");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const inputId = useId();
     const confirm = useConfirmDialog();
     const items = destinations.map(({ positionId, name }) => ({ value: positionId, label: name ?? t("implicitPosition") }));
@@ -156,9 +160,9 @@ export function AssignmentControls({
     });
 
     async function move(values: MoveAssignmentInput) {
-        const result = await moveAssignmentAction(churchId, schedule, assignment.id, values, version);
+        const result = await call(moveAssignmentAction, churchId, schedule, assignment.id, values, version);
         if (result.ok) toast.success(t("assignmentMoved"));
-        else toast.error(result.error);
+        else toastFailure(result);
     }
 
     return (
@@ -205,7 +209,7 @@ export function AssignmentControls({
                 title={t("removeAssignment")}
                 confirmLabel={t("remove")}
                 onConfirm={async () => {
-                    const result = await removeAssignmentAction(churchId, schedule, assignment.id, version);
+                    const result = await call(removeAssignmentAction, churchId, schedule, assignment.id, version);
                     if (result.ok) toast.success(t("assignmentRemoved"));
                     return result;
                 }}

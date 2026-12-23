@@ -5,11 +5,13 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ResolveServiceTimeInput, type Service, resolveServiceTimeSchema } from "@/features/services/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { resolveServiceTimeAction } from "./actions";
 
 type Props = {
@@ -20,6 +22,7 @@ type Props = {
 export function ResolveTimeDialog({ churchId, service }: Props) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const id = useId();
     const [open, setOpen] = useState(false);
     const [version, setVersion] = useState(service.version);
@@ -35,8 +38,8 @@ export function ResolveTimeDialog({ churchId, service }: Props) {
     }
 
     async function submit(input: ResolveServiceTimeInput) {
-        const result = await resolveServiceTimeAction(churchId, service.id, input, version);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(resolveServiceTimeAction, churchId, service.id, input, version);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t(result.data === "resolved" ? "timeResolved" : "timeSaved"));
         setOpen(false);
     }

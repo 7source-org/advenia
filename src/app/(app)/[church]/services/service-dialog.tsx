@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useFormDialog } from "@/hooks/use-form-dialog";
@@ -19,6 +20,7 @@ import {
 } from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
 import type { ConfirmResult } from "@/hooks/use-confirm";
+import { useServerAction } from "@/hooks/use-server-action";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
@@ -70,6 +72,7 @@ function ServiceForm({
 }: ServiceDialogProps & { confirmation: ReturnType<typeof useDraftDiscardConfirmation>; onClose: () => void }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const [service] = useState(current);
     const id = useId();
     const router = useRouter();
@@ -100,9 +103,9 @@ function ServiceForm({
             if (!samePlanInput(values.ministries ?? [], initialPlan)) payload.ministries = values.ministries ?? [];
             if (Object.keys(payload).length === 0) payload.name = values.name;
             if (discardDraftIds) payload.discardDraftIds = discardDraftIds;
-            result = await updateServiceAction(churchId, service.id, payload, service.version);
+            result = await call(updateServiceAction, churchId, service.id, payload, service.version);
         } else {
-            result = await createServiceAction(churchId, values);
+            result = await call(createServiceAction, churchId, values);
         }
         if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return { ok: false };
         if (!result.ok) return result;
@@ -115,7 +118,7 @@ function ServiceForm({
 
     async function save(values: CreateServiceInput) {
         const result = await submit(values);
-        if (!result.ok && result.error) toast.error(result.error);
+        if (!result.ok && result.error) toastFailure(result);
     }
 
     return (

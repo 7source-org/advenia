@@ -8,6 +8,7 @@ import { formatNotifiedDate } from "@/components/format-notified-date";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DeliveryLogEntry, assignmentRole, resendDeliveryReason, whatsAppDeliveryReason } from "@/features/notifications/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
 import { resendDeliveryAction } from "./actions";
 
@@ -83,6 +84,7 @@ function Assignments({ entry }: { entry: DeliveryLogEntry }) {
 
 function Resend({ churchId, entry }: { churchId: string; entry: DeliveryLogEntry }) {
     const t = useTranslations("DeliveryLog");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
     if (!entry.canResend) return null;
     return (
@@ -96,7 +98,7 @@ function Resend({ churchId, entry }: { churchId: string; entry: DeliveryLogEntry
                 description={t("resendDescription", { name: entry.recipient.name ?? t("removedPerson") })}
                 confirmLabel={t("resend")}
                 onConfirm={async () => {
-                    const result = await resendDeliveryAction(churchId, entry.id);
+                    const result = await call(resendDeliveryAction, churchId, entry.id);
                     if (result.ok) toast.success(t("resent", { count: result.data.resent }));
                     return result;
                 }}

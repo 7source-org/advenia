@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { AuthorizationState, showsWhatsAppAuthorization, useDestinationLabel } from "@/components/privacy/whatsapp-authorization-form";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -14,6 +15,7 @@ import {
     type RecordWhatsAppAuthorization,
     recordWhatsAppAuthorizationSchema,
 } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { PersonView } from "./person-view";
 import { readPersonWhatsAppAuthorizationAction, recordWhatsAppAuthorizationAction } from "./actions";
 
@@ -23,19 +25,20 @@ import { readPersonWhatsAppAuthorizationAction, recordWhatsAppAuthorizationActio
  */
 export function PersonWhatsAppAuthorization({ churchId, person }: { churchId: string; person: PersonView }) {
     const t = useTranslations("WhatsAppAuthorization");
+    const call = useServerAction();
     const label = useDestinationLabel(person.name, person.minor);
     const [authorization, setAuthorization] = useState<PersonWhatsAppAuthorization | null>(null);
     useEffect(() => {
         let current = true;
-        void readPersonWhatsAppAuthorizationAction(churchId, person.id).then((result) => {
+        void call(readPersonWhatsAppAuthorizationAction, churchId, person.id).then((result) => {
             if (!current) return;
             if (result.ok) setAuthorization(result.data);
-            else toast.error(result.error);
+            else toastFailure(result);
         });
         return () => {
             current = false;
         };
-    }, [churchId, person.id]);
+    }, [call, churchId, person.id]);
     if (!authorization || !showsWhatsAppAuthorization(authorization)) return null;
     const recordable = authorization.recordable
         ? authorization.destinations.filter((destination) => destination.numberEnding && !destination.authorized)
@@ -83,13 +86,14 @@ function RecordForm({
 }) {
     const t = useTranslations("WhatsAppAuthorization");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const form = useForm<RecordWhatsAppAuthorization>({
         resolver: zodResolver(recordWhatsAppAuthorizationSchema(validation)),
         defaultValues: { recipient, authorizedAt: "", source: "" },
     });
     const onSubmit = async (values: RecordWhatsAppAuthorization) => {
-        const result = await recordWhatsAppAuthorizationAction(churchId, personId, values);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(recordWhatsAppAuthorizationAction, churchId, personId, values);
+        if (!result.ok) return void toastFailure(result);
         onRecorded(result.data);
         toast.success(t("recorded"));
     };

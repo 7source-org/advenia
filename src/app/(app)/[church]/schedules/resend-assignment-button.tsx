@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import type { ScheduleKey } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { resendAssignmentAction } from "./actions";
 
 /** Resends an Assignment's Notification to its Person (after fixing their contact), confirmed first. */
@@ -20,6 +21,7 @@ export function ResendAssignmentButton({
     name: string;
 }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
     return (
         <>
@@ -32,7 +34,7 @@ export function ResendAssignmentButton({
                 description={t("resendDescription", { name })}
                 confirmLabel={t("resend")}
                 onConfirm={async () => {
-                    const result = await resendAssignmentAction(churchId, schedule, assignmentId);
+                    const result = await call(resendAssignmentAction, churchId, schedule, assignmentId);
                     if (result.ok) toast.success(t("resentToast"));
                     return result;
                 }}

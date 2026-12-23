@@ -3,9 +3,11 @@ import { useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { consentChannelKind } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { PersonStatus, PersonView } from "./person-view";
 import { requestConsentAction, copyConsentLinkAction } from "./actions";
 export function ConsentBadge({ person }: { person: Pick<PersonStatus, "consent"> }) {
@@ -14,6 +16,7 @@ export function ConsentBadge({ person }: { person: Pick<PersonStatus, "consent">
 }
 export function PersonConsent({ churchId, person, canRequest = true }: { churchId: string; person: PersonView; canRequest?: boolean }) {
     const t = useTranslations("Consent");
+    const call = useServerAction();
     const format = useFormatter();
     const router = useRouter();
     const [pending, start] = useTransition();
@@ -22,8 +25,8 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
     const channelKind = consentChannelKind(consent.channel);
     const send = () =>
         start(async () => {
-            const result = await requestConsentAction(churchId, person.id);
-            if (!result.ok) toast.error(result.error);
+            const result = await call(requestConsentAction, churchId, person.id);
+            if (!result.ok) toastFailure(result);
             else {
                 toast.success(t("sent"));
                 router.refresh();
@@ -31,9 +34,9 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
         });
     const copy = () =>
         start(async () => {
-            const result = await copyConsentLinkAction(churchId, person.id);
+            const result = await call(copyConsentLinkAction, churchId, person.id);
             if (!result.ok) {
-                toast.error(result.error);
+                toastFailure(result);
                 return;
             }
             try {

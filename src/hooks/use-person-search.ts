@@ -1,5 +1,4 @@
 import type { Combobox } from "@base-ui/react";
-import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/action";
 
@@ -9,16 +8,16 @@ const SEARCH_DELAY_MS = 250;
 type Search<T> = {
     people: T[];
     state: "searching" | "answered" | "failed";
-    /** Why it failed, in the person's language (null: no answer arrived at all) */
+    /** Why it failed, in the person's language */
     error: string | null;
 };
 
 const searching = { people: [], state: "searching", error: null } satisfies Search<never>;
 
 /**
- * The people a picker offers: everyone (first page) when it opens, then whoever matches the text typed. `search` is a
- * Server Action, so the name goes in no address, and answers with only the fields the picker shows. An answer that
- * arrives after a newer search is ignored. `rootProps` go to the `Combobox`.
+ * The people a picker offers: everyone (first page) when it opens, then whoever matches the text typed. `search` calls a
+ * Server Action through `useServerAction`, so the name goes in no address, and answers with only the fields the picker
+ * shows. An answer that arrives after a newer search is ignored. `rootProps` go to the `Combobox`.
  */
 export function usePersonSearch<T>(search: (text: string) => Promise<ActionResult<T[]>>) {
     const [found, setFound] = useState<Search<T>>(searching);
@@ -33,13 +32,10 @@ export function usePersonSearch<T>(search: (text: string) => Promise<ActionResul
     useEffect(() => () => clearTimeout(timer.current), []);
 
     async function ask(request: { text: string }) {
-        const result = await search(request.text).catch((error: unknown) => {
-            unstable_rethrow(error);
-            return null;
-        });
+        const result = await search(request.text);
         if (request !== latest.current) return;
-        if (result?.ok) setFound({ people: result.data, state: "answered", error: null });
-        else setFound({ people: [], state: "failed", error: result?.error ?? null });
+        if (result.ok) setFound({ people: result.data, state: "answered", error: null });
+        else setFound({ people: [], state: "failed", error: result.error });
     }
 
     function searchFor(text: string) {

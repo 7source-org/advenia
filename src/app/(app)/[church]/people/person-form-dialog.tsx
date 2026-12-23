@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PhoneInput } from "@/components/phone-input";
 import { type PhotoChoice, PhotoField, photoUploadIdOf } from "@/components/photo-field";
 import { PendingButton } from "@/components/pending-button";
@@ -29,6 +30,7 @@ import {
     toUpdatePersonInput,
 } from "@/features/persons/schemas";
 import type { MinistryColor } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames, locales } from "@/i18n/config";
 import { formatPhone } from "@/lib/phone";
 import { registerPersonAction, updatePersonAction } from "./actions";
@@ -173,6 +175,7 @@ function PersonForm({
 }: PersonFormProps & { onClose: () => void }) {
     const t = useTranslations("People");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -223,7 +226,8 @@ function PersonForm({
         // A login's Person keeps their own photo: only a Person without a login sends one
         const photoUploadId = linkOnly ? undefined : photoUploadIdOf(photo);
         const result = person
-            ? await updatePersonAction(
+            ? await call(
+                  updatePersonAction,
                   churchId,
                   person.id,
                   {
@@ -232,7 +236,7 @@ function PersonForm({
                   },
                   person.updatedAt,
               )
-            : await registerPersonAction(churchId, {
+            : await call(registerPersonAction, churchId, {
                   ...toRegisterPersonInput(values, confirmDuplicate),
                   ...(photoUploadId && { photoUploadId }),
               });
@@ -255,7 +259,7 @@ function PersonForm({
         for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
             form.setError(name as keyof RegisterPersonFormValues, { message: messages?.[0] });
         }
-        toast.error(result.error);
+        toastFailure(result);
     }
 
     const submitting = form.formState.isSubmitting;

@@ -3,9 +3,11 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
 import { redeliverWebhookAction } from "../actions";
 import type { DeliveryRow } from "./delivery-row";
@@ -41,6 +43,7 @@ function CreatedAt({ value }: { value: Date }) {
 
 function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpointId: string; delivery: DeliveryRow }) {
     const t = useTranslations("Webhooks");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     if (delivery.status === "pending") return null;
 
@@ -51,9 +54,9 @@ function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpo
             disabled={pending}
             onClick={() =>
                 startTransition(async () => {
-                    const result = await redeliverWebhookAction(churchId, endpointId, delivery.id);
+                    const result = await call(redeliverWebhookAction, churchId, endpointId, delivery.id);
                     if (result.ok) toast.success(t("redelivered"));
-                    else toast.error(result.error);
+                    else toastFailure(result);
                 })
             }>
             {t("redeliver")}

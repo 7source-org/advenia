@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +18,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { WebhookEndpoint } from "@/features/webhooks/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { ActionResult } from "@/lib/action";
 import type { Paginated } from "@/lib/api/pagination";
 import { deleteWebhookAction, sendTestWebhookAction, updateWebhookAction } from "./actions";
@@ -45,6 +47,7 @@ function CreatedAt({ value }: { value: Date }) {
 
 function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; endpoint: EndpointRow; canManage: boolean }) {
     const t = useTranslations("Webhooks");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     const confirmDelete = useConfirmDialog();
 
@@ -52,10 +55,10 @@ function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; e
         startTransition(async () => {
             const result = await action();
             if (result.ok) toast.success(success);
-            else toast.error(result.error);
+            else toastFailure(result);
         });
     const remove = async () => {
-        const result = await deleteWebhookAction(church.id, endpoint.id);
+        const result = await call(deleteWebhookAction, church.id, endpoint.id);
         if (result.ok) toast.success(t("deleted"));
         return result;
     };
@@ -73,13 +76,20 @@ function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; e
                     </DropdownMenuItem>
                     {canManage && (
                         <>
-                            <DropdownMenuItem onClick={() => run(() => sendTestWebhookAction(church.id, endpoint.id), t("testSent"))}>
+                            <DropdownMenuItem onClick={() => run(() => call(sendTestWebhookAction, church.id, endpoint.id), t("testSent"))}>
                                 {t("sendTest")}
                             </DropdownMenuItem>
                             <DropdownMenuItem
                                 onClick={() =>
                                     run(
-                                        () => updateWebhookAction(church.id, endpoint.id, { active: !endpoint.active }, endpoint.updatedAt),
+                                        () =>
+                                            call(
+                                                updateWebhookAction,
+                                                church.id,
+                                                endpoint.id,
+                                                { active: !endpoint.active },
+                                                endpoint.updatedAt,
+                                            ),
                                         t("updated"),
                                     )
                                 }>

@@ -50,7 +50,7 @@ export function ManagementCard({
                             name={data.person.name}
                             minor={data.whatsAppDestinations !== null}
                             initial={authorization}
-                            save={(input) => authorizeManagedWhatsAppAction(token, input)}
+                            save={(input) => call(authorizeManagedWhatsAppAction, token, input)}
                         />
                     )}
                     {data.whatsAppDestinations && (

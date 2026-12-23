@@ -1,12 +1,14 @@
 "use client";
 
-import { unstable_rethrow, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type ListPersonsQuery, PERSON_FILTERS, PERSON_NAME_MAX_LENGTH } from "@/features/persons/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
+import type { ActionResult } from "@/lib/action";
 import { cn } from "@/lib/utils";
 import { searchPeopleAction } from "./actions";
 import { MinistryFilter } from "./ministry-filter";
@@ -23,8 +25,8 @@ type PeopleListProps = {
     ministries: MinistryOption[];
 };
 
-/** What came back for one request; `page` null: it failed (`error` null when no answer arrived at all). */
-type Answer = { request: string; page: PeoplePage | null; error: string | null };
+/** What came back for one request */
+type Answer = { request: string; result: ActionResult<PeoplePage> };
 
 /**
  * The People list with its search and filters. Filters, order and page live in the address; the text searched is a
@@ -34,6 +36,7 @@ type Answer = { request: string; page: PeoplePage | null; error: string | null }
 export function PeopleList({ churchId, list, query, ministries }: PeopleListProps) {
     const t = useTranslations("People");
     const tCommon = useTranslations("Common");
+    const call = useServerAction();
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -49,17 +52,14 @@ export function PeopleList({ churchId, list, query, ministries }: PeopleListProp
         if (!search) return;
         let latest = true;
         const ask = async () => {
-            const result = await searchPeopleAction(churchId, { ...query, search }).catch((error: unknown) => {
-                unstable_rethrow(error);
-                return null;
-            });
-            if (latest) setAnswer({ request, page: result?.ok ? result.data : null, error: result && !result.ok ? result.error : null });
+            const result = await call(searchPeopleAction, churchId, { ...query, search });
+            if (latest) setAnswer({ request, result });
         };
         void ask();
         return () => {
             latest = false;
         };
-    }, [churchId, search, query, list, request]);
+    }, [call, churchId, search, query, list, request]);
 
     const ask = (next: string) =>
         startTransition(() => {
@@ -76,8 +76,8 @@ export function PeopleList({ churchId, list, query, ministries }: PeopleListProp
     };
 
     const answered = search ? answer : null;
-    const failed = answered !== null && answered.page === null;
-    const shown = answered?.page ?? list;
+    const failure = answered?.result.ok === false ? answered.result : null;
+    const shown = answered?.result.ok ? answered.result.data : list;
     const busy = turning || (search !== "" && answer?.request !== request);
 
     const kept = new URLSearchParams({
@@ -88,7 +88,7 @@ export function PeopleList({ churchId, list, query, ministries }: PeopleListProp
     const chips = PERSON_FILTERS.filter((filter) => list.counts[filter] !== undefined).map((filter) => ({
         key: filter,
         label: t(`filter.${filter}`),
-        count: failed ? undefined : shown.counts[filter],
+        count: failure ? undefined : shown.counts[filter],
         href: peopleHref(pathname, kept, { filter: filter === "active" ? null : filter }),
     }));
 
@@ -116,9 +116,9 @@ export function PeopleList({ churchId, list, query, ministries }: PeopleListProp
                 </div>
             </div>
             <div aria-busy={busy} className={cn("transition-opacity", busy && "opacity-60")}>
-                {failed ? (
+                {failure ? (
                     <div role="alert" className="flex flex-col items-start gap-3 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                        <p>{answered.error ?? tCommon("searchFailed")}</p>
+                        <p>{failure.error}</p>
                         <Button variant="outline" size="sm" disabled={busy} onClick={() => ask(search)}>
                             {tCommon("tryAgain")}
                         </Button>

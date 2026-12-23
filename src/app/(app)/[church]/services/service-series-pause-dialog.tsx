@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useFormDialog } from "@/hooks/use-form-dialog";
@@ -14,6 +15,7 @@ import {
     pauseServiceSeriesFormSchema,
     resumeServiceSeriesSchema,
 } from "@/features/services/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { pauseServiceSeriesAction, resumeServiceSeriesAction } from "./actions";
 import { ServiceInput } from "./service-fields";
 
@@ -41,6 +43,7 @@ export function PauseServiceSeriesDialog(props: PauseServiceSeriesDialogProps) {
 function PauseServiceSeriesForm({ churchId, today, series: current, onClose }: PauseServiceSeriesDialogProps & { onClose: () => void }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const [series] = useState(current);
     const id = useId();
     const earliest = series.effectiveStartDate > today ? series.effectiveStartDate : today;
@@ -54,8 +57,8 @@ function PauseServiceSeriesForm({ churchId, today, series: current, onClose }: P
         const payload = values.resumeDate
             ? { pauseDate: values.pauseDate, resumeDate: values.resumeDate }
             : { pauseDate: values.pauseDate };
-        const result = await pauseServiceSeriesAction(churchId, series.id, payload, series.version);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(pauseServiceSeriesAction, churchId, series.id, payload, series.version);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("seriesPaused"));
         onClose();
     }
@@ -113,6 +116,7 @@ export function ResumeServiceSeriesDialog(props: ResumeServiceSeriesDialogProps)
 function ResumeServiceSeriesForm({ churchId, today, series: current, onClose }: ResumeServiceSeriesDialogProps & { onClose: () => void }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const [series] = useState(current);
     const id = useId();
     const defaultResumeDate = series.resumesOn ?? (series.pausedFrom > today ? series.pausedFrom : today);
@@ -123,8 +127,8 @@ function ResumeServiceSeriesForm({ churchId, today, series: current, onClose }: 
     });
 
     async function submit(values: ResumeServiceSeriesInput) {
-        const result = await resumeServiceSeriesAction(churchId, series.id, values, series.version);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(resumeServiceSeriesAction, churchId, series.id, values, series.version);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("seriesResumed"));
         onClose();
     }

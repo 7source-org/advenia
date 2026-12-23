@@ -3,9 +3,11 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { GuidesStatus } from "@/features/assistant/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames, type Locale } from "@/i18n/config";
 import { refreshGuidesAction } from "../actions";
 
@@ -15,7 +17,7 @@ const checks = 10;
 /** The official documentation cache: what each language holds for the installed release, and a manual refresh. */
 export function GuidesCard({ status }: { status: GuidesStatus }) {
     const t = useTranslations("AI.guides");
-    const errors = useTranslations("Errors");
+    const call = useServerAction();
     const format = useFormatter();
     const router = useRouter();
     const [pending, start] = useTransition();
@@ -36,9 +38,9 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
         value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : t("neverSynced");
     function refresh() {
         start(async () => {
-            const result = await refreshGuidesAction();
+            const result = await call(refreshGuidesAction);
             if (!result.ok) {
-                toast.error(result.error ?? errors("internal"));
+                toastFailure(result);
                 return;
             }
             toast.success(t("queued"));

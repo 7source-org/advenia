@@ -4,11 +4,13 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { RETENTION_MONTHS, retentionMonthsSchema } from "@/features/privacy/schemas";
 import type { Church } from "@/features/churches/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { previewRetentionAction, updateRetentionAction } from "./actions";
 
 export function RetentionSetting({
@@ -23,6 +25,7 @@ export function RetentionSetting({
     canEdit: boolean;
 }) {
     const t = useTranslations("Privacy");
+    const call = useServerAction();
     const format = useFormatter();
     const router = useRouter();
     const [value, setValue] = useState<Church["retentionMonths"]>(initial);
@@ -74,13 +77,13 @@ export function RetentionSetting({
                     onClick={() =>
                         start(async () => {
                             if (shortening && !preview) {
-                                const result = await previewRetentionAction(churchId, value);
-                                if (!result.ok) toast.error(result.error);
+                                const result = await call(previewRetentionAction, churchId, value);
+                                if (!result.ok) toastFailure(result);
                                 else setPreview({ count: result.data.count, removalDate: result.data.removalDate?.toISOString() ?? null });
                                 return;
                             }
-                            const result = await updateRetentionAction(churchId, value, version);
-                            if (!result.ok) toast.error(result.error);
+                            const result = await call(updateRetentionAction, churchId, value, version);
+                            if (!result.ok) toastFailure(result);
                             else {
                                 toast.success(t("retentionSaved"));
                                 setPreview(null);

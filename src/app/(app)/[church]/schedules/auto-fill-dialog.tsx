@@ -4,12 +4,14 @@ import { type ReactNode, useId, useState, useTransition } from "react";
 import { SparklesIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type AutoFillPreview, type AutoFillResult, type ScheduleKey, autoFillPreviewSchema } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { ActionResult } from "@/lib/action";
 import { formatServiceHours } from "../services/format-service-hours";
 import { applyMonthAutoFillAction, applySingleAutoFillAction, previewMonthAutoFillAction, previewSingleAutoFillAction } from "./actions";
@@ -235,7 +237,7 @@ function AutoFillDialogShell<T>({
                 setPreview(result.data);
             } else {
                 setLoadError(true);
-                toast.error(result.error);
+                toastFailure(result);
             }
         });
     }
@@ -263,7 +265,7 @@ function AutoFillDialogShell<T>({
                     return;
                 }
             }
-            toast.error(result.error);
+            toastFailure(result);
         });
     }
 
@@ -329,6 +331,7 @@ export function SingleAutoFillDialog({
     ministryName: string;
 }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     return (
         <AutoFillDialogShell
             triggerLabel={t("autoFill.button")}
@@ -336,9 +339,9 @@ export function SingleAutoFillDialog({
             description={t("autoFill.singleDescription")}
             showGroupHeaders={false}
             initialTarget={null}
-            fetchPreview={(_, variant) => previewSingleAutoFillAction(churchId, scheduleKey, variant)}
+            fetchPreview={(_, variant) => call(previewSingleAutoFillAction, churchId, scheduleKey, variant)}
             applyPreview={(_, preview) =>
-                applySingleAutoFillAction(churchId, scheduleKey, {
+                call(applySingleAutoFillAction, churchId, scheduleKey, {
                     variant: preview.variant,
                     fingerprint: preview.fingerprint,
                 })
@@ -361,6 +364,7 @@ export function MonthAutoFillDialog({
     selectedMinistryId?: string;
 }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     const format = useFormatter();
     const selectId = useId();
 
@@ -385,9 +389,9 @@ export function MonthAutoFillDialog({
             description={t("autoFill.monthDescription")}
             showGroupHeaders
             initialTarget={defaultTarget}
-            fetchPreview={(target, variant) => previewMonthAutoFillAction(churchId, month, ministryIdOf(target), variant)}
+            fetchPreview={(target, variant) => call(previewMonthAutoFillAction, churchId, month, ministryIdOf(target), variant)}
             applyPreview={(target, preview) =>
-                applyMonthAutoFillAction(churchId, {
+                call(applyMonthAutoFillAction, churchId, {
                     month,
                     ...(ministryIdOf(target) && { ministryId: ministryIdOf(target) }),
                     variant: preview.variant,

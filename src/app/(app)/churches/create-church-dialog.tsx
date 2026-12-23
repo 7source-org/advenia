@@ -12,9 +12,11 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldLegen
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MinistryCatalogChecklist, type MinistryCatalogOption } from "@/app/(app)/[church]/ministries/ministry-catalog-checklist";
+import { toastFailure } from "@/components/action-failure";
 import { type CreateChurchInput, createChurchSchema } from "@/features/churches/schemas";
 import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { type Locale, isLocale } from "@/i18n/config";
 import type { CountryOption } from "@/i18n/countries";
 import { ImportChurchForm } from "./import-church-form";
@@ -72,6 +74,7 @@ type CreateChurchFormProps = Omit<CreateChurchDialogProps, "label" | "importMaxS
 function CreateChurchForm({ countries, detectedTimeZone, appUrl, ministryCatalog, onCreated }: CreateChurchFormProps) {
     const t = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const locale = useLocale();
     // The slug follows the name until the person edits it
     const [slugEdited, setSlugEdited] = useState(false);
@@ -93,12 +96,12 @@ function CreateChurchForm({ countries, detectedTimeZone, appUrl, ministryCatalog
     const defaultLanguage = useWatch({ control: form.control, name: "defaultLanguage" });
 
     async function onSubmit(values: CreateChurchInput) {
-        const result = await createChurchAction(values);
+        const result = await call(createChurchAction, values);
         if (!result.ok) {
             for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
                 form.setError(field as keyof CreateChurchInput, { message: messages?.[0] });
             }
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("created", { name: values.name }));

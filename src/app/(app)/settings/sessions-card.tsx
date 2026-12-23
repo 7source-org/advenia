@@ -4,10 +4,12 @@ import { MonitorIcon, SmartphoneIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { UserSession } from "@/features/sessions/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { revokeOtherSessionsAction, revokeSessionAction } from "./actions";
 
 /** "Chrome on Windows" from a user agent — good enough to recognize a device, not a full parser. */
@@ -34,6 +36,7 @@ export function describeUserAgent(userAgent: string | null) {
 
 function SessionRow({ session }: { session: UserSession }) {
     const t = useTranslations("Settings");
+    const call = useServerAction();
     const format = useFormatter();
     const [pending, startTransition] = useTransition();
     const device = describeUserAgent(session.userAgent);
@@ -66,9 +69,9 @@ function SessionRow({ session }: { session: UserSession }) {
                     aria-label={t("signOutDevice", { device: name })}
                     onClick={() =>
                         startTransition(async () => {
-                            const result = await revokeSessionAction(session.id);
+                            const result = await call(revokeSessionAction, session.id);
                             if (result.ok) toast.success(t("sessionRevoked"));
-                            else toast.error(result.error);
+                            else toastFailure(result);
                         })
                     }>
                     {t("signOut")}
@@ -80,6 +83,7 @@ function SessionRow({ session }: { session: UserSession }) {
 
 export function SessionsCard({ sessions }: { sessions: UserSession[] }) {
     const t = useTranslations("Settings");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     const others = sessions.filter((session) => !session.current).length;
 
@@ -102,9 +106,9 @@ export function SessionsCard({ sessions }: { sessions: UserSession[] }) {
                         disabled={pending}
                         onClick={() =>
                             startTransition(async () => {
-                                const result = await revokeOtherSessionsAction();
+                                const result = await call(revokeOtherSessionsAction);
                                 if (result.ok) toast.success(t("otherSessionsRevoked", { count: result.data.revoked }));
-                                else toast.error(result.error);
+                                else toastFailure(result);
                             })
                         }>
                         {t("signOutOthers")}

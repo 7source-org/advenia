@@ -3,15 +3,18 @@
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import type { ChannelPreferences } from "@/features/preferences/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { savePreferencesAction } from "./actions";
 
 export function NotificationChannelsForm({ preferences }: { preferences: ChannelPreferences }) {
     const t = useTranslations("WhatsApp");
+    const call = useServerAction();
     const [saved, setSaved] = useState(preferences);
     const [values, setValues] = useState(preferences);
     const [pending, startTransition] = useTransition();
@@ -19,12 +22,12 @@ export function NotificationChannelsForm({ preferences }: { preferences: Channel
 
     function save() {
         startTransition(async () => {
-            const result = await savePreferencesAction({
+            const result = await call(savePreferencesAction, {
                 ...(values.receiveEmail !== saved.receiveEmail && { receiveEmail: values.receiveEmail }),
                 ...(values.receiveWhatsApp !== saved.receiveWhatsApp && { receiveWhatsApp: values.receiveWhatsApp }),
             });
             if (!result.ok) {
-                toast.error(result.error);
+                toastFailure(result);
                 return;
             }
             const { receiveEmail = values.receiveEmail, receiveWhatsApp = values.receiveWhatsApp } = result.data;

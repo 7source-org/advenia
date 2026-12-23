@@ -4,6 +4,7 @@ import { LanguagesIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTransition } from "react";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import {
     DropdownMenu,
@@ -12,11 +13,13 @@ import {
     DropdownMenuRadioItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { setLocale } from "@/i18n/actions";
+import { useServerAction } from "@/hooks/use-server-action";
+import { setLocaleAction } from "@/i18n/actions";
 import { localeNames, locales } from "@/i18n/config";
 
 export function LocaleSwitcher() {
     const t = useTranslations("Language");
+    const call = useServerAction();
     const locale = useLocale();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
@@ -31,7 +34,8 @@ export function LocaleSwitcher() {
                     value={locale}
                     onValueChange={(value) =>
                         startTransition(async () => {
-                            await setLocale(value);
+                            const result = await call(setLocaleAction, value);
+                            if (!result.ok) return toastFailure(result);
                             router.refresh();
                         })
                     }>

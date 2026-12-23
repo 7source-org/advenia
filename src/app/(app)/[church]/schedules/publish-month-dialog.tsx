@@ -3,10 +3,12 @@
 import { useId, useRef, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { type MonthPublishPreview, monthPublishPreviewSchema } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { formatServiceHours } from "../services/format-service-hours";
 import { previewMonthlyPublicationAction, publishMonthSchedulesAction } from "./actions";
 import { ScheduleConflictList } from "./conflict-list";
@@ -29,6 +31,7 @@ export function PublishMonthDialog({
     const t = useTranslations("Schedules");
     const services = useTranslations("Services");
     const common = useTranslations("Common");
+    const call = useServerAction();
     const format = useFormatter();
     const selectId = useId();
     const ministryHeadingId = useId();
@@ -55,7 +58,7 @@ export function PublishMonthDialog({
         setReadError(null);
         setStaleNotice(false);
         startReading(async () => {
-            const result = await previewMonthlyPublicationAction(churchId, month, targetMinistryId);
+            const result = await call(previewMonthlyPublicationAction, churchId, month, targetMinistryId);
             if (read !== latestRead.current) return;
             if (result.ok) setPreview(result.data);
             else setReadError(result.error);
@@ -72,7 +75,7 @@ export function PublishMonthDialog({
     function confirmPublish() {
         if (!preview || !preview.ready.length) return;
         startPublishing(async () => {
-            const result = await publishMonthSchedulesAction(churchId, {
+            const result = await call(publishMonthSchedulesAction, churchId, {
                 month: preview.month,
                 ministryId: preview.ministry.ministryId,
                 selection: preview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
@@ -95,7 +98,7 @@ export function PublishMonthDialog({
                     return;
                 }
             }
-            toast.error(result.error);
+            toastFailure(result);
         });
     }
 

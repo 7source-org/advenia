@@ -9,16 +9,18 @@ import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { LastChurchAdministratorDetails } from "@/features/persons/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { deleteAccountAction } from "./actions";
 
 /** Privacy self-service: download everything about me, delete my account. */
 export function AccountData({ email }: { email: string }) {
     const t = useTranslations("Settings");
+    const call = useServerAction();
     const format = useFormatter();
     const confirm = useConfirmDialog();
 
     async function remove(typed: string) {
-        const result = await deleteAccountAction({ confirmEmail: typed.trim() });
+        const result = await call(deleteAccountAction, { confirmEmail: typed.trim() });
         if (!result.ok) {
             if (result.code !== "LAST_CHURCH_ADMINISTRATOR") return result;
             const { churches } = result.details as LastChurchAdministratorDetails;

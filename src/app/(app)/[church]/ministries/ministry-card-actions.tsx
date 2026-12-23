@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -27,6 +28,7 @@ import {
     ministryDeletionBlockedDetailsSchema,
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { deleteMinistryAction, updateMinistryAction } from "./actions";
 import { MinistryFormFields } from "./ministry-form-fields";
 
@@ -36,12 +38,13 @@ export type MinistryRow = Pick<Ministry, "id" | "name" | "description" | "icon" 
 /** A Church administrator's actions on a Ministry card: edit (dialog) and delete (confirmed). */
 export function MinistryCardActions({ churchId, churchSlug, ministry }: { churchId: string; churchSlug: string; ministry: MinistryRow }) {
     const t = useTranslations("Ministries");
+    const call = useServerAction();
     const edit = useFormDialog();
     const [blocked, setBlocked] = useState<MinistryDeletionBlockedDetails | null>(null);
     const confirmDelete = useConfirmDialog();
 
     async function remove() {
-        const result = await deleteMinistryAction(churchId, ministry.id);
+        const result = await call(deleteMinistryAction, churchId, ministry.id);
         if (result.ok) toast.success(t("deleted", { name: ministry.name }));
         else if (result.code === "MINISTRY_IN_USE") {
             const parsed = ministryDeletionBlockedDetailsSchema.safeParse(result.details);
@@ -198,6 +201,7 @@ type EditMinistryFormProps = { churchId: string; ministry: MinistryRow; onClose:
 function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistryFormProps) {
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const [ministry] = useState(current);
 
     const schema = useMemo(() => updateMinistrySchema(tValidation), [tValidation]);
@@ -207,8 +211,8 @@ function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistry
     });
 
     async function onSubmit(values: UpdateMinistryInput) {
-        const result = await updateMinistryAction(churchId, ministry.id, values, ministry.updatedAt);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(updateMinistryAction, churchId, ministry.id, values, ministry.updatedAt);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("updated", { name: values.name ?? ministry.name }));
         onClose();
     }

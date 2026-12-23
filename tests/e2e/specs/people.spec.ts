@@ -1,5 +1,6 @@
 import { type APIRequestContext, type APIResponse, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
+import { withoutConnection } from "../setup/lost-connection";
 import { waitForEmail } from "../setup/mailpit";
 import { startWebhookReceiver } from "../setup/webhook-receiver";
 import { newInstanceAdministrator, newUserContext } from "../setup/users";
@@ -32,7 +33,12 @@ test.describe("People (UI)", () => {
         let dialog = page.getByRole("dialog", { name: "Register person" });
         await dialog.getByLabel("Full name").fill(`Davi ${id}`);
         await dialog.getByLabel("Phone (WhatsApp)").fill("0712 345 678");
-        await dialog.getByRole("button", { name: "Register", exact: true }).click();
+        const register = dialog.getByRole("button", { name: "Register", exact: true });
+        await withoutConnection(page, () => register.click());
+        await expect(dialog.getByLabel("Full name")).toHaveValue(`Davi ${id}`);
+        // As the field writes it on leaving
+        await expect(dialog.getByLabel("Phone (WhatsApp)")).toHaveValue("0712 345678");
+        await register.click();
         await expect(page.getByText(`Davi ${id} was registered`)).toBeVisible();
         const person = page.getByRole("dialog", { name: `Davi ${id}` });
         await expect(person).toContainText("0712 345678");

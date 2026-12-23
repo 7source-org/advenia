@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { assignmentRole } from "@/features/notifications/schemas";
 import type { AffectedAssignment } from "@/features/unavailability/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 
 type DeclineOfferDialogProps = {
     /** The published Assignments the Unavailability just saved covers; empty: closed */
@@ -39,6 +40,7 @@ export function DeclineOfferDialog({ assignments, onClose }: DeclineOfferDialogP
 
 function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
     const t = useTranslations("Unavailability");
+    const call = useServerAction();
     const format = useFormatter();
     const id = useId();
     const [ticked, setTicked] = useState(() => new Set(assignments.map(({ id }) => id)));
@@ -57,7 +59,8 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
         start(async () => {
             let declined = 0;
             for (const assignment of assignments.filter(({ id }) => ticked.has(id))) {
-                const result = await respondToAssignmentAction(
+                const result = await call(
+                    respondToAssignmentAction,
                     assignment.church.id,
                     { serviceId: assignment.service.id, ministryId: assignment.ministry.id },
                     assignment.id,

@@ -6,11 +6,13 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ChurchSettingsInput, churchSettingsSchema } from "@/features/churches/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames } from "@/i18n/config";
 import type { CountryOption } from "@/i18n/countries";
 import { ChurchSettingsFields } from "../../churches/church-settings-fields";
@@ -71,6 +73,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
     const t = useTranslations("ChurchSettings");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const router = useRouter();
     const schema = useMemo(() => churchSettingsSchema(tValidation), [tValidation]);
     const form = useForm<ChurchSettingsInput>({
@@ -79,12 +82,12 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
     });
 
     async function onSubmit(values: ChurchSettingsInput) {
-        const result = await updateChurchSettingsAction(church.id, values, church.version);
+        const result = await call(updateChurchSettingsAction, church.id, values, church.version);
         if (!result.ok) {
             for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
                 form.setError(field as keyof ChurchSettingsInput, { message: messages?.[0] });
             }
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("saved"));

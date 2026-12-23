@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +14,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CONFIRMATION_DEADLINE_MAX_DAYS, confirmationDeadlineInputSchema } from "@/features/churches/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { updateConfirmationDeadlineAction } from "./actions";
 
 const DEFAULT_DEADLINE_DAYS = 2;
@@ -55,6 +57,7 @@ export function ChurchConfirmationDeadlineSettings({
 }) {
     const t = useTranslations("ChurchSettings");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const router = useRouter();
     const form = useForm<FormValues>({
         resolver: zodResolver(deadlineFormSchema(validation)),
@@ -65,9 +68,9 @@ export function ChurchConfirmationDeadlineSettings({
     const isDirty = (enabled ? days : null) !== initial;
 
     async function submit(values: FormValues) {
-        const result = await updateConfirmationDeadlineAction(churchId, values.enabled ? values.days : null, version);
+        const result = await call(updateConfirmationDeadlineAction, churchId, values.enabled ? values.days : null, version);
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("confirmationDeadlineSaved"));

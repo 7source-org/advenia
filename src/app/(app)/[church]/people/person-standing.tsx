@@ -4,12 +4,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import type { PersonStandingInput } from "@/features/persons/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { cancelInvitationAction, removePersonAction, sendInvitationAction, setPersonStandingAction } from "./actions";
 import { PersonExport } from "./person-export";
 import { PersonConsent } from "./person-consent";
@@ -21,10 +23,11 @@ type StandingProps = { churchId: string; person: PersonView };
 /** Changes the Person's standing in the Church and tells how it went; a refusal (the last administrator...) is a toast. */
 function useStanding({ churchId, person }: StandingProps) {
     const t = useTranslations("People");
+    const call = useServerAction();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
     const run = async (input: PersonStandingInput, done: string) => {
-        const result = await setPersonStandingAction(churchId, person.id, input, person.updatedAt);
+        const result = await call(setPersonStandingAction, churchId, person.id, input, person.updatedAt);
         if (!result.ok) return result.code === "STALE_RESOURCE" ? { ...result, error: t("stale", { name: person.name }) } : result;
         toast.success(done);
         router.refresh();
@@ -80,7 +83,7 @@ export function PrivacyTab(props: StandingProps) {
                         onClick={() =>
                             startTransition(async () => {
                                 const result = await run({ active: true }, t("reactivated", { name: person.name }));
-                                if (!result.ok) toast.error(result.error);
+                                if (!result.ok) toastFailure(result);
                             })
                         }>
                         {t("reactivate")}
@@ -98,13 +101,14 @@ export function PrivacyTab(props: StandingProps) {
  */
 function RemoveData({ churchId, person, onDeactivateInstead }: StandingProps & { onDeactivateInstead: () => void }) {
     const t = useTranslations("People");
+    const call = useServerAction();
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const [open, setOpen] = useState(false);
 
     const remove = async (confirmation: string) => {
-        const result = await removePersonAction(churchId, person.id, { confirmation });
+        const result = await call(removePersonAction, churchId, person.id, { confirmation });
         if (!result.ok) return result;
         toast.success(t("dataRemoved", { name: person.name }));
         router.push(peopleHref(pathname, searchParams, { person: null, tab: null }), { scroll: false });
@@ -228,6 +232,7 @@ function LoginSection({ canNameAdministrators, self, ...props }: StandingProps &
  */
 function InvitationSection({ churchId, person, canInvite }: StandingProps & { canInvite: boolean }) {
     const t = useTranslations("People");
+    const call = useServerAction();
     const format = useFormatter();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
@@ -242,12 +247,12 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
     };
     const send = (asChurchAdministrator: boolean) =>
         startTransition(async () => {
-            const result = await sendInvitationAction(churchId, person.id, { asChurchAdministrator });
+            const result = await call(sendInvitationAction, churchId, person.id, { asChurchAdministrator });
             if (result.ok) done(t("invitationSent", { email: person.email ?? "" }));
-            else toast.error(result.error);
+            else toastFailure(result);
         });
     const cancel = async () => {
-        const result = await cancelInvitationAction(churchId, person.id);
+        const result = await call(cancelInvitationAction, churchId, person.id);
         if (result.ok) done(t("invitationCancelled", { name: person.name }));
         return result;
     };

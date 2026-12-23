@@ -5,13 +5,14 @@ import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { API_KEY_ACCESS, API_KEY_EXPIRATIONS, type CreateApiKeyInput, createApiKeySchema } from "@/features/api-keys/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { createApiKeyAction } from "./actions";
 
 const expirationLabelKey = {
@@ -24,6 +25,7 @@ const expirationLabelKey = {
 export function CreateApiKeyDialog() {
     const t = useTranslations("ApiKeys");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const [open, setOpen] = useState(false);
     const [createdKey, setCreatedKey] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
@@ -47,9 +49,9 @@ export function CreateApiKeyDialog() {
     }
 
     async function onSubmit(values: CreateApiKeyInput) {
-        const result = await createApiKeyAction(values);
+        const result = await call(createApiKeyAction, values);
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         setCreatedKey(result.data.key);

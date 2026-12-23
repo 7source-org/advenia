@@ -69,7 +69,7 @@ it("shows the results of the last text typed when an earlier answer arrives afte
 
 it.each([
     ["refused", () => search.mockResolvedValueOnce({ ok: false, error: "Too many requests" }), "Too many requests"],
-    ["lost", () => search.mockRejectedValueOnce(new TypeError("Failed to fetch")), "The search didn't finish."],
+    ["lost", () => search.mockRejectedValueOnce(new TypeError("Failed to fetch")), "No connection. Try again."],
 ])("tells a %s search from nobody found, without old results, and tries it again", async (_, fail, message) => {
     const user = await openPicker();
     await waitFor(() => expect(names()).toHaveLength(2));

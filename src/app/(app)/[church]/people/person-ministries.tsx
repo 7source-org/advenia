@@ -4,8 +4,10 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useServerAction } from "@/hooks/use-server-action";
 import { addMinistryPersonAction, removeMinistryPersonAction } from "../ministries/actions";
 import { MinistryChip } from "../ministries/ministry-appearance";
 import type { MinistryOption } from "./person-form-dialog";
@@ -43,6 +45,7 @@ type MinistriesTabProps = {
 export function MinistriesTab({ churchId, person, manageable }: MinistriesTabProps) {
     const t = useTranslations("People");
     const tMinistries = useTranslations("Ministries");
+    const call = useServerAction();
     const [adding, setAdding] = useState(false);
     const confirm = useConfirmDialog();
     // Kept while the dialog closes: by then the Ministry has left the Person's list
@@ -53,15 +56,15 @@ export function MinistriesTab({ churchId, person, manageable }: MinistriesTabPro
 
     async function add(ministryId: string) {
         setAdding(true);
-        const result = await addMinistryPersonAction(churchId, ministryId, { personId: person.id });
+        const result = await call(addMinistryPersonAction, churchId, ministryId, { personId: person.id });
         setAdding(false);
         const name = manageable.find(({ id }) => id === ministryId)?.name ?? "";
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("addedToMinistry", { name: person.name, ministry: name }));
     }
 
     async function remove(ministry: { id: string; name: string }) {
-        const result = await removeMinistryPersonAction(churchId, ministry.id, person.id);
+        const result = await call(removeMinistryPersonAction, churchId, ministry.id, person.id);
         if (!result.ok) return result;
         toast.success(t("removedFromMinistry", { name: person.name, ministry: ministry.name }));
         return result;

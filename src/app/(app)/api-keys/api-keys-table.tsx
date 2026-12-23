@@ -7,6 +7,7 @@ import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ApiKeySummary } from "@/features/api-keys/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { revokeApiKeyAction } from "./actions";
 
 type HeaderKey = "columnName" | "columnKey" | "columnAccess" | "columnCreated" | "columnExpires" | "columnLastUsed" | "actions";
@@ -66,6 +67,7 @@ function DateCell({ value, fallback }: { value: Date | null; fallback?: "never" 
 
 function RevokeButton({ id, name }: { id: string; name: string | null }) {
     const t = useTranslations("ApiKeys");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
 
     return (
@@ -86,7 +88,7 @@ function RevokeButton({ id, name }: { id: string; name: string | null }) {
                 confirmLabel={t("revoke")}
                 destructive
                 onConfirm={async () => {
-                    const result = await revokeApiKeyAction(id);
+                    const result = await call(revokeApiKeyAction, id);
                     if (result.ok) toast.success(t("revoked"));
                     return result;
                 }}

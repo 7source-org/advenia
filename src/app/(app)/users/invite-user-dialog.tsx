@@ -6,18 +6,21 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type InviteUserInput, inviteUserSchema } from "@/features/users/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { ROLES } from "@/lib/auth/permissions";
 import { inviteUserAction } from "./actions";
 
 export function InviteUserDialog() {
     const t = useTranslations("Users");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const [open, setOpen] = useState(false);
     const schema = useMemo(() => inviteUserSchema(tValidation), [tValidation]);
     const form = useForm<InviteUserInput>({
@@ -27,12 +30,12 @@ export function InviteUserDialog() {
     const roleItems = { user: t("roleUser"), admin: t("roleAdmin") };
 
     async function onSubmit(values: InviteUserInput) {
-        const result = await inviteUserAction(values);
+        const result = await call(inviteUserAction, values);
         if (!result.ok) {
             for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
                 form.setError(field as keyof InviteUserInput, { message: messages?.[0] });
             }
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("invited", { email: values.email }));

@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PersonCombobox } from "@/components/person-combobox";
 import { Badge } from "@/components/ui/badge";
 import { PendingButton } from "@/components/pending-button";
@@ -19,6 +20,7 @@ import {
     addMinistryPersonSchema,
     nameMinistryLeaderSchema,
 } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import {
     type PersonCandidate,
     addMinistryPersonAction,
@@ -30,33 +32,25 @@ import {
 /** What the picker picks for: a leader of the Ministry, or someone to serve in it. */
 type PickerKind = "leader" | "person";
 
-/** Each kind's texts (in `Ministries`) and actions: the dialog is the same. */
-const KINDS = {
+/** Each kind's texts (in `Ministries`): the dialog is the same. */
+const TEXTS = {
     leader: {
-        search: searchLeaderCandidatesAction,
-        submit: nameMinistryLeaderAction,
-        text: {
-            trigger: "nameLeader",
-            title: "nameLeaderTitle",
-            description: "nameLeaderDescription",
-            empty: "noCandidates",
-            confirm: "nameLeaderConfirm",
-            submitting: "namingLeader",
-            done: "leaderNamed",
-        },
+        trigger: "nameLeader",
+        title: "nameLeaderTitle",
+        description: "nameLeaderDescription",
+        empty: "noCandidates",
+        confirm: "nameLeaderConfirm",
+        submitting: "namingLeader",
+        done: "leaderNamed",
     },
     person: {
-        search: searchPeopleCandidatesAction,
-        submit: addMinistryPersonAction,
-        text: {
-            trigger: "addPerson",
-            title: "addPersonTitle",
-            description: "addPersonDescription",
-            empty: "noPeopleCandidates",
-            confirm: "addPersonConfirm",
-            submitting: "addingPerson",
-            done: "personAdded",
-        },
+        trigger: "addPerson",
+        title: "addPersonTitle",
+        description: "addPersonDescription",
+        empty: "noPeopleCandidates",
+        confirm: "addPersonConfirm",
+        submitting: "addingPerson",
+        done: "personAdded",
     },
 } as const;
 
@@ -70,7 +64,8 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
     const t = useTranslations("Ministries");
     const tPeople = useTranslations("People");
     const tValidation = useTranslations("Validation");
-    const { search, submit, text } = KINDS[kind];
+    const call = useServerAction();
+    const text = TEXTS[kind];
     const inputId = useId();
     const [open, setOpen] = useState(false);
     // The person chosen, to show their name in the field (the form holds only their id)
@@ -94,8 +89,8 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
     }
 
     async function onSubmit(values: NameMinistryLeaderInput) {
-        const result = await submit(churchId, ministryId, values);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(kind === "leader" ? nameMinistryLeaderAction : addMinistryPersonAction, churchId, ministryId, values);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t(text.done, { name: chosen?.name ?? "", ministry: ministryName }));
         setOpen(false);
     }
@@ -122,7 +117,14 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
                                     placeholder={t("leaderSearchPlaceholder")}
                                     aria-invalid={fieldState.invalid}
                                     onBlur={field.onBlur}
-                                    search={(name) => search(churchId, ministryId, name)}
+                                    search={(name) =>
+                                        call(
+                                            kind === "leader" ? searchLeaderCandidatesAction : searchPeopleCandidatesAction,
+                                            churchId,
+                                            ministryId,
+                                            name,
+                                        )
+                                    }
                                     value={chosen}
                                     onChoose={(person) => {
                                         setChosen(person);

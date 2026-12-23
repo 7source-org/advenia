@@ -4,9 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { buttonVariants } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import { exportPersonAction } from "./actions";
 
 export function PersonExport({
@@ -19,12 +20,13 @@ export function PersonExport({
     showPrintView?: boolean;
 }) {
     const t = useTranslations("PrivacyExport");
+    const call = useServerAction();
     const pathname = usePathname();
     const [pending, start] = useTransition();
     const download = () =>
         start(async () => {
-            const result = await exportPersonAction(churchId, personId);
-            if (!result.ok) return void toast.error(result.error);
+            const result = await call(exportPersonAction, churchId, personId);
+            if (!result.ok) return void toastFailure(result);
             const url = URL.createObjectURL(new Blob([result.data.json], { type: "application/json" }));
             const anchor = document.createElement("a");
             anchor.href = url;

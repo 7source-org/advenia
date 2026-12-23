@@ -4,10 +4,12 @@ import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { UnavailabilityFormDialog } from "@/components/unavailability/unavailability-form-dialog";
 import { UnavailabilityList } from "@/components/unavailability/unavailability-list";
 import { Button } from "@/components/ui/button";
 import type { Unavailability, UnavailabilityFormOutput } from "@/features/unavailability/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { createChurchUnavailabilityAction, deleteChurchUnavailabilityAction, updateChurchUnavailabilityAction } from "./actions";
 import type { PersonView } from "./person-view";
 
@@ -23,15 +25,16 @@ type UnavailabilityTabProps = { churchId: string; churchName: string; person: Pe
 /** The Person dialog's Unavailability tab: leaders and Church administrators record the Church's for the person. */
 export function UnavailabilityTab({ churchId, churchName, person, unavailabilities }: UnavailabilityTabProps) {
     const t = useTranslations("Unavailability");
+    const call = useServerAction();
     const [editing, setEditing] = useState<Unavailability | "new" | null>(null);
     const initial = editing === "new" ? undefined : (editing ?? undefined);
 
     async function save(values: UnavailabilityFormOutput) {
         const result = initial
-            ? await updateChurchUnavailabilityAction(churchId, person.id, initial.id, values, initial.updatedAt.toISOString())
-            : await createChurchUnavailabilityAction(churchId, person.id, values);
+            ? await call(updateChurchUnavailabilityAction, churchId, person.id, initial.id, values, initial.updatedAt.toISOString())
+            : await call(createChurchUnavailabilityAction, churchId, person.id, values);
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return false;
         }
         toast.success(t("saved"));
@@ -39,7 +42,8 @@ export function UnavailabilityTab({ churchId, churchName, person, unavailabiliti
     }
 
     async function remove(unavailability: Unavailability) {
-        const result = await deleteChurchUnavailabilityAction(
+        const result = await call(
+            deleteChurchUnavailabilityAction,
             churchId,
             person.id,
             unavailability.id,

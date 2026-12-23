@@ -62,7 +62,7 @@ test("the Ministry and Knowledge pickers search only what was typed, say when a 
     const lost = `**/${church.slug}/ministries/${music.id}`;
     await page.route(lost, (route) => (route.request().method() === "POST" ? route.abort() : route.continue()));
     await box.pressSequentially("quintela");
-    await expect(page.getByText("The search didn't finish.")).toBeVisible();
+    await expect(page.getByText("No connection. Try again.")).toBeVisible();
     await expect(option).toHaveCount(0);
     await page.unroute(lost);
     await page.keyboard.press("Tab");

@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { MINISTRY_NOTE_MAX_LENGTH, type MinistryNoteInput, ministryNoteSchema } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { updateMinistryNoteAction } from "../actions";
 
 type FormValues = { note: string | null };
@@ -32,6 +34,7 @@ export function MinistryNoteSection({
 }) {
     const t = useTranslations("Ministries");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const router = useRouter();
     const form = useForm<FormValues, unknown, MinistryNoteInput>({
         resolver: zodResolver(ministryNoteSchema(validation)),
@@ -39,9 +42,9 @@ export function MinistryNoteSection({
     });
 
     async function submit(values: MinistryNoteInput) {
-        const result = await updateMinistryNoteAction(churchId, ministryId, values, version);
+        const result = await call(updateMinistryNoteAction, churchId, ministryId, values, version);
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("noteSaved"));

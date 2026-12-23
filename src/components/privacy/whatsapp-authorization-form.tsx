@@ -9,7 +9,6 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
 import type { AuthorizeWhatsApp, WhatsAppAuthorization } from "@/features/privacy/schemas";
-import { useServerAction } from "@/hooks/use-server-action";
 import type { ActionResult } from "@/lib/action";
 
 type Destination = WhatsAppAuthorization["destinations"][number];
@@ -59,14 +58,13 @@ export function WhatsAppAuthorizationForm({
     const t = useTranslations("WhatsAppAuthorization");
     const consent = useTranslations("Consent");
     const label = useDestinationLabel(name, minor);
-    const call = useServerAction();
     const [authorization, setAuthorization] = useState(initial);
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [pending, start] = useTransition();
     const change = (destination: Destination) =>
         start(async () => {
             const authorized = !destination.authorized;
-            const result = await call(save, { recipient: destination.recipient, authorized, ...(minor && { guardianConfirmed }) });
+            const result = await save({ recipient: destination.recipient, authorized, ...(minor && { guardianConfirmed }) });
             if (!result.ok) return void toastFailure(result);
             setAuthorization(result.data);
             toast.success(t(authorized ? "authorized" : "withdrawn"));

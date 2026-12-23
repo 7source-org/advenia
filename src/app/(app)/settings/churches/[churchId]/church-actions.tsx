@@ -8,10 +8,12 @@ import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { OwnConsentActions } from "@/components/privacy/own-consent-actions";
 import { Button } from "@/components/ui/button";
 import type { MyChurchDetails } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { leaveChurchAction, revokeOwnConsentAction } from "../actions";
 export function MyChurchActions({ details }: { details: MyChurchDetails }) {
     const t = useTranslations("MyChurches");
     const management = useTranslations("ConsentManagement");
+    const call = useServerAction();
     const router = useRouter();
     const [revoking, setRevoking] = useState(false);
     const [leaving, setLeaving] = useState(false);
@@ -41,7 +43,7 @@ export function MyChurchActions({ details }: { details: MyChurchDetails }) {
                 description={management("revokeExplanation")}
                 destructive
                 onConfirm={async () => {
-                    const result = await revokeOwnConsentAction(data.church.id);
+                    const result = await call(revokeOwnConsentAction, data.church.id);
                     if (!result.ok) return result;
                     toast.success(t("revoked"));
                     router.refresh();
@@ -58,7 +60,7 @@ export function MyChurchActions({ details }: { details: MyChurchDetails }) {
                 hint={t("typeName", { church: data.church.name })}
                 confirmLabel={t("leave")}
                 onConfirm={async (confirmation) => {
-                    const result = await leaveChurchAction(data.church.id, { confirmation });
+                    const result = await call(leaveChurchAction, data.church.id, { confirmation });
                     if (!result.ok) return result;
                     toast.success(t("left"));
                     router.replace("/settings/churches");

@@ -6,7 +6,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +20,7 @@ import {
     type ExportPasswordForm,
     exportPasswordFormSchema,
 } from "@/features/church-transfer/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { cn } from "@/lib/utils";
 import { readChurchExportAction, requestChurchExportAction } from "./export-actions";
 
@@ -191,24 +192,20 @@ type PasswordStepProps = { churchId: string; onBack: () => void; onRequested: (r
 function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
     const t = useTranslations("ChurchExport");
     const tValidation = useTranslations("Validation");
-    const tErrors = useTranslations("Errors");
+    const call = useServerAction();
     const schema = useMemo(() => exportPasswordFormSchema(tValidation), [tValidation]);
     const form = useForm<ExportPasswordForm>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
     const { isSubmitting } = form.formState;
 
     async function onSubmit({ password }: ExportPasswordForm) {
-        try {
-            const result = await requestChurchExportAction(churchId, { acknowledged: true, password });
-            if (result.ok) return onRequested(result.data);
-            toast.error(result.error);
-            // Someone else's request came first: follow that one
-            const { exportId } = (result.details ?? {}) as { exportId?: string };
-            if (result.code !== "CHURCH_EXPORT_IN_PROGRESS" || !exportId) return;
-            const running = await readChurchExportAction(churchId, exportId);
-            if (running.ok) onRequested(running.data);
-        } catch {
-            toast.error(tErrors("internal"));
-        }
+        const result = await call(requestChurchExportAction, churchId, { acknowledged: true, password });
+        if (result.ok) return onRequested(result.data);
+        toastFailure(result);
+        // Someone else's request came first: follow that one
+        const { exportId } = (result.details ?? {}) as { exportId?: string };
+        if (result.code !== "CHURCH_EXPORT_IN_PROGRESS" || !exportId) return;
+        const running = await call(readChurchExportAction, churchId, exportId);
+        if (running.ok) onRequested(running.data);
     }
 
     const fields = [
@@ -265,15 +262,16 @@ type FollowStepProps = {
 function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: FollowStepProps) {
     const t = useTranslations("ChurchExport");
     const tErrors = useTranslations("Errors.codes");
+    const call = useServerAction();
     const format = useFormatter();
     const [checkFailed, setCheckFailed] = useState(false);
     const { id, status } = current;
     const inProgress = status === "queued" || status === "generating";
 
     const check = useEffectEvent(async () => {
-        const result = await readChurchExportAction(churchId, id).catch(() => null);
-        setCheckFailed(!result?.ok);
-        if (result?.ok) onChange(result.data);
+        const result = await call(readChurchExportAction, churchId, id);
+        setCheckFailed(!result.ok);
+        if (result.ok) onChange(result.data);
     });
     useEffect(() => {
         if (!inProgress) return;

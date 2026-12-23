@@ -4,6 +4,7 @@ import { MoreHorizontalIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +17,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { UserAvatar } from "@/components/user-avatar";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
 import { updateUserAction } from "./actions";
 import type { UserRow } from "./user-row";
@@ -53,18 +55,19 @@ function StatusBadge({ active }: { active: boolean }) {
 
 function UserActions({ user }: { user: UserRow }) {
     const t = useTranslations("Users");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     const confirmDeactivate = useConfirmDialog();
 
     const change = async (input: { role?: UserRow["role"]; active?: boolean }) => {
-        const result = await updateUserAction(user.id, input, user.updatedAt);
+        const result = await call(updateUserAction, user.id, input, user.updatedAt);
         if (result.ok) toast.success(t("updated"));
         return result;
     };
     const update = (input: Parameters<typeof change>[0]) =>
         startTransition(async () => {
             const result = await change(input);
-            if (!result.ok) toast.error(result.error);
+            if (!result.ok) toastFailure(result);
         });
 
     return (

@@ -11,7 +11,8 @@
             "size": 429894
         },
         "/[church]/assistant": {
-            "size": 440254
+            "size": 445609,
+            "reason": "Earlier changes added 5.0 KB. The next change passed the limit with 0.24 KB (closing the menu and the chat, texts of the shared primitives). A later change takes the assistant out of the shell."
         },
         "/[church]/assistant/usage": {
             "size": 371320

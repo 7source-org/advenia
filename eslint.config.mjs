@@ -12,6 +12,7 @@ import prettier from "eslint-config-prettier";
 import globals from "globals";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
+import { serverActionThroughHelper } from "./eslint/server-action-through-helper.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,7 +79,13 @@ const noDirectRoleChecks = [
 ];
 
 // One object for every block below: ESLint refuses two plugins with the same name on a file
-const advenia = { rules: { "no-query-in-loop": noQueryInLoop, "no-transition-all": noTransitionAll } };
+const advenia = {
+    rules: {
+        "no-query-in-loop": noQueryInLoop,
+        "no-transition-all": noTransitionAll,
+        "server-action-through-helper": serverActionThroughHelper,
+    },
+};
 
 /** @type {import("eslint").Linter.Config[]} */
 const config = [
@@ -251,6 +258,13 @@ const config = [
         ignores: ["src/**/*.test.ts"],
         plugins: { advenia },
         rules: { "advenia/no-query-in-loop": "error" },
+    },
+    {
+        // the browser calls Server Actions through useServerAction, which survives a lost connection (.claude/rules/ui.md)
+        files: ["src/**/*.{ts,tsx}"],
+        ignores: ["src/**/*.test.{ts,tsx}"],
+        plugins: { advenia },
+        rules: { "advenia/server-action-through-helper": "error" },
     },
     {
         files: ["src/**/*.{ts,tsx}"],

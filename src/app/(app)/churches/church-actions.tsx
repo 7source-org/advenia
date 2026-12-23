@@ -4,6 +4,7 @@ import { MoreHorizontalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { awaitsFirstActivation } from "@/features/churches/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { deleteChurchAction, setChurchActiveAction } from "./actions";
 import type { ChurchRow } from "./church-row";
 
@@ -25,6 +27,7 @@ type ChurchActionsProps = {
 /** The Instance administrator's acts on one Church of the list: deactivate or reactivate it, or delete it for good. */
 export function ChurchActions({ church }: ChurchActionsProps) {
     const t = useTranslations("Churches");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     const confirmDeactivate = useConfirmDialog();
     const confirmDelete = useConfirmDialog();
@@ -33,7 +36,7 @@ export function ChurchActions({ church }: ChurchActionsProps) {
     const invites = awaitsFirstActivation(church);
 
     async function setActive(active: boolean) {
-        const result = await setChurchActiveAction(church.id, active, church.updatedAt);
+        const result = await call(setChurchActiveAction, church.id, active, church.updatedAt);
         const done = !active ? "deactivated" : invites ? "importedActivated" : "reactivated";
         if (result.ok) toast.success(t(done, { name: church.name }));
         return result;
@@ -41,11 +44,11 @@ export function ChurchActions({ church }: ChurchActionsProps) {
     const activate = () =>
         startTransition(async () => {
             const result = await setActive(true);
-            if (!result.ok) toast.error(result.error);
+            if (!result.ok) toastFailure(result);
         });
 
     async function remove(name: string) {
-        const result = await deleteChurchAction(church.id, { name });
+        const result = await call(deleteChurchAction, church.id, { name });
         if (result.ok) toast.success(t("deleted", { name: church.name }));
         return result;
     }

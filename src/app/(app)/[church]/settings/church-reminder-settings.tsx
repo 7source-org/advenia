@@ -6,11 +6,13 @@ import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT, reminderDaysInputSchema } from "@/features/churches/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { updateReminderDaysAction } from "./actions";
 
 const SLOTS = Array.from({ length: REMINDER_DAYS_MAX_COUNT }, (_, index) => index);
@@ -41,6 +43,7 @@ export function ChurchReminderSettings({
 }) {
     const t = useTranslations("ChurchSettings");
     const validation = useTranslations("Validation");
+    const call = useServerAction();
     const router = useRouter();
     const form = useForm<FormValues>({
         resolver: zodResolver(reminderFormSchema(validation)),
@@ -57,9 +60,9 @@ export function ChurchReminderSettings({
     const error = message ? { message } : undefined;
 
     async function submit(values: FormValues) {
-        const result = await updateReminderDaysAction(churchId, enteredDays(values.days), version);
+        const result = await call(updateReminderDaysAction, churchId, enteredDays(values.days), version);
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("reminderDaysSaved"));

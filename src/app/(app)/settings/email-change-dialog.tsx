@@ -9,6 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type EmailChangeInput, type EmailChangeTakenDetails, emailChangeSchema } from "@/features/persons/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { requestEmailChangeAction } from "./actions";
 
 /**
@@ -19,6 +20,7 @@ import { requestEmailChangeAction } from "./actions";
 export function EmailChangeDialog({ email, error }: { email: string; error: string | null }) {
     const t = useTranslations("Settings");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const schema = useMemo(() => emailChangeSchema(tValidation), [tValidation]);
     const form = useForm<EmailChangeInput>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
     const [open, setOpen] = useState(false);
@@ -33,7 +35,7 @@ export function EmailChangeDialog({ email, error }: { email: string; error: stri
     }
 
     async function submit(values: EmailChangeInput) {
-        const result = await requestEmailChangeAction(values);
+        const result = await call(requestEmailChangeAction, values);
         if (result.ok) return setSent(true);
         const message =
             result.code === "EMAIL_TAKEN"

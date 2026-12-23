@@ -2,13 +2,14 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { FileDownload } from "@/components/file-download";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MonthSheetsPreview } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { formatServiceHours } from "../services/format-service-hours";
 import { previewMonthSheetsAction } from "./actions";
 
@@ -57,6 +58,7 @@ export function NoticeBoardDialog({
 }) {
     const t = useTranslations("NoticeBoard");
     const common = useTranslations("Common");
+    const call = useServerAction();
     const format = useFormatter();
     const selectId = useId();
     const pathOf = (sheets: "monthly" | "unified", query?: { ministryId: string }) =>
@@ -87,9 +89,9 @@ export function NoticeBoardDialog({
         setChoice(chosen);
         setPreview(null);
         startTransition(async () => {
-            const result = await previewMonthSheetsAction(churchId, { month, ministryId: chosen.ministryId });
+            const result = await call(previewMonthSheetsAction, churchId, { month, ministryId: chosen.ministryId });
             if (result.ok) setPreview(result.data);
-            else toast.error(result.error);
+            else toastFailure(result);
         });
     }
 

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -16,6 +17,7 @@ import {
     type UpdateMinistryPersonPositionsInput,
     updateMinistryPersonPositionsSchema,
 } from "@/features/ministries/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { updateMinistryPersonPositionsAction } from "../actions";
 
 type PersonPositionsDialogProps = {
@@ -39,6 +41,7 @@ const initialValues = (person: PersonPositionsDialogProps["person"]): UpdateMini
 export function PersonPositionsDialog({ churchId, ministryId, ministryName, person, activePositions }: PersonPositionsDialogProps) {
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const [open, setOpen] = useState(false);
     const [version, setVersion] = useState(person.version);
     const id = useId();
@@ -60,8 +63,8 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
     }
 
     async function onSubmit(values: UpdateMinistryPersonPositionsInput) {
-        const result = await updateMinistryPersonPositionsAction(churchId, ministryId, person.personId, values, version);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(updateMinistryPersonPositionsAction, churchId, ministryId, person.personId, values, version);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t("personPositionsSaved", { name: person.name }));
         setOpen(false);
     }

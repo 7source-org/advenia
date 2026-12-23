@@ -11,6 +11,8 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { churchWhatsAppSettingsSchema, whatsAppProviderSchema } from "@/features/whatsapp/schemas";
 import type { z } from "zod";
+import { toastFailure } from "@/components/action-failure";
+import { useServerAction } from "@/hooks/use-server-action";
 import { beginEvolutionPairing, readChurchWhatsAppSettings, saveChurchWhatsAppSettings } from "./whatsapp-actions";
 
 type Settings = z.infer<typeof churchWhatsAppSettingsSchema>;
@@ -18,6 +20,7 @@ type Provider = z.infer<typeof whatsAppProviderSchema>;
 
 export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string; initial: Settings }) {
     const t = useTranslations("WhatsApp");
+    const call = useServerAction();
     const [pending, startTransition] = useTransition();
     const [settings, setSettings] = useState(initial);
     const [selection, setSelection] = useState(initial.provider);
@@ -45,7 +48,7 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
         const timeout = setTimeout(
             () => {
                 startTransition(async () => {
-                    const result = await readChurchWhatsAppSettings(churchId);
+                    const result = await call(readChurchWhatsAppSettings, churchId);
                     setNeedsInitialRead(false);
                     if (result.ok) {
                         setSettings(result.data);
@@ -59,20 +62,20 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
                     } else {
                         setPairing(false);
                         setSettings((current) => ({ ...current, qr: null }));
-                        toast.error(result.error);
+                        toastFailure(result);
                     }
                 });
             },
             needsInitialRead ? 0 : 3000,
         );
         return () => clearTimeout(timeout);
-    }, [churchId, needsInitialRead, pairing, pending]);
+    }, [call, churchId, needsInitialRead, pairing, pending]);
 
     function save() {
         startTransition(async () => {
-            const result = await saveChurchWhatsAppSettings(churchId, { provider: selection }, settings.updatedAt);
+            const result = await call(saveChurchWhatsAppSettings, churchId, { provider: selection }, settings.updatedAt);
             if (!result.ok) {
-                toast.error(result.error);
+                toastFailure(result);
                 return;
             }
             setPairing(false);
@@ -83,11 +86,11 @@ export function ChurchWhatsAppSettings({ churchId, initial }: { churchId: string
 
     function pair() {
         startTransition(async () => {
-            const result = await beginEvolutionPairing(churchId, settings.updatedAt);
+            const result = await call(beginEvolutionPairing, churchId, settings.updatedAt);
             if (result.ok) {
                 setSettings(result.data);
                 setPairing(result.data.status === "awaitingConnection");
-            } else toast.error(result.error);
+            } else toastFailure(result);
         });
     }
 

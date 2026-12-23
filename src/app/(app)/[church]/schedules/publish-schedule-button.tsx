@@ -4,12 +4,14 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import { publishScheduleAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
 /** `conflictCount`: the Assignments in Conflict, which the confirmation mentions without blocking. */
 export function PublishScheduleButton({ churchId, schedule, version, conflictCount = 0 }: ScheduleControls & { conflictCount?: number }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
     return (
         <>
@@ -22,7 +24,7 @@ export function PublishScheduleButton({ churchId, schedule, version, conflictCou
                 description={conflictCount > 0 ? t("publishWithConflicts", { count: conflictCount }) : t("publishDescription")}
                 confirmLabel={t("publish")}
                 onConfirm={async () => {
-                    const result = await publishScheduleAction(churchId, schedule, version);
+                    const result = await call(publishScheduleAction, churchId, schedule, version);
                     if (result.ok) toast.success(t("publishedToast"));
                     return result;
                 }}

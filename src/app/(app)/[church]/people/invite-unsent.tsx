@@ -4,15 +4,17 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import { sendUnsentInvitationsAction } from "./actions";
 
 /** For an imported Church: how many people had a login before and weren't invited yet, and inviting them all at once. */
 export function InviteUnsent({ churchId, count }: { churchId: string; count: number }) {
     const t = useTranslations("People");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
 
     const send = async () => {
-        const result = await sendUnsentInvitationsAction(churchId);
+        const result = await call(sendUnsentInvitationsAction, churchId);
         if (result.ok) toast.success(t("inviteUnsentQueued", { count: result.data.count }));
         return result;
     };

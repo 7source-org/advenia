@@ -10,7 +10,7 @@ import type { ActionResult } from "@/lib/action";
 type Named = { id: string; name: string };
 
 type PersonComboboxProps<T extends Named> = Pick<ComponentProps<typeof ComboboxInput>, "id" | "placeholder" | "onBlur" | "aria-invalid"> & {
-    /** The Server Action that finds people by name; it answers with only the fields `children` shows */
+    /** Calls, through `useServerAction`, the Server Action that finds people by name; it answers with only the fields `children` shows */
     search: (text: string) => Promise<ActionResult<T[]>>;
     /** The person in the field; always null in a picker that hands each one over and starts again */
     value: T | null;
@@ -34,7 +34,7 @@ export function PersonCombobox<T extends Named>({
     const { state, error, retry, rootProps } = usePersonSearch(search);
     const field = useRef<HTMLInputElement>(null);
     const tryAgain = useRef<HTMLButtonElement>(null);
-    const messages = { searching: t("searching"), answered: emptyMessage, failed: error ?? t("searchFailed") };
+    const messages = { searching: t("searching"), answered: emptyMessage, failed: error };
     return (
         <Combobox<T>
             {...rootProps}

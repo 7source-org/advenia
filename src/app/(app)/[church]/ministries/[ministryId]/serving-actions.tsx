@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import { removeMinistryPersonAction } from "../actions";
 
 type ServingActionsProps = {
@@ -18,10 +19,11 @@ type ServingActionsProps = {
 /** Remove someone from who serves, or leave the Ministry — confirmed, since adding again is a leader's call. */
 export function ServingActions({ churchId, ministryId, ministryName, person, self }: ServingActionsProps) {
     const t = useTranslations("Ministries");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
 
     async function remove() {
-        const result = await removeMinistryPersonAction(churchId, ministryId, person.personId);
+        const result = await call(removeMinistryPersonAction, churchId, ministryId, person.personId);
         if (!result.ok) return result;
         toast.success(self ? t("left", { ministry: ministryName }) : t("personRemoved", { name: person.name, ministry: ministryName }));
         return result;

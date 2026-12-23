@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
-import { toast } from "sonner";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/(app)/notifications/actions";
+import { toastFailure } from "@/components/action-failure";
 import { formatNotifiedDate } from "@/components/format-notified-date";
 import { buttonVariants } from "@/components/ui/button";
 import {
@@ -30,6 +30,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useServerAction } from "@/hooks/use-server-action";
 import { cn } from "@/lib/utils";
 
 /** A Notification as the bell shows it (plain data from the shell's server component). */
@@ -92,6 +93,7 @@ function presentation(notification: BellNotification, t: ReturnType<typeof useTr
 export function NotificationBell({ unread, notifications }: NotificationBellProps) {
     const t = useTranslations("Notifications");
     const tSwaps = useTranslations("Swaps");
+    const call = useServerAction();
     const format = useFormatter();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
@@ -99,15 +101,17 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
     const open = (notification: BellNotification, path: string) =>
         startTransition(async () => {
             if (!notification.read) {
-                const result = await markNotificationReadAction(notification.id);
-                if (!result.ok) toast.error(result.error);
+                const result = await call(markNotificationReadAction, notification.id);
+                if (!result.ok) toastFailure(result);
+                // Without a connection the page it leads to would not open either: this one stays
+                if (!result.ok && result.code === "NO_CONNECTION") return;
             }
             router.push(path);
         });
     const markAll = () =>
         startTransition(async () => {
-            const result = await markAllNotificationsReadAction();
-            if (!result.ok) toast.error(result.error);
+            const result = await call(markAllNotificationsReadAction);
+            if (!result.ok) toastFailure(result);
         });
 
     return (

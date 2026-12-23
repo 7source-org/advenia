@@ -45,6 +45,10 @@ paths:
   action answers as `UNAUTHORIZED`. Better Auth's client returns `error` for a lost request too: `isLostRequest(error)`
   (`src/lib/auth/client.ts`) tells it, with the text `Errors.noConnection`. A test that mocks `next/navigation` and makes a
   call fail keeps the original's other exports.
+  Lint enforces it (`advenia/server-action-through-helper`): a name imported from a `"use server"` module is only ever the first
+  argument of `call`, or a side of a condition there (`call(isNew ? createAction : updateAction, id)`). It is refused under another
+  name, in an object or as a prop: pass a function that makes the call (`save={(input) => call(saveAction, id, input)}`), and the
+  component that receives it does not wrap it again. What lint can't see is whether the refusal is shown.
 - A confirmation is `ConfirmDialog`, or `TypedConfirmDialog` when something is erased for good and its name must be typed
   (`ignoreCase` only for an e-mail). `onConfirm` returns how the act ended (`ConfirmResult`, `src/hooks/use-confirm.ts`), which a
   Server Action's `ActionResult` already is: `ok` closes the dialog, a refusal keeps it open with its `error`. So return the
@@ -67,7 +71,7 @@ paths:
   out of the query they read. Rows sent to a table name each field (`people-page.ts`), never spread a record, and a
   test lists them (`src/app/(app)/churches/church-row.test.ts`). An action returns only what its caller reads.
 - A picker that finds a person by name is `PersonCombobox` (`src/components/person-combobox.tsx`, over `usePersonSearch`):
-  give it a Server Action that names the fields it shows. It searches only what is typed, never the name just chosen, ignores
+  give it a call to a Server Action that names the fields it shows. It searches only what is typed, never the name just chosen, ignores
   late answers and tells a failed search ("Try again") from nobody found.
 - Links that open a Church (`/<slug>...`) from a list, the switcher or the menu take `prefetch={false}`: rendering a
   Church page, a prefetch too, records it as the last used or audits an Instance administrator's visit.

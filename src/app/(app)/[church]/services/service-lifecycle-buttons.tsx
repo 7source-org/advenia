@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import { changeServiceLifecycleAction } from "./actions";
 
 export function ServiceLifecycleButtons({
@@ -23,6 +24,7 @@ export function ServiceLifecycleButtons({
     version: string;
 }) {
     const t = useTranslations("Services");
+    const call = useServerAction();
     const [action, setAction] = useState<"cancel" | "reopen" | "delete" | null>(null);
     const statusAction = cancelled ? "reopen" : "cancel";
 
@@ -45,7 +47,7 @@ export function ServiceLifecycleButtons({
                     confirmLabel={t(action)}
                     destructive={action !== "reopen"}
                     onConfirm={async () => {
-                        const result = await changeServiceLifecycleAction(churchId, id, action, version);
+                        const result = await call(changeServiceLifecycleAction, churchId, id, action, version);
                         if (!result.ok) return result;
                         toast.success(t(`${action}Success`));
                         return result;

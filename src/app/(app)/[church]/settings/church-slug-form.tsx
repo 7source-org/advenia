@@ -13,6 +13,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ChurchSlugInput, churchSlugSchema } from "@/features/churches/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { changeChurchSlugAction } from "./actions";
 import type { ChurchSettingsData } from "./church-settings-form";
 
@@ -21,6 +22,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     const t = useTranslations("ChurchSettings");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const router = useRouter();
     const [confirming, setConfirming] = useState<string | null>(null);
     const schema = useMemo(() => churchSlugSchema(tValidation), [tValidation]);
@@ -33,7 +35,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     }
 
     async function change() {
-        const result = await changeChurchSlugAction(church.id, { slug: confirming ?? "" }, church.version);
+        const result = await call(changeChurchSlugAction, church.id, { slug: confirming ?? "" }, church.version);
         if (!result.ok) {
             const [message] = result.fieldErrors?.slug ?? [];
             if (message) {

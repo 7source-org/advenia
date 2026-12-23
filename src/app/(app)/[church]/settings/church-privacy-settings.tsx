@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { previewConsentRecipientsAction, requestConsentInBulkAction, updateRequireConsentAction } from "./actions";
 import { useTranslations } from "next-intl";
+import { toastFailure } from "@/components/action-failure";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { ConsentRecipients, ConsentRequestScope, DataProtectionContact } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { formatPhone } from "@/lib/phone";
 import { type ContactFormProps, DataProtectionContactForm } from "../data-protection-contact-form";
 
@@ -84,6 +86,7 @@ function RequireConsentSetting({
     canEdit: boolean;
 }) {
     const t = useTranslations("Consent");
+    const call = useServerAction();
     const router = useRouter();
     const [value, setValue] = useState(initial);
     const [pending, start] = useTransition();
@@ -97,8 +100,8 @@ function RequireConsentSetting({
                     disabled={!canEdit || pending}
                     onCheckedChange={(checked) =>
                         start(async () => {
-                            const result = await updateRequireConsentAction(churchId, checked === true, version);
-                            if (!result.ok) toast.error(result.error);
+                            const result = await call(updateRequireConsentAction, churchId, checked === true, version);
+                            if (!result.ok) toastFailure(result);
                             else {
                                 setValue(checked === true);
                                 toast.success(t("saved"));
@@ -123,13 +126,14 @@ function RequireConsentSetting({
  */
 function AllConsentRequests({ churchId, requireConsent }: { churchId: string; requireConsent: boolean }) {
     const t = useTranslations("Consent");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
     const [asked, setAsked] = useState<ConsentRecipients & { scope: ConsentRequestScope }>({ scope: "all", count: 0, digest: "" });
     const [pending, start] = useTransition();
 
     /** Reads who would be messaged now, and asks about them unless there is nobody, told by a toast. */
     const prepare = async (scope: ConsentRequestScope) => {
-        const result = await previewConsentRecipientsAction(churchId, scope);
+        const result = await call(previewConsentRecipientsAction, churchId, scope);
         if (!result.ok) return result;
         if (result.data.count === 0) toast.success(t("allQueued", { count: 0 }));
         else setAsked({ scope, ...result.data });
@@ -139,10 +143,10 @@ function AllConsentRequests({ churchId, requireConsent }: { churchId: string; re
     const ask = (scope: ConsentRequestScope) =>
         start(async () => {
             const result = await prepare(scope);
-            if (!result.ok) toast.error(result.error);
+            if (!result.ok) toastFailure(result);
         });
     const send = async () => {
-        const result = await requestConsentInBulkAction(churchId, asked.scope, asked.digest);
+        const result = await call(requestConsentInBulkAction, churchId, asked.scope, asked.digest);
         if (result.ok) toast.success(t("allQueued", { count: result.data.count }));
         if (result.ok || result.code !== "STALE_RESOURCE") return result;
         const now = await prepare(asked.scope);

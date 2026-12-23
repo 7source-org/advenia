@@ -4,11 +4,13 @@ import { PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { UnavailabilityFormDialog } from "@/components/unavailability/unavailability-form-dialog";
 import { UnavailabilityList } from "@/components/unavailability/unavailability-list";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AffectedAssignment, Unavailability, UnavailabilityFormOutput } from "@/features/unavailability/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { createMyUnavailabilityAction, deleteMyUnavailabilityAction, updateMyUnavailabilityAction } from "./actions";
 import { DeclineOfferDialog } from "./decline-offer-dialog";
 
@@ -21,6 +23,7 @@ type UnavailabilityCardProps = {
 /** Settings → "When I can't serve": the person's own Unavailabilities and those a Church recorded for them. */
 export function UnavailabilityCard({ unavailabilities, churches }: UnavailabilityCardProps) {
     const t = useTranslations("Unavailability");
+    const call = useServerAction();
     const format = useFormatter();
     const [editing, setEditing] = useState<Unavailability | "new" | null>(null);
     // The published Assignments the one just saved covers: the offer to decline them
@@ -35,10 +38,10 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
 
     async function save(values: UnavailabilityFormOutput) {
         const result = initial
-            ? await updateMyUnavailabilityAction(initial.id, values, initial.updatedAt.toISOString())
-            : await createMyUnavailabilityAction(values);
+            ? await call(updateMyUnavailabilityAction, initial.id, values, initial.updatedAt.toISOString())
+            : await call(createMyUnavailabilityAction, values);
         if (!result.ok) {
-            toast.error(result.error);
+            toastFailure(result);
             return false;
         }
         // The offer says it was saved itself
@@ -48,7 +51,7 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
     }
 
     async function remove(unavailability: Unavailability) {
-        const result = await deleteMyUnavailabilityAction(unavailability.id, unavailability.updatedAt.toISOString());
+        const result = await call(deleteMyUnavailabilityAction, unavailability.id, unavailability.updatedAt.toISOString());
         if (result.ok) toast.success(t("deleted"));
         return result;
     }

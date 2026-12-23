@@ -5,13 +5,14 @@ import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type WebhookEndpointFormValues, type WebhookEndpointInput, webhookEndpointInputSchema } from "@/features/webhooks/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { WEBHOOK_EVENT_TYPES } from "@/lib/webhooks/events";
 import { createWebhookAction } from "./actions";
 import { EventLabel } from "./event-label";
@@ -19,6 +20,7 @@ import { EventLabel } from "./event-label";
 export function CreateWebhookDialog({ churchId }: { churchId: string }) {
     const t = useTranslations("Webhooks");
     const tValidation = useTranslations("Validation");
+    const call = useServerAction();
     const [open, setOpen] = useState(false);
     const [secret, setSecret] = useState<string | null>(null);
     const [copied, setCopied] = useState(false);
@@ -40,8 +42,8 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
     }
 
     async function onSubmit(values: WebhookEndpointInput) {
-        const result = await createWebhookAction(churchId, values);
-        if (!result.ok) return void toast.error(result.error);
+        const result = await call(createWebhookAction, churchId, values);
+        if (!result.ok) return void toastFailure(result);
         setSecret(result.data.secret);
     }
 

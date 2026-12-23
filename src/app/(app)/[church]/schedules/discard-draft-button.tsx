@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
+import { useServerAction } from "@/hooks/use-server-action";
 import { discardDraftAction, removeScheduleAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
@@ -15,21 +16,20 @@ const copy = {
         title: "discardTitle",
         description: "discardDescription",
         toast: "discarded",
-        action: discardDraftAction,
     },
     remove: {
         button: "removeSchedule",
         title: "removeScheduleTitle",
         description: "removeScheduleDescription",
         toast: "scheduleRemoved",
-        action: removeScheduleAction,
     },
 } as const;
 
 function ScheduleRemovalButton({ churchId, schedule, version, variant }: ScheduleControls & { variant: Variant }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     const confirm = useConfirmDialog();
-    const { button, title, description, toast: toastKey, action } = copy[variant];
+    const { button, title, description, toast: toastKey } = copy[variant];
     return (
         <>
             <Button type="button" variant="outline" onClick={confirm.show}>
@@ -42,7 +42,12 @@ function ScheduleRemovalButton({ churchId, schedule, version, variant }: Schedul
                 confirmLabel={t(button)}
                 destructive
                 onConfirm={async () => {
-                    const result = await action(churchId, schedule, version);
+                    const result = await call(
+                        variant === "discard" ? discardDraftAction : removeScheduleAction,
+                        churchId,
+                        schedule,
+                        version,
+                    );
                     if (result.ok) toast.success(t(toastKey));
                     return result;
                 }}

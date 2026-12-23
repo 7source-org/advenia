@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -11,6 +12,7 @@ import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, 
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { Preferences } from "@/features/preferences/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { type Locale, localeNames, locales } from "@/i18n/config";
 import { savePreferencesAction } from "./actions";
 
@@ -27,6 +29,7 @@ type PreferencesFormProps = {
 
 export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: PreferencesFormProps) {
     const t = useTranslations("Settings");
+    const call = useServerAction();
     const format = useFormatter();
     const router = useRouter();
     const [pending, startTransition] = useTransition();
@@ -45,9 +48,9 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
 
     function save() {
         startTransition(async () => {
-            const result = await savePreferencesAction({ locale, timeZone, receiveReminders });
+            const result = await call(savePreferencesAction, { locale, timeZone, receiveReminders });
             if (!result.ok) {
-                toast.error(result.error);
+                toastFailure(result);
                 return;
             }
             toast.success(t("saved"));
