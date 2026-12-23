@@ -15,6 +15,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { KnowledgeSourceDialog } from "./knowledge-source-dialog";
@@ -76,6 +77,7 @@ export function Knowledge({
     const [loading, setLoading] = useState(false);
     const [category, setCategory] = useState<KnowledgeCategory | "new">();
     const [source, setSource] = useState<KnowledgeSourceSummary | "new">();
+    const sourceDialog = useFormDialog();
     const [remove, setRemove] = useState<Item>();
     const pathname = usePathname();
     const removable = (categoryId: string) => administrator || modes[categoryId] === "direct";
@@ -100,6 +102,10 @@ export function Knowledge({
         setLoading(false);
         if (result.ok) setShown(result.body);
         else refuse(result.code);
+    }
+    function openSource(next: KnowledgeSourceSummary | "new") {
+        setSource(next);
+        sourceDialog.onOpenChange(true);
     }
     function saved() {
         toast.success(t("saved"));
@@ -180,7 +186,7 @@ export function Knowledge({
             cell: ({ row }) => (
                 <div className="flex flex-wrap gap-2">
                     {editable(row.original) && (
-                        <Button size="sm" variant="outline" onClick={() => setSource(row.original)}>
+                        <Button size="sm" variant="outline" onClick={() => openSource(row.original)}>
                             {t("edit", { title: row.original.title })}
                         </Button>
                     )}
@@ -264,7 +270,7 @@ export function Knowledge({
                             <Button variant="outline" onClick={() => router.refresh()}>
                                 {t("refresh")}
                             </Button>
-                            <Button disabled={!choices.length} onClick={() => setSource("new")}>
+                            <Button disabled={!choices.length} onClick={() => openSource("new")}>
                                 {t("newSource")}
                             </Button>
                         </div>
@@ -291,15 +297,16 @@ export function Knowledge({
                 }}
             />
             <KnowledgeSourceDialog
-                key={source === "new" ? "new" : (source?.id ?? "closed")}
+                open={sourceDialog.open}
+                opening={sourceDialog.opening}
                 root={root}
                 churchId={churchId}
                 source={source}
                 choices={choices}
                 ministries={ministries}
-                onClose={() => setSource(undefined)}
+                onClose={() => sourceDialog.onOpenChange(false)}
                 onSaved={() => {
-                    setSource(undefined);
+                    sourceDialog.onOpenChange(false);
                     saved();
                 }}
             />

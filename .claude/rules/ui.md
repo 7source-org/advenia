@@ -67,7 +67,9 @@ paths:
 - A dialog that edits a record: its form is a component of its own inside `DialogContent`, mounted anew by each opening
   (`useFormDialog`, `src/hooks/use-form-dialog.ts`), which takes the record and its version together
   (`const [record] = useState(props.record)`) and sends that version, never a newer one from the page. A new edit dialog
-  joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`.
+  joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`. One that reads its record from the API as it opens has
+  no fields and no Save until it has it: a failed read shows the error with "Try again"
+  (`src/components/assistant/knowledge-source-dialog.tsx`, with a test of its own).
 - Client components receive plain data from server components; they never import server modules (`@/lib/db`,
   services, `@/lib/env`).
 - Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to

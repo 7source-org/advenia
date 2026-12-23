@@ -2146,10 +2146,46 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
         ).toBe(412);
         // Published through the form, which reads the whole source and sends only what changed.
         await page.reload();
+        // A source that does not load offers nothing to save.
+        const whole = "**" + root + "/sources/" + source.id;
+        await page.route(whole, (route) => route.abort());
         await page.getByRole("button", { name: "Edit Bulletin" }).click();
-        await expect(dialog.getByLabel("Text or answer")).toHaveValue("Church council meeting at 7 pm.");
+        await expect(dialog.getByRole("alert")).toContainText("This source could not be loaded");
+        await expect(dialog.getByRole("textbox")).toHaveCount(0);
+        await expect(dialog.getByRole("button", { name: "Save source" })).toHaveCount(0);
+        await expectAccessible(page, { label: "Knowledge source that did not load", colorSchemes: ["light", "dark"] });
+        await page.unroute(whole);
+        await dialog.getByRole("button", { name: "Try again" }).click();
+        const article = dialog.getByLabel("Text or answer");
+        await expect(article).toHaveValue("Church council meeting at 7 pm.");
+        // Another kind of content, or an upload that ends late, leaves the article as it was.
+        await dialog.getByRole("radio", { name: "Web page" }).check();
+        await expect(article).toBeHidden();
+        await dialog.getByLabel("Page address").fill("h");
+        await expectAccessible(page, { label: "Knowledge source dialog", colorSchemes: ["light", "dark"] });
+        await dialog.getByRole("radio", { name: "File" }).check();
+        const upload = Promise.withResolvers<void>();
+        await page.route("**/api/v1/uploads?*", async (route) => {
+            await upload.promise;
+            await route.continue();
+        });
+        await dialog
+            .getByLabel("Choose file")
+            .setInputFiles({ name: "minutes.txt", mimeType: "text/plain", buffer: Buffer.from("Minutes of the council.") });
+        await dialog.getByRole("radio", { name: "Text" }).check();
+        const uploaded = page.waitForResponse((response) => response.url().includes("/api/v1/uploads?"));
+        upload.resolve();
+        expect((await uploaded).status()).toBe(201);
+        await dialog.getByRole("radio", { name: "File" }).check();
+        await expect(dialog.getByRole("button", { name: "Remove minutes.txt" })).toBeVisible();
+        await dialog.getByRole("radio", { name: "Text" }).check();
+        await expect(article).toHaveValue("Church council meeting at 7 pm.");
         await dialog.getByRole("checkbox", { name: "Published" }).check();
+        const saving = page.waitForRequest((sent) => sent.method() === "PATCH" && sent.url().endsWith("/sources/" + source.id));
         await dialog.getByRole("button", { name: "Save source" }).click();
+        const saved = await saving;
+        expect(saved.postDataJSON()).toEqual({ published: true });
+        expect(await saved.headerValue("if-match")).toMatch(/^"\d+"$/);
         await expect(dialog).toHaveCount(0);
         expect(await (await api.get(root + "/sources/" + source.id)).json()).toMatchObject({ published: true, text: expect.any(String) });
         const category = await api.get(root + "/categories/" + source.categoryId);
@@ -2331,7 +2367,7 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         await dialog.getByRole("checkbox", { name: "Published" }).check();
         await dialog.getByRole("button", { name: "Save source" }).click();
         await expect(dialog).toHaveCount(0);
-        await expect(delegatePage.getByText("Awaiting approval")).toBeVisible();
+        await expect(delegatePage.getByText("Awaiting approval", { exact: true })).toBeVisible();
         await expect(delegatePage.getByRole("cell", { name: "Council" })).toHaveCount(0);
         await expectAccessible(delegatePage, { label: "delegated knowledge", colorSchemes: ["light", "dark"] });
         const sources = async () =>

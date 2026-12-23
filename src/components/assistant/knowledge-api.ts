@@ -26,11 +26,20 @@ export async function knowledgeRequest<T>(
 }
 export const ifMatch = (updatedAt: string) => ({ "If-Match": '"' + Date.parse(updatedAt) + '"' });
 
-/** The toast of a refused call: its translated code, or what failed. */
-export function useRefusal() {
+/** The translated text of an error code; none for a code without one, or when the API was not reached (null). */
+export function useErrorText() {
     const errors = useTranslations("Errors");
     return (code: string | null) => {
         const key = ("codes." + code) as Parameters<typeof errors.has>[0];
-        toast.error(code === null ? errors("internal") : errors.has(key) ? errors(key) : errors("invalidData"));
+        return code !== null && errors.has(key) ? errors(key) : undefined;
+    };
+}
+
+/** The toast of a refused call: its translated code, or what failed. */
+export function useRefusal() {
+    const errors = useTranslations("Errors");
+    const text = useErrorText();
+    return (code: string | null) => {
+        toast.error(text(code) ?? errors(code === null ? "internal" : "invalidData"));
     };
 }

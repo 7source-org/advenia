@@ -764,29 +764,43 @@ export const knowledgeCategoryForm = (t: ValidationT) =>
             .min(1, t("required"))
             .max(160, t("maxLength", { max: 160 })),
     });
+/** What each kind of source holds in its form. */
+const knowledgeContentForms = (t: ValidationT) => ({
+    text: z.object({
+        question: z.string().max(500, t("maxLength", { max: 500 })),
+        text: z
+            .string()
+            .min(1, t("required"))
+            .max(100000, t("maxLength", { max: 100000 })),
+    }),
+    file: z.object({ uploadId: z.string().optional(), file: z.boolean() }).refine(({ uploadId, file }) => uploadId || file, {
+        path: ["uploadId"],
+        message: t("required"),
+    }),
+    url: z.object({
+        url: z
+            .string()
+            .min(1, { error: t("required"), abort: true })
+            .pipe(z.url({ protocol: /^https?$/, message: t("urlInvalid") }).max(2000, t("maxLength", { max: 2000 }))),
+        refreshHours: z.int(t("required")).min(1, t("knowledgeRefreshMinimum")).max(720, t("knowledgeRefreshMaximum")),
+    }),
+});
 /**
  * The source form. Validity is typed as wall time in the person's time zone (`2026-12-19T19:30`) and sent as UTC;
- * `file` says the source already holds a document, which a new upload or typed text replaces.
+ * `kind` says which content is saved, the only one checked, while the others keep what was typed. `file` says the source
+ * already holds a document, which a new upload replaces.
  */
 export const knowledgeSourceForm = (t: ValidationT) =>
     knowledgeCategoryForm(t)
         .extend({
             categoryId: z.string().min(1, t("required")),
-            question: z
-                .string()
-                .trim()
-                .max(500, t("maxLength", { max: 500 })),
-            text: z
-                .string()
-                .trim()
-                .max(100000, t("maxLength", { max: 100000 })),
+            kind: z.enum(["text", "file", "url"]),
+            question: z.string().trim(),
+            text: z.string().trim(),
             uploadId: z.string().optional(),
             file: z.boolean(),
-            url: z.union([
-                z.literal(""),
-                z.url({ protocol: /^https?$/, message: t("urlInvalid") }).max(2000, t("maxLength", { max: 2000 })),
-            ]),
-            refreshHours: z.int(t("required")).min(1, t("knowledgeRefreshMinimum")).max(720, t("knowledgeRefreshMaximum")),
+            url: z.string().trim(),
+            refreshHours: z.union([z.number(), z.nan()]),
             visibility: z.enum(["church", "ministries", "leaders", "administrators", "persons"]),
             targets: z.array(z.string()).max(200, t("maxLength", { max: 200 })),
             startsAt: z.string(),
@@ -795,8 +809,8 @@ export const knowledgeSourceForm = (t: ValidationT) =>
             published: z.boolean(),
         })
         .superRefine((value, issues) => {
-            if (!value.text && !value.uploadId && !value.file && !value.url)
-                issues.addIssue({ code: "custom", path: ["text"], message: t("required") });
+            for (const { path, message } of knowledgeContentForms(t)[value.kind].safeParse(value).error?.issues ?? [])
+                issues.addIssue({ code: "custom", path, message });
             if ((value.visibility === "ministries" || value.visibility === "persons") && !value.targets.length)
                 issues.addIssue({ code: "custom", path: ["targets"], message: t("knowledgeTargetsRequired") });
             if (value.startsAt && value.endsAt && value.startsAt >= value.endsAt)
