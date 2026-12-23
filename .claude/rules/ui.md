@@ -80,6 +80,10 @@ paths:
   in the description of `GET /api/v1/welcome-phrases`, which a new screen updates too.
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of
   `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
+- Motion: name the properties that animate (lint refuses `transition-all` without a written reason), and never animate
+  what lays the page out (width, height, margin, padding). With reduced motion one block of `src/app/globals.css` keeps only
+  short fades: transforms change at once, loops stand still and view transitions do not run. What would then jump (a
+  `translate` or `scale` that is only there to move) is written with `motion-safe:`, as in `ui/sheet.tsx`.
 - Optimistic concurrency: lists that edit rows pass the row version (`updatedAt` as ISO) to the action, which sends
   it to the service (`expectedUpdatedAt`) — see `src/app/(app)/users/`.
 - A dialog that edits a record: its form is a component of its own inside `DialogContent`, mounted anew by each opening

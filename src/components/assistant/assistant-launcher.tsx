@@ -135,7 +135,7 @@ export function AssistantLauncher({ chat, name, churchName, churchSlug }: Props)
                 }
                 onClick={() => (open ? close() : show())}
                 className={cn(
-                    "fixed right-5 bottom-5 z-40 inline-flex h-12 items-center gap-2 rounded-full px-4 shadow-xl transition-transform hover:scale-[1.02] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none active:scale-[0.98]",
+                    "fixed right-5 bottom-5 z-40 inline-flex h-12 items-center gap-2 rounded-full px-4 shadow-xl transition-transform motion-safe:hover:scale-[1.02] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-safe:active:scale-[0.98]",
                     open ? "border bg-card text-foreground" : "bg-primary text-primary-foreground",
                 )}>
                 {open ? <XIcon className="size-5" aria-hidden="true" /> : <SparklesIcon className="size-5" aria-hidden="true" />}

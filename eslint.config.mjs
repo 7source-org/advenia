@@ -11,6 +11,7 @@ import nextConfig from "eslint-config-next";
 import prettier from "eslint-config-prettier";
 import globals from "globals";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
+import { noTransitionAll } from "./eslint/no-transition-all.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -63,6 +64,9 @@ const noDirectRoleChecks = [
         message: "Check permissions with authorize() or can() from @/lib/auth instead of checking role names.",
     },
 ];
+
+// One object for every block below: ESLint refuses two plugins with the same name on a file
+const advenia = { rules: { "no-query-in-loop": noQueryInLoop, "no-transition-all": noTransitionAll } };
 
 /** @type {import("eslint").Linter.Config[]} */
 const config = [
@@ -233,13 +237,19 @@ const config = [
         // services and jobs read and write sets of rows in one statement (CODING_STANDARDS.md, Data)
         files: ["src/features/**/*.ts", "src/lib/**/*.ts"],
         ignores: ["src/**/*.test.ts"],
-        plugins: { advenia: { rules: { "no-query-in-loop": noQueryInLoop } } },
+        plugins: { advenia },
         rules: { "advenia/no-query-in-loop": "error" },
     },
     {
         files: ["src/**/*.{ts,tsx}"],
         ignores: ["src/hooks/use-server-action.ts", "src/app/**", "src/components/**", "src/features/**"],
         rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck] }] },
+    },
+    {
+        // what moves is named, in the shared UI primitives too (.claude/rules/ui.md)
+        files: ["src/**/*.{ts,tsx}"],
+        plugins: { advenia },
+        rules: { "advenia/no-transition-all": "error" },
     },
     {
         // pages, actions, routes and components never touch the database — they call a service
