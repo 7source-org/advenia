@@ -58,9 +58,15 @@ E-mails sent in development land in Mailpit (`http://localhost:8025`). If a port
 | `npm run db:seed` / `db:reset`    | Initial data / recreates the database from scratch                |
 | `npm run db:studio`               | Database browser                                                  |
 | `npm run build` / `npm start`     | Production build and server                                       |
+| `npm run check:sizes`             | Each route's first JavaScript against its recorded size (below)   |
 
 First E2E run: `npx playwright install --with-deps chrome`. The E2E tests sign in as the seeded admin, read e-mails
 from Mailpit and start their own dev server (stop yours first).
+
+`npm run check:sizes` reads the last `npm run build` and fails when a route's first JavaScript is more than 5 KB (gzip)
+above its size in `scripts/route-sizes.json`, when a route is new or gone, or when the messages of a language pass
+their own limit. When the weight is worth it, `npm run check:sizes -- --record "<reason>"` updates the routes: commit
+the file with the change. The limit of the messages (`messages.limit`) is changed by hand, with its reason.
 
 ## Making it yours
 

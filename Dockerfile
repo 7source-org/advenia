@@ -29,6 +29,10 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
+# ── Size of each route's first JavaScript (CI only: `docker build --target sizes .`) ──
+FROM builder AS sizes
+RUN npm run check:sizes
+
 # ── Database migrations ──────────────────────────────────────────────────────
 FROM base AS migrate
 COPY --from=deps /app/node_modules ./node_modules

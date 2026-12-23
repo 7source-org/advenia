@@ -2,7 +2,8 @@
 #   check  → lint, typecheck, Prettier, markdown, unit and architecture tests
 #   db     → service tests (npm run test:db) against a Postgres service container
 #   e2e    → builds the production images and runs Playwright against the real container and the services of
-#            docker-compose.yml (Postgres, S3, Mailpit), then checks the graceful shutdown
+#            docker-compose.yml (Postgres, S3, Mailpit), then checks the graceful shutdown; the same build gives the size
+#            of each route's first JavaScript (npm run check:sizes)
 name: CI
 
 on:
@@ -114,6 +115,17 @@ jobs:
             NEXT_PUBLIC_APP_NAME=App
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # The build of the image above (cached: same build args), checked against scripts/route-sizes.json
+      - name: Size of each route's first JavaScript
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          target: sizes
+          build-args: |
+            NEXT_PUBLIC_APP_URL=http://localhost:3000
+            NEXT_PUBLIC_APP_NAME=App
+          cache-from: type=gha
 
       - name: Migrate image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2

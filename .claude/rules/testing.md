@@ -52,6 +52,11 @@ paths:
 - Before finishing: `npm run check:fix` (formats, fixes Markdown, then runs lint, typecheck and unit/architecture tests;
   CI runs `npm run check` with coverage); when services changed, also `npm run test:db`; for features, also the e2e
   specs (the last two need `docker compose up -d`).
+- Sizes: `npm run check:sizes`, after a production build (`test:e2e:prod` leaves one in `.next`), compares each route's
+  first JavaScript with `scripts/route-sizes.json`; CI runs it on the image's build. Growth above 5 KB gzip is first a
+  reason to make the route lighter; when it is worth it, or for a new or removed route, record it in the same commit:
+  `npm run check:sizes -- --record "<reason>"`. The messages have a limit of their own, `messages.limit`, raised by hand
+  with its reason. Run it when client code, a route or messages changed.
 - Run e2e specs with `npm run test:e2e:prod -- [--no-build] [<specs>]`, as the CI does with its production image: it
   builds, starts `next start` on port 3000 with the test settings of `tests/e2e/server.env` (rate limits off, local
   webhooks, CORS, API docs), logs to `.next/e2e-server.log`, runs the specs and stops the server. Pass `--no-build` to

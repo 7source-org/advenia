@@ -74,7 +74,7 @@ export default defineConfig({
                     env: { SKIP_ENV_VALIDATION: "1" },
                     setupFiles: ["./vitest.setup.ts"],
                     // E2E tests belong to Playwright (npm run test:e2e)
-                    include: ["src/**/*.test.{ts,tsx}", "tests/architecture/**/*.test.ts"],
+                    include: ["src/**/*.test.{ts,tsx}", "tests/architecture/**/*.test.ts", "scripts/**/*.test.ts"],
                     exclude: DB_TESTS,
                 },
             },
