@@ -207,7 +207,7 @@ export function AssignmentControls({
                 onConfirm={async () => {
                     const result = await removeAssignmentAction(churchId, schedule, assignment.id, version);
                     if (result.ok) toast.success(t("assignmentRemoved"));
-                    else toast.error(result.error);
+                    return result;
                 }}
             />
         </div>

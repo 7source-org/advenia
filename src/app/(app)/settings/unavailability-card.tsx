@@ -50,7 +50,7 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
     async function remove(unavailability: Unavailability) {
         const result = await deleteMyUnavailabilityAction(unavailability.id, unavailability.updatedAt.toISOString());
         if (result.ok) toast.success(t("deleted"));
-        else toast.error(result.error);
+        return result;
     }
 
     return (

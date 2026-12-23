@@ -117,23 +117,22 @@ export function AISettings({ initial, index: initialIndex }: { initial: Settings
     const [editing, setEditing] = useState<Profile>();
     const [confirm, setConfirm] = useState<Extract<Change, { op: "remove" | "probe" }>>();
     const providers = { openai: "OpenAI", google: "Google", anthropic: "Anthropic", compatible: t("compatible"), ollama: "Ollama" };
-    const { busy, save } = useAssistantSave();
+    const { busy, save, send } = useAssistantSave();
     const format = useFormatter();
+    async function saved(body: unknown) {
+        setState(aiSchema.parse(body));
+        setEditing(undefined);
+        // A change of models, routes or local-only mode can change which index answers or what a switch costs.
+        const response = await fetch("/api/v1/instance/ai/knowledge-index").catch(() => null);
+        const parsed = knowledgeIndexSchema.safeParse(response?.ok ? await response.json() : null);
+        if (parsed.success) setIndex(parsed.data);
+    }
     function submit(value: unknown) {
         const change = changeSchema.safeParse(value);
-        if (!change.success) {
-            toast.error(errors("invalidData"));
-            return;
-        }
-        save("/api/v1/instance/ai", state.updatedAt, change.data, async (body) => {
-            setState(aiSchema.parse(body));
-            setEditing(undefined);
-            // A change of models, routes or local-only mode can change which index answers or what a switch costs.
-            const response = await fetch("/api/v1/instance/ai/knowledge-index").catch(() => null);
-            const parsed = knowledgeIndexSchema.safeParse(response?.ok ? await response.json() : null);
-            if (parsed.success) setIndex(parsed.data);
-        });
+        if (change.success) save("/api/v1/instance/ai", state.updatedAt, change.data, saved);
+        else toast.error(errors("invalidData"));
     }
+    const confirmed = (change: Change) => send("/api/v1/instance/ai", state.updatedAt, change, saved);
     return (
         <div className="max-w-3xl space-y-5">
             <h1 className="type-title">{t("title")}</h1>
@@ -296,7 +295,7 @@ export function AISettings({ initial, index: initialIndex }: { initial: Settings
             <KnowledgeIndexCard
                 status={index}
                 busy={busy}
-                onReindex={(id) => submit({ op: "reindex", id, acceptCost: true })}
+                onReindex={(id) => confirmed({ op: "reindex", id, acceptCost: true })}
                 onCancel={() => index.serving && submit({ op: "reindex", id: index.serving, acceptCost: true })}
             />
             <KnowledgeQuotaForm
@@ -336,7 +335,7 @@ export function AISettings({ initial, index: initialIndex }: { initial: Settings
                     title={[t(confirm.op === "remove" ? "remove" : confirm.check), confirm.id].join(" · ")}
                     description={confirm.op === "probe" ? t("warning") : undefined}
                     destructive={confirm.op === "remove"}
-                    onConfirm={() => submit(confirm)}
+                    onConfirm={() => confirmed(confirm)}
                 />
             )}
         </div>

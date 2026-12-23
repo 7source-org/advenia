@@ -69,7 +69,7 @@ it("shows the new number and asks again when it changed meanwhile", async () => 
     const user = await press("Send to all pending");
     await user.click(await screen.findByRole("button", { name: "Send requests" }));
     const question = await screen.findByRole("alertdialog", { name: "Ask 13 people for consent?" });
-    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/nothing was sent/));
+    expect(within(question).getByRole("alert")).toHaveTextContent(/nothing was sent/);
     expect(toast.success).not.toHaveBeenCalled();
     await user.click(await within(question).findByRole("button", { name: "Send requests" }));
     expect(send).toHaveBeenLastCalledWith("c1", "all", "thirteen");
@@ -82,4 +82,18 @@ it("asks nothing when there is no one to message", async () => {
     await waitFor(() => expect(toast.success).toHaveBeenCalledWith("0 consent requests queued"));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     expect(send).not.toHaveBeenCalled();
+});
+
+it("closes when nobody is left to message, and asks afresh the next time", async () => {
+    preview
+        .mockResolvedValueOnce(recipients(12, "twelve"))
+        .mockResolvedValueOnce(recipients(0, "none"))
+        .mockResolvedValueOnce(recipients(2, "two"));
+    send.mockResolvedValue({ ok: false, error: "Stale", code: "STALE_RESOURCE" });
+    const user = await press("Send to all pending");
+    await user.click(await screen.findByRole("button", { name: "Send requests" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Send to all pending" }));
+    const question = await screen.findByRole("alertdialog", { name: "Ask 2 people for consent?" });
+    expect(within(question).queryByRole("alert")).not.toBeInTheDocument();
 });

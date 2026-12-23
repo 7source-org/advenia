@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -121,9 +121,9 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
                     </FieldGroup>
                 </CardContent>
                 <CardFooter>
-                    <Button type="submit" disabled={form.formState.isSubmitting}>
-                        {form.formState.isSubmitting ? t("saving") : t("save")}
-                    </Button>
+                    <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
+                        {t("save")}
+                    </PendingButton>
                 </CardFooter>
             </form>
         </Card>

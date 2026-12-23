@@ -24,12 +24,14 @@ export function ConsentCard({ token, data, authorization }: { token: string; dat
             { language: data.notice.language, version: data.notice.version, guardianConfirmed },
             give,
         );
-        if (!result.ok) {
-            toast.error(result.error);
-            return;
-        }
-        setAnswer(result.data);
+        if (result.ok) setAnswer(result.data);
+        return result;
     };
+    const give = () =>
+        start(async () => {
+            const result = await submit(true);
+            if (!result.ok) toast.error(result.error);
+        });
     return (
         <Card className="w-full">
             <CardHeader>
@@ -55,7 +57,7 @@ export function ConsentCard({ token, data, authorization }: { token: string; dat
                         )}
                         <p className="text-sm text-muted-foreground">{t("refuseExplanation")}</p>
                         <div className="flex gap-2">
-                            <Button disabled={pending || (data.minor && !guardianConfirmed)} onClick={() => start(() => submit(true))}>
+                            <Button disabled={pending || (data.minor && !guardianConfirmed)} onClick={give}>
                                 {t("give")}
                             </Button>
                             <Button variant="outline" disabled={pending} onClick={() => setConfirming(true)}>

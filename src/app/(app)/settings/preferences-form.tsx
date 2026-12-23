@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
@@ -133,9 +133,9 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
                     </Field>
 
                     <Field orientation="horizontal">
-                        <Button onClick={save} disabled={pending}>
-                            {pending ? t("saving") : t("save")}
-                        </Button>
+                        <PendingButton onClick={save} pending={pending} pendingLabel={t("saving")}>
+                            {t("save")}
+                        </PendingButton>
                     </Field>
                 </FieldGroup>
             </CardContent>

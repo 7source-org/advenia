@@ -22,8 +22,9 @@ export function ServingActions({ churchId, ministryId, ministryName, person, sel
 
     async function remove() {
         const result = await removeMinistryPersonAction(churchId, ministryId, person.personId);
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return result;
         toast.success(self ? t("left", { ministry: ministryName }) : t("personRemoved", { name: person.name, ministry: ministryName }));
+        return result;
     }
 
     return (

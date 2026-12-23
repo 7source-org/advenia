@@ -86,12 +86,8 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
 
     async function decline() {
         const result = await declineInvitationAction(token);
-        if (!result.ok) {
-            toast.error(result.error);
-            return;
-        }
-        setConfirmDecline(false);
-        setDeclined(true);
+        if (result.ok) setDeclined(true);
+        return result;
     }
 
     async function acceptWithLogin() {

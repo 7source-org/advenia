@@ -2,7 +2,6 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -23,7 +22,6 @@ export function ManagementCard({
     const t = useTranslations("ConsentManagement");
     const consent = useTranslations("Consent");
     const myChurches = useTranslations("MyChurches");
-    const common = useTranslations("Common");
     const [dialog, setDialog] = useState<"revoke" | "remove" | null>(null);
     const [done, setDone] = useState<"revoked" | "removed" | null>(null);
     const church = data.notice.church.name;
@@ -79,8 +77,9 @@ export function ManagementCard({
                         destructive
                         onConfirm={async () => {
                             const result = await revokeManagedConsentAction(token);
-                            if (!result.ok) return void toast.error(result.error);
+                            if (!result.ok) return result;
                             setDone("revoked");
+                            return result;
                         }}
                     />
                     <TypedConfirmDialog
@@ -92,15 +91,11 @@ export function ManagementCard({
                         label={t("confirmation", { church })}
                         hint={myChurches("typeName", { church })}
                         confirmLabel={t("remove")}
-                        pendingLabel={common("pleaseWait")}
                         onConfirm={async (confirmation) => {
                             const result = await removeManagedDataAction(token, { confirmation });
-                            if (!result.ok) {
-                                toast.error(result.error);
-                                return false;
-                            }
+                            if (!result.ok) return result;
                             setDone("removed");
-                            return true;
+                            return result;
                         }}
                     />
                 </>

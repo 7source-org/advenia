@@ -18,6 +18,7 @@ import {
     createServiceSchema,
 } from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
@@ -87,7 +88,7 @@ function ServiceForm({
             : { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false, ministries: [] },
     });
 
-    async function submit(values: CreateServiceInput, discardDraftIds?: string[]) {
+    async function submit(values: CreateServiceInput, discardDraftIds?: string[]): Promise<ConfirmResult> {
         let result;
         if (service) {
             const payload: UpdateServiceInput = {};
@@ -103,16 +104,22 @@ function ServiceForm({
         } else {
             result = await createServiceAction(churchId, values);
         }
-        if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return;
-        if (!result.ok) return void toast.error(result.error);
+        if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return { ok: false };
+        if (!result.ok) return result;
         toast.success(t(service ? "updated" : "created"));
         onClose();
         const savedMonth = result.data.slice(0, 7);
         if (savedMonth !== month) router.push(`${href}?month=${savedMonth}`);
+        return { ok: true };
+    }
+
+    async function save(values: CreateServiceInput) {
+        const result = await submit(values);
+        if (!result.ok && result.error) toast.error(result.error);
     }
 
     return (
-        <form method="post" onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
+        <form method="post" onSubmit={form.handleSubmit(save)} noValidate className="grid gap-4">
             <DialogHeader>
                 <DialogTitle>{service ? t("editTitle", { name: service.name }) : t("new")}</DialogTitle>
                 <DialogDescription>

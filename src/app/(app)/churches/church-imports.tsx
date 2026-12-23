@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleAlertIcon, Loader2Icon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect } from "react";
@@ -36,13 +37,9 @@ function ImportState({ item }: { item: ChurchImport }) {
     const format = useFormatter();
     const church = item.sourceChurchName;
     const ended = !isImportInProgress(item);
-    const Icon = ended ? CircleAlertIcon : Loader2Icon;
     return (
         <div className="bg-muted/40 flex gap-3 rounded-lg border p-4 text-sm">
-            <Icon
-                aria-hidden
-                className={ended ? "text-destructive size-5 shrink-0" : "size-5 shrink-0 animate-spin motion-reduce:animate-none"}
-            />
+            {ended ? <CircleAlertIcon aria-hidden className="text-destructive size-5 shrink-0" /> : <Spinner className="size-5 shrink-0" />}
             <div className="space-y-1">
                 <p className="font-medium">
                     {ended

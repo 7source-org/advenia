@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -138,9 +138,13 @@ export function ChurchConfirmationDeadlineSettings({
                         )}
                         <p className="text-sm text-muted-foreground">{t("confirmationDeadlineHint")}</p>
                         <div>
-                            <Button type="submit" disabled={form.formState.isSubmitting || !isDirty}>
-                                {form.formState.isSubmitting ? t("saving") : t("confirmationDeadlineSave")}
-                            </Button>
+                            <PendingButton
+                                type="submit"
+                                pending={form.formState.isSubmitting}
+                                pendingLabel={t("saving")}
+                                disabled={!isDirty}>
+                                {t("confirmationDeadlineSave")}
+                            </PendingButton>
                         </div>
                     </form>
                 ) : (

@@ -23,6 +23,7 @@ export type SessionUser = { name: string; email: string; image?: string | null; 
 
 export function UserMenu({ user }: { user: SessionUser }) {
     const t = useTranslations("UserMenu");
+    const errors = useTranslations("Errors");
     const router = useRouter();
     const confirmSignOut = useConfirmDialog();
 
@@ -69,9 +70,11 @@ export function UserMenu({ user }: { user: SessionUser }) {
                     description={t("signOutDescription")}
                     confirmLabel={t("signOut")}
                     onConfirm={async () => {
-                        await signOut();
+                        const { error } = await signOut();
+                        if (error) return { ok: false, error: errors("internal") };
                         router.replace("/sign-in");
                         router.refresh();
+                        return { ok: true };
                     }}
                 />
             </SidebarMenuItem>

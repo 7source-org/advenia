@@ -35,11 +35,17 @@ export function useErrorText() {
     };
 }
 
-/** The toast of a refused call: its translated code, or what failed. */
-export function useRefusal() {
+/** What a refused call says: its translated code, or what failed. */
+export function useRefusalText() {
     const errors = useTranslations("Errors");
     const text = useErrorText();
+    return (code: string | null) => text(code) ?? errors(code === null ? "internal" : "invalidData");
+}
+
+/** The toast of a refused call. */
+export function useRefusal() {
+    const text = useRefusalText();
     return (code: string | null) => {
-        toast.error(text(code) ?? errors(code === null ? "internal" : "invalidData"));
+        toast.error(text(code));
     };
 }

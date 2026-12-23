@@ -7,6 +7,7 @@ import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { RichTextEditor } from "@/components/rich-text-editor";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -127,8 +128,7 @@ export function NoticeEditor({
                     destructive
                     onConfirm={async () => {
                         const result = await pullNoticeReadyTextAction(churchId, version);
-                        if (!result.ok) toast.error(result.error);
-                        else {
+                        if (result.ok) {
                             setTexts(result.data.texts);
                             setSaved(result.data.texts);
                             setVersion(result.data.version);
@@ -136,6 +136,7 @@ export function NoticeEditor({
                             toast.success(t("readyTextPulled"));
                             router.refresh();
                         }
+                        return result;
                     }}
                 />
                 <p className="text-sm text-muted-foreground">{changed.length ? t("saveBeforePull") : t("pullReadyTextHint")}</p>
@@ -212,9 +213,13 @@ export function NoticeEditor({
                         <Button variant="outline" onClick={() => setPublishing(false)} disabled={pending}>
                             {tCommon("cancel")}
                         </Button>
-                        <Button onClick={onPublish} disabled={pending || (publishingVersion > 1 && !summary.trim())}>
-                            {pending ? t("publishing") : t("publish", { version: publishingVersion })}
-                        </Button>
+                        <PendingButton
+                            onClick={onPublish}
+                            pending={pending}
+                            pendingLabel={t("publishing")}
+                            disabled={publishingVersion > 1 && !summary.trim()}>
+                            {t("publish", { version: publishingVersion })}
+                        </PendingButton>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

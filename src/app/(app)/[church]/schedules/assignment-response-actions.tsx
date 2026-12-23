@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import type { ScheduleKey } from "@/features/schedules/schemas";
 import { respondToAssignmentAction } from "./actions";
@@ -46,9 +47,9 @@ export function AssignmentResponseActions({
     return (
         <div className="flex flex-wrap items-center gap-2">
             {canConfirm && (
-                <Button type="button" size="sm" disabled={pending} onClick={confirmAssignment}>
-                    {pending ? t("confirming") : t("confirm")}
-                </Button>
+                <PendingButton type="button" size="sm" pending={pending} pendingLabel={t("confirming")} onClick={confirmAssignment}>
+                    {t("confirm")}
+                </PendingButton>
             )}
             {canDecline && (
                 <>
@@ -66,9 +67,8 @@ export function AssignmentResponseActions({
                             if (result.ok) {
                                 toast.success(t("assignmentDeclinedToast"));
                                 onResponded?.();
-                            } else {
-                                toast.error(result.error);
                             }
+                            return result;
                         }}
                     />
                 </>

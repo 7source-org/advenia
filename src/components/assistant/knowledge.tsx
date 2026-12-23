@@ -19,7 +19,15 @@ import { useFormDialog } from "@/hooks/use-form-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { KnowledgeSourceDialog } from "./knowledge-source-dialog";
-import { ifMatch, knowledgeRequest, useRefusal, type KnowledgeCategory, type KnowledgeSourceSummary } from "./knowledge-api";
+import type { ConfirmResult } from "@/hooks/use-confirm";
+import {
+    ifMatch,
+    knowledgeRequest,
+    useRefusal,
+    useRefusalText,
+    type KnowledgeCategory,
+    type KnowledgeSourceSummary,
+} from "./knowledge-api";
 import { KnowledgeDelegates, KnowledgeHistory, KnowledgeQuotaStatus, type KnowledgeDelegate } from "./knowledge-governance";
 
 type Answer = z.infer<typeof knowledgeAnswerView>;
@@ -66,6 +74,7 @@ export function Knowledge({
     const format = useFormatter();
     const router = useRouter();
     const refuse = useRefusal();
+    const refusalText = useRefusalText();
     const root = `/api/v1/churches/${churchId}/assistant/knowledge/`;
     const [shown, setShown] = useState(categories);
     const [received, setReceived] = useState(categories);
@@ -111,15 +120,15 @@ export function Knowledge({
         toast.success(t("saved"));
         router.refresh();
     }
-    async function confirmRemove() {
-        if (!remove) return;
+    async function confirmRemove(): Promise<ConfirmResult> {
+        if (!remove) return { ok: true };
         const result = await knowledgeRequest(`${root}${remove.kind}/${remove.item.id}`, {
             method: "DELETE",
             headers: ifMatch(remove.item.updatedAt),
         });
-        setRemove(undefined);
-        if (result.ok) saved();
-        else refuse(result.code);
+        if (!result.ok) return { ok: false, error: refusalText(result.code) };
+        saved();
+        return { ok: true };
     }
 
     const categoryColumns: DataTableColumn<KnowledgeCategory>[] = [

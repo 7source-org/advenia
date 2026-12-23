@@ -2414,6 +2414,8 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         await expect(dialog).toHaveCount(0);
         await expect(delegatePage.getByText("Awaiting approval", { exact: true })).toBeVisible();
         await expect(delegatePage.getByRole("cell", { name: "Council" })).toHaveCount(0);
+        // The click left the pointer where the toast shows, and a toast under the pointer never leaves
+        await delegatePage.mouse.move(0, 0);
         await expectAccessible(delegatePage, { label: "delegated knowledge", colorSchemes: ["light", "dark"] });
         const sources = async () =>
             (await (await api.get(root + "/sources")).json()).data as { id: string; title: string; approval: string; status: string }[];

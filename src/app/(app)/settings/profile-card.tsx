@@ -7,6 +7,7 @@ import { useMemo, useRef, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { PhoneInput } from "@/components/phone-input";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -114,9 +115,9 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
                         </div>
                     </FieldGroup>
                     <div>
-                        <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {form.formState.isSubmitting ? t("saving") : t("saveProfile")}
-                        </Button>
+                        <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
+                            {t("saveProfile")}
+                        </PendingButton>
                     </div>
                 </form>
                 <EmailChangeDialog email={profile.email} error={emailChangeError} />
@@ -173,9 +174,14 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
                             event.target.value = ""; // choosing the same file again still triggers onChange
                         }}
                     />
-                    <Button type="button" variant="outline" disabled={pending} onClick={() => input.current?.click()}>
-                        {pending ? t("saving") : t("uploadAvatar")}
-                    </Button>
+                    <PendingButton
+                        type="button"
+                        variant="outline"
+                        pending={pending}
+                        pendingLabel={t("saving")}
+                        onClick={() => input.current?.click()}>
+                        {t("uploadAvatar")}
+                    </PendingButton>
                     {user.image && (
                         <Button type="button" variant="ghost" disabled={pending} onClick={remove}>
                             {t("removeAvatar")}

@@ -1,11 +1,13 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { DownloadIcon, Loader2Icon, TriangleAlertIcon } from "lucide-react";
+import { DownloadIcon, TriangleAlertIcon } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -243,9 +245,9 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
                     <Button type="button" variant="outline" disabled={isSubmitting} onClick={onBack}>
                         {t("back")}
                     </Button>
-                    <Button type="submit" disabled={isSubmitting}>
-                        {isSubmitting ? t("requesting") : t("generate")}
-                    </Button>
+                    <PendingButton type="submit" pending={isSubmitting} pendingLabel={t("requesting")}>
+                        {t("generate")}
+                    </PendingButton>
                 </div>
             </FieldGroup>
         </form>
@@ -296,7 +298,7 @@ function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: Fo
                 {inProgress && (
                     <>
                         <p className="flex items-center gap-2 font-medium">
-                            <Loader2Icon aria-hidden className="size-4 animate-spin motion-reduce:animate-none" />
+                            <Spinner />
                             {t("generatingTitle")}
                         </p>
                         <p className="text-muted-foreground text-sm">{t("generatingBody")}</p>

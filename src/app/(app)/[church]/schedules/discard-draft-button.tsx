@@ -44,7 +44,7 @@ function ScheduleRemovalButton({ churchId, schedule, version, variant }: Schedul
                 onConfirm={async () => {
                     const result = await action(churchId, schedule, version);
                     if (result.ok) toast.success(t(toastKey));
-                    else toast.error(result.error);
+                    return result;
                 }}
             />
         </>

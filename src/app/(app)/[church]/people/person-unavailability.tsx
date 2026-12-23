@@ -46,7 +46,7 @@ export function UnavailabilityTab({ churchId, churchName, person, unavailabiliti
             unavailability.updatedAt.toISOString(),
         );
         if (result.ok) toast.success(t("deleted"));
-        else toast.error(result.error);
+        return result;
     }
 
     return (

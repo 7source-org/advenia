@@ -1,11 +1,13 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { type ConfirmResult, useConfirm } from "@/hooks/use-confirm";
 
 type TypedConfirmDialogProps = {
     open: boolean;
@@ -17,18 +19,20 @@ type TypedConfirmDialogProps = {
     children?: React.ReactNode;
     /** What has to be typed (surrounding spaces ignored) for the confirm button to work */
     expected: string;
+    /** For what is the same in any letter case, as an e-mail; a name is typed as written */
+    ignoreCase?: boolean;
     /** The field's label ("Type the person's name to confirm") */
     label: string;
     /** Under the field, naming what to type ("Type Davi Lima exactly as shown.") */
     hint: string;
     /** The destructive button, naming the act ("Remove for good") */
     confirmLabel: string;
-    /** Shown while confirming */
-    pendingLabel: string;
+    /** Shown while confirming; default "Please wait…" */
+    pendingLabel?: string;
     /** The reversible alternative, offered beside Cancel ("Deactivate instead"); choosing it closes this dialog */
     alternative?: { label: string; onSelect: () => void };
-    /** May be async: true closes the dialog; false (refused, told by a toast) keeps it open with what was typed */
-    onConfirm: (typed: string) => Promise<boolean> | boolean;
+    /** The act, as in `ConfirmDialog`: a refusal keeps the dialog open with its `error` and with what was typed */
+    onConfirm: (typed: string) => Promise<ConfirmResult>;
 };
 
 /**
@@ -43,6 +47,7 @@ export function TypedConfirmDialog({
     description,
     children,
     expected,
+    ignoreCase = false,
     label,
     hint,
     confirmLabel,
@@ -53,12 +58,12 @@ export function TypedConfirmDialog({
     const t = useTranslations("Common");
     const id = useId();
     const [typed, setTyped] = useState("");
-    const [pending, startTransition] = useTransition();
-    const change = (next: boolean) => {
-        if (pending) return;
+    // Typed anew each time: a name left from before would leave the act one click away
+    const { pending, error, change, confirm } = useConfirm(open, (next) => {
         if (!next) setTyped("");
         onOpenChange(next);
-    };
+    });
+    const comparable = (text: string) => (ignoreCase ? text.trim().toLowerCase() : text.trim());
 
     return (
         <Dialog open={open} onOpenChange={change}>
@@ -69,12 +74,7 @@ export function TypedConfirmDialog({
                     className="grid gap-4"
                     onSubmit={(event) => {
                         event.preventDefault();
-                        startTransition(async () => {
-                            if (await onConfirm(typed)) {
-                                setTyped("");
-                                onOpenChange(false);
-                            }
-                        });
+                        confirm(() => onConfirm(typed));
                     }}>
                     <DialogHeader>
                         <DialogTitle>{title}</DialogTitle>
@@ -88,10 +88,12 @@ export function TypedConfirmDialog({
                             value={typed}
                             onChange={(event) => setTyped(event.target.value)}
                             autoComplete="off"
+                            spellCheck={false}
                             aria-describedby={`${id}-hint`}
                         />
                         <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>
                     </Field>
+                    <FieldError>{error}</FieldError>
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" disabled={pending} onClick={() => change(false)}>
                             {t("cancel")}
@@ -108,9 +110,14 @@ export function TypedConfirmDialog({
                                 {alternative.label}
                             </Button>
                         )}
-                        <Button type="submit" variant="destructive" disabled={pending || typed.trim() !== expected.trim()}>
-                            {pending ? pendingLabel : confirmLabel}
-                        </Button>
+                        <PendingButton
+                            type="submit"
+                            variant="destructive"
+                            pending={pending}
+                            pendingLabel={pendingLabel}
+                            disabled={comparable(typed) !== comparable(expected)}>
+                            {confirmLabel}
+                        </PendingButton>
                     </DialogFooter>
                 </form>
             </DialogContent>

@@ -24,10 +24,18 @@ paths:
   network, slow first compile), a form with no method falls back to a native GET that puts every field, passwords
   included, in the URL, the history and the server logs. Enforced by the architecture test.
 - Building blocks: forms = react-hook-form + `zodResolver` + `Controller` + `Field`/`FieldLabel`/`FieldError`
-  (models: `sign-in-form.tsx`, `create-api-key-dialog.tsx`); feedback = `toast` (sonner); destructive action =
-  `ConfirmDialog`; lists = `DataTable` (`serverPagination` + `serverSort` for service-paginated lists, as in
-  `/users`); files = `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn
-  blocks.
+  (models: `sign-in-form.tsx`, `create-api-key-dialog.tsx`); feedback = `toast` (sonner); lists = `DataTable`
+  (`serverPagination` + `serverSort` for service-paginated lists, as in `/users`); files =
+  `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn blocks.
+- A button that starts work is `PendingButton` (`src/components/pending-button.tsx`): `pending` while it runs, with the
+  text in `pendingLabel` ("Saving…"), and `disabled` only for the other reasons. It ignores further clicks and Enter and keeps the
+  focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. A spinner anywhere else is
+  `Spinner` (`src/components/ui/spinner.tsx`), still with reduced motion.
+- A confirmation is `ConfirmDialog`, or `TypedConfirmDialog` when something is erased for good and its name must be typed
+  (`ignoreCase` only for an e-mail). `onConfirm` returns how the act ended (`ConfirmResult`, `src/hooks/use-confirm.ts`), which a
+  Server Action's `ActionResult` already is: `ok` closes the dialog, a refusal keeps it open with its `error`. So return the
+  result and show no toast for the refusal; the success toast is the caller's. `{ ok: false }` without an error is for a question
+  that changed. The caller may also close the dialog itself, to show the refusal elsewhere. Neither closes while the act runs.
 - Ask before (`ConfirmDialog`) what deletes data, notifies other people with no way back, or gives or takes power. The
   question names who is affected and the consequence; a bulk message says how many people it reaches, and sends to exactly
   those (`expectedRecipients`: when they changed meanwhile, nothing is sent and it asks again with the new number).

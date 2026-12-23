@@ -4,7 +4,7 @@ import { DownloadIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import type { ReportFileFormat } from "@/features/reports/schemas";
 import { useFileRequest } from "@/hooks/use-file-request";
 
@@ -56,14 +56,9 @@ export function FileDownload({ path, format, fallbackName, texts, primary = fals
     }
 
     return (
-        <Button
-            variant={primary ? "default" : "outline"}
-            size={primary ? "default" : "sm"}
-            onClick={download}
-            disabled={busy}
-            aria-busy={busy}>
+        <PendingButton variant={primary ? "default" : "outline"} size={primary ? "default" : "sm"} onClick={download} pending={busy}>
             <DownloadIcon />
             {texts?.label ?? t(format)}
-        </Button>
+        </PendingButton>
     );
 }

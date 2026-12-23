@@ -4,6 +4,7 @@ import { PencilIcon, Trash2Icon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { Unavailability } from "@/features/unavailability/schemas";
@@ -14,8 +15,8 @@ type UnavailabilityListProps = {
     /** The badge of the person's own: "Holds in all your Churches" for the person, "Declared by the person" for a leader */
     ownBadge: string;
     onEdit: (unavailability: Unavailability) => void;
-    /** Deletes; resolves once done (its toast already shown) */
-    onDelete: (unavailability: Unavailability) => Promise<void>;
+    /** Deletes, telling a success itself; a refusal is shown in the question */
+    onDelete: (unavailability: Unavailability) => Promise<ConfirmResult>;
 };
 
 /** Unavailabilities with where each holds, its reason, and Edit and Delete on those the reader may change. */
@@ -79,10 +80,7 @@ export function UnavailabilityList({ unavailabilities, ownBadge, onEdit, onDelet
                 description={t("deleteDescription")}
                 confirmLabel={t("delete")}
                 destructive
-                onConfirm={async () => {
-                    if (deleting) await onDelete(deleting);
-                    setDeleting(null);
-                }}
+                onConfirm={async () => (deleting ? onDelete(deleting) : { ok: true })}
             />
         </>
     );

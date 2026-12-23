@@ -98,7 +98,7 @@ function Resend({ churchId, entry }: { churchId: string; entry: DeliveryLogEntry
                 onConfirm={async () => {
                     const result = await resendDeliveryAction(churchId, entry.id);
                     if (result.ok) toast.success(t("resent", { count: result.data.resent }));
-                    else toast.error(result.error);
+                    return result;
                 }}
             />
         </>

@@ -406,10 +406,8 @@ function ConversationPanel({
                     description={t("deleteDescription")}
                     confirmLabel={t("deleteConfirm")}
                     destructive
-                    onConfirm={async () => {
-                        if (deleting) await chat.remove(deleting.id);
-                        setDeleting(null);
-                    }}
+                    // The chat tells its own failures
+                    onConfirm={async () => ({ ok: !deleting || (await chat.remove(deleting.id)) })}
                 />
             )}
         </section>

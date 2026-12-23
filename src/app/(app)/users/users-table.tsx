@@ -56,11 +56,15 @@ function UserActions({ user }: { user: UserRow }) {
     const [pending, startTransition] = useTransition();
     const confirmDeactivate = useConfirmDialog();
 
-    const update = (input: { role?: UserRow["role"]; active?: boolean }) =>
+    const change = async (input: { role?: UserRow["role"]; active?: boolean }) => {
+        const result = await updateUserAction(user.id, input, user.updatedAt);
+        if (result.ok) toast.success(t("updated"));
+        return result;
+    };
+    const update = (input: Parameters<typeof change>[0]) =>
         startTransition(async () => {
-            const result = await updateUserAction(user.id, input, user.updatedAt);
-            if (result.ok) toast.success(t("updated"));
-            else toast.error(result.error);
+            const result = await change(input);
+            if (!result.ok) toast.error(result.error);
         });
 
     return (
@@ -91,7 +95,7 @@ function UserActions({ user }: { user: UserRow }) {
                 description={t("deactivateDescription")}
                 confirmLabel={t("deactivate")}
                 destructive
-                onConfirm={() => update({ active: false })}
+                onConfirm={() => change({ active: false })}
             />
         </>
     );

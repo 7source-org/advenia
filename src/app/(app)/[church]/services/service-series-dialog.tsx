@@ -22,6 +22,7 @@ import {
     serviceSeriesEditFormSchema,
 } from "@/features/services/schemas";
 import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
@@ -290,24 +291,30 @@ function EditServiceSeriesForm({
         if (samePlanInput(form.getValues("ministries"), oldValues.ministries)) form.setValue("ministries", newValues.ministries);
     }
 
-    async function submit(values: ServiceSeriesEditFormInput, discardDraftIds?: string[]) {
+    async function submit(values: ServiceSeriesEditFormInput, discardDraftIds?: string[]): Promise<ConfirmResult> {
         const baseline = formValuesAt(values.effectiveDate);
         const payload: UpdateServiceSeriesInput = { effectiveDate: values.effectiveDate };
         for (const field of scalarFields) {
             if (values[field] !== baseline[field]) Object.assign(payload, { [field]: values[field] });
         }
         if (!samePlanInput(values.ministries, baseline.ministries)) payload.ministries = values.ministries;
-        if (Object.keys(payload).length === 1) return void toast.error(validation("serviceEditRequired"));
+        if (Object.keys(payload).length === 1) return { ok: false, error: validation("serviceEditRequired") };
         if (discardDraftIds) payload.discardDraftIds = discardDraftIds;
         const result = await updateServiceSeriesAction(churchId, series.id, payload, series.version);
-        if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return;
-        if (!result.ok) return void toast.error(result.error);
+        if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return { ok: false };
+        if (!result.ok) return result;
         toast.success(t("seriesUpdated"));
         onClose();
+        return { ok: true };
+    }
+
+    async function save(values: ServiceSeriesEditFormInput) {
+        const result = await submit(values);
+        if (!result.ok && result.error) toast.error(result.error);
     }
 
     return (
-        <form method="post" onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
+        <form method="post" onSubmit={form.handleSubmit(save)} noValidate className="grid gap-4">
             <DialogHeader>
                 <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
                 <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>

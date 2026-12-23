@@ -7,7 +7,7 @@ import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { PhoneInput } from "@/components/phone-input";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type DataProtectionContact, type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
@@ -113,9 +113,9 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
             </FieldGroup>
             <div className="flex flex-wrap justify-end gap-2">
                 {secondaryAction}
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {form.formState.isSubmitting ? t("contactSaving") : t("contactSave")}
-                </Button>
+                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("contactSaving")}>
+                    {t("contactSave")}
+                </PendingButton>
             </div>
         </form>
     );

@@ -4,6 +4,7 @@ import { ImageIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 import { sendUpload } from "@/components/file-upload";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { UserAvatar } from "@/components/user-avatar";
@@ -217,9 +218,9 @@ export function PhotoField({ id, name, current, value, onChange, error }: PhotoF
                         <PlusIcon aria-hidden className="size-4 text-muted-foreground" />
                     </div>
                     <div className="flex gap-2">
-                        <Button type="button" size="sm" disabled={uploading} onClick={use}>
-                            {uploading ? t("uploading") : t("use")}
-                        </Button>
+                        <PendingButton type="button" size="sm" pending={uploading} pendingLabel={t("uploading")} onClick={use}>
+                            {t("use")}
+                        </PendingButton>
                         <Button type="button" size="sm" variant="ghost" disabled={uploading} onClick={() => setCrop(null)}>
                             {t("cancel")}
                         </Button>

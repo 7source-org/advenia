@@ -46,8 +46,9 @@ export function ServiceLifecycleButtons({
                     destructive={action !== "reopen"}
                     onConfirm={async () => {
                         const result = await changeServiceLifecycleAction(churchId, id, action, version);
-                        if (!result.ok) return void toast.error(result.error);
+                        if (!result.ok) return result;
                         toast.success(t(`${action}Success`));
+                        return result;
                     }}
                 />
             )}

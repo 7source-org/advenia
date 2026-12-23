@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { respondToAssignmentAction } from "@/app/(app)/[church]/schedules/actions";
 import { describeServiceTime } from "@/components/unavailability/describe-unavailability";
 import { Badge } from "@/components/ui/badge";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -115,9 +116,15 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
                 <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
                     {t("offerKeepAll")}
                 </Button>
-                <Button type="button" variant="destructive" disabled={pending || ticked.size === 0} onClick={decline}>
-                    {pending ? t("offerDeclining") : t("offerDeclineCount", { count: ticked.size })}
-                </Button>
+                <PendingButton
+                    type="button"
+                    variant="destructive"
+                    pending={pending}
+                    pendingLabel={t("offerDeclining")}
+                    disabled={ticked.size === 0}
+                    onClick={decline}>
+                    {t("offerDeclineCount", { count: ticked.size })}
+                </PendingButton>
             </DialogFooter>
         </>
     );

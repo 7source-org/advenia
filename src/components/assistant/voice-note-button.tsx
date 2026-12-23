@@ -1,7 +1,8 @@
 "use client";
 import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { LoaderCircleIcon, MicIcon, SquareIcon } from "lucide-react";
+import { MicIcon, SquareIcon } from "lucide-react";
+import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import type { AssistantChat } from "./use-assistant-chat";
@@ -137,13 +138,7 @@ export function VoiceNoteButton({ note: { state, start, stop }, disabled }: { no
             aria-busy={transcribing}
             disabled={transcribing || (disabled && !recording)}
             onClick={() => (recording ? stop() : void start())}>
-            {recording ? (
-                <SquareIcon aria-hidden="true" />
-            ) : transcribing ? (
-                <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
-            ) : (
-                <MicIcon aria-hidden="true" />
-            )}
+            {recording ? <SquareIcon aria-hidden="true" /> : transcribing ? <Spinner /> : <MicIcon aria-hidden="true" />}
         </Button>
     );
 }

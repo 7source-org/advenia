@@ -2,7 +2,7 @@
     "Common": {
         "cancel": "Cancel",
         "confirm": "Confirm",
-        "pleaseWait": "Please wait...",
+        "pleaseWait": "Please wait…",
         "tryAgain": "Try again",
         "backHome": "Back to home",
         "searching": "Searching…",
@@ -536,7 +536,8 @@
         "deleteAccountDescription": "Permanently deletes your account, sessions and API keys, and everything your Churches keep about you. This can't be undone.",
         "deleteAccount": "Delete my account",
         "deleteAccountConfirmTitle": "Delete your account?",
-        "deleteAccountConfirmDescription": "Type your e-mail ({email}) to confirm. Everything will be deleted immediately.",
+        "deleteAccountConfirmDescription": "Everything will be deleted immediately.",
+        "deleteAccountConfirmHint": "Type {email} to confirm.",
         "confirmEmail": "Your e-mail",
         "deleteAccountForever": "Delete forever",
         "deletingAccount": "Deleting...",

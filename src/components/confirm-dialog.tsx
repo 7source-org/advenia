@@ -1,10 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { useState } from "react";
+import { PendingButton } from "@/components/pending-button";
 import {
     AlertDialog,
-    AlertDialogAction,
     AlertDialogCancel,
     AlertDialogContent,
     AlertDialogDescription,
@@ -12,6 +12,8 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { FieldError } from "@/components/ui/field";
+import { type ConfirmResult, useConfirm } from "@/hooks/use-confirm";
 
 type ConfirmDialogProps = {
     open: boolean;
@@ -21,12 +23,12 @@ type ConfirmDialogProps = {
     confirmLabel?: string;
     /** Red confirm button (deletions, irreversible actions) */
     destructive?: boolean;
-    /** May be async: the button shows a loading state until it resolves; `false` keeps the dialog open, to ask again */
-    onConfirm: () => void | false | Promise<void | false>;
+    /** The act, whose end decides: `ok` closes the dialog; a refusal keeps it open with its `error`, never a toast too */
+    onConfirm: () => Promise<ConfirmResult>;
 };
 
 /**
- * Confirmation for destructive or irreversible actions.
+ * Confirmation for destructive or irreversible actions. It can't be closed while the act runs.
  *
  * @example
  * const [open, setOpen] = useState(false);
@@ -42,27 +44,21 @@ export function ConfirmDialog({
     onConfirm,
 }: ConfirmDialogProps) {
     const t = useTranslations("Common");
-    const [pending, startTransition] = useTransition();
+    const { pending, error, change, confirm } = useConfirm(open, onOpenChange);
 
     return (
-        <AlertDialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
+        <AlertDialog open={open} onOpenChange={change}>
             <AlertDialogContent>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
                 </AlertDialogHeader>
+                <FieldError>{error}</FieldError>
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
-                    <AlertDialogAction
-                        variant={destructive ? "destructive" : "default"}
-                        disabled={pending}
-                        onClick={() =>
-                            startTransition(async () => {
-                                if ((await onConfirm()) !== false) onOpenChange(false);
-                            })
-                        }>
-                        {pending ? t("pleaseWait") : (confirmLabel ?? t("confirm"))}
-                    </AlertDialogAction>
+                    <PendingButton variant={destructive ? "destructive" : "default"} pending={pending} onClick={() => confirm(onConfirm)}>
+                        {confirmLabel ?? t("confirm")}
+                    </PendingButton>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

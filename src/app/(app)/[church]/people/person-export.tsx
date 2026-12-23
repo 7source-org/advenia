@@ -5,7 +5,8 @@ import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
+import { buttonVariants } from "@/components/ui/button";
 import { exportPersonAction } from "./actions";
 
 export function PersonExport({
@@ -33,9 +34,9 @@ export function PersonExport({
         });
     return (
         <div className="print-hidden flex flex-wrap gap-2">
-            <Button variant="outline" disabled={pending} onClick={download}>
-                {t(pending ? "preparing" : "download")}
-            </Button>
+            <PendingButton variant="outline" pending={pending} pendingLabel={t("preparing")} onClick={download}>
+                {t("download")}
+            </PendingButton>
             {showPrintView && (
                 <Link href={`${pathname}/${personId}/export`} prefetch={false} className={buttonVariants({ variant: "outline" })}>
                     {t("printView")}

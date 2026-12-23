@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -169,9 +170,9 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
                         />
                     )}
                     <DialogFooter>
-                        <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {form.formState.isSubmitting ? t("savingPersonPositions") : t("savePersonPositions")}
-                        </Button>
+                        <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("savingPersonPositions")}>
+                            {t("savePersonPositions")}
+                        </PendingButton>
                     </DialogFooter>
                 </form>
             </DialogContent>

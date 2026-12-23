@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { PersonCombobox } from "@/components/person-combobox";
 import { Badge } from "@/components/ui/badge";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -141,9 +142,9 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
                         )}
                     />
                     <DialogFooter>
-                        <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {form.formState.isSubmitting ? t(text.submitting) : t(text.confirm)}
-                        </Button>
+                        <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t(text.submitting)}>
+                            {t(text.confirm)}
+                        </PendingButton>
                     </DialogFooter>
                 </form>
             </DialogContent>

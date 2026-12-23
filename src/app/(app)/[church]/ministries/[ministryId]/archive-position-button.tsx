@@ -16,8 +16,9 @@ export function ArchivePositionButton({ churchId, ministryId, id, name, version 
 
     async function archive() {
         const result = await archivePositionAction(churchId, ministryId, id, expectedVersion);
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return result;
         toast.success(t("archived"));
+        return result;
     }
 
     return (

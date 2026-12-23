@@ -34,7 +34,7 @@ it("removes them once, however many times the button is clicked while it runs", 
     remove.mockReturnValue(new Promise((resolve) => (finish = () => resolve({ ok: true, data: undefined }))));
     const { user, question } = await askToRemove();
     await user.dblClick(within(question).getByRole("button", { name: "Remove person" }));
-    await user.click(within(question).getByRole("button", { name: "Please wait..." }));
+    await user.click(within(question).getByRole("button", { name: "Please wait…" }));
     expect(remove).toHaveBeenCalledExactlyOnceWith("c1", "m1", "p1");
     finish();
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

@@ -2,7 +2,7 @@
 import { useId } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -94,10 +94,11 @@ export function SafeguardsForm({
                                     })}
                                 </fieldset>
                             ))}
-                        <Button type="submit" className="hover:bg-primary hover:underline">
-                            {t("save")}
-                        </Button>
                     </fieldset>
+                    {/* Outside the fieldset, whose disabling would take the focus from it */}
+                    <PendingButton type="submit" pending={busy} className="mt-4 hover:bg-primary hover:underline">
+                        {t("save")}
+                    </PendingButton>
                 </form>
             </CardContent>
         </Card>

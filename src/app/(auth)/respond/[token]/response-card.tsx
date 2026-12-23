@@ -46,13 +46,16 @@ export function ResponseCard({ token, initial, when, deadline, welcome }: Respon
 
     const answer = async (response: AssignmentResponse) => {
         const result = await answerResponseLinkAction(token, response, { publishedAt: assignment.publishedAt.toISOString() });
-        if (!result.ok) {
-            toast.error(result.error);
-            return;
-        }
+        if (!result.ok) return result;
         setView(result.data);
         setAnswered(result.data.assignment?.status === "declined" ? "declined" : "confirmed");
+        return result;
     };
+    const confirm = () =>
+        start(async () => {
+            const result = await answer("confirm");
+            if (!result.ok) toast.error(result.error);
+        });
     const role = assignmentRole(assignment);
 
     return (
@@ -93,7 +96,7 @@ export function ResponseCard({ token, initial, when, deadline, welcome }: Respon
                         {(assignment.canConfirm || assignment.canDecline) && (
                             <div className="flex gap-2">
                                 {assignment.canConfirm && (
-                                    <Button disabled={pending} onClick={() => start(() => answer("confirm"))}>
+                                    <Button disabled={pending} onClick={confirm}>
                                         {t("confirm")}
                                     </Button>
                                 )}

@@ -62,8 +62,9 @@ export function MinistriesTab({ churchId, person, manageable }: MinistriesTabPro
 
     async function remove(ministry: { id: string; name: string }) {
         const result = await removeMinistryPersonAction(churchId, ministry.id, person.id);
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return result;
         toast.success(t("removedFromMinistry", { name: person.name, ministry: ministry.name }));
+        return result;
     }
 
     return (

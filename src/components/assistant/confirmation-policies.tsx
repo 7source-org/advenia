@@ -40,7 +40,7 @@ export function ConfirmationPolicies({
     const t = useTranslations("AssistantPolicies");
     const id = useId();
     const router = useRouter();
-    const { busy, save } = useAssistantSave();
+    const { busy, save, send } = useAssistantSave();
     const [chosen, setChosen] = useState<Record<OperationName, ConfirmationMode>>(
         () =>
             Object.fromEntries(operationNames.map((name) => [name, policies[name] ?? operations[name].mode])) as Record<
@@ -140,10 +140,9 @@ export function ConfirmationPolicies({
                     title={t("restoreTitle")}
                     description={t("restoreDescription", { minutes: defaultConfirmationMinutes })}
                     confirmLabel={t("restoreConfirm")}
-                    onConfirm={async () => {
-                        save(url, version, { policies: {}, confirmationMinutes: defaultConfirmationMinutes }, () => router.refresh());
-                        setRestoring(false);
-                    }}
+                    onConfirm={() =>
+                        send(url, version, { policies: {}, confirmationMinutes: defaultConfirmationMinutes }, () => router.refresh())
+                    }
                 />
             </CardContent>
         </Card>

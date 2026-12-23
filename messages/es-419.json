@@ -2,7 +2,7 @@
     "Common": {
         "cancel": "Cancelar",
         "confirm": "Confirmar",
-        "pleaseWait": "Espera un momento...",
+        "pleaseWait": "Espera un momento…",
         "tryAgain": "Intentar de nuevo",
         "backHome": "Volver al inicio",
         "searching": "Buscando…",
@@ -536,7 +536,8 @@
         "deleteAccountDescription": "Elimina de forma permanente tu cuenta, sesiones y claves de API, y todo lo que tus iglesias guardan sobre ti. No se puede deshacer.",
         "deleteAccount": "Eliminar mi cuenta",
         "deleteAccountConfirmTitle": "¿Eliminar tu cuenta?",
-        "deleteAccountConfirmDescription": "Escribe tu correo ({email}) para confirmar. Todo se eliminará de inmediato.",
+        "deleteAccountConfirmDescription": "Todo se eliminará de inmediato.",
+        "deleteAccountConfirmHint": "Escribe {email} para confirmar.",
         "confirmEmail": "Tu correo",
         "deleteAccountForever": "Eliminar para siempre",
         "deletingAccount": "Eliminando...",

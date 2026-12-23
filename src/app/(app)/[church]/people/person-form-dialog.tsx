@@ -10,6 +10,7 @@ import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { PhoneInput } from "@/components/phone-input";
 import { type PhotoChoice, PhotoField, photoUploadIdOf } from "@/components/photo-field";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -664,9 +665,9 @@ function PersonForm({
                 <Button type="button" variant="outline" onClick={onClose}>
                     {t("cancel")}
                 </Button>
-                <Button type="submit" disabled={submitting}>
-                    {editing ? (submitting ? t("saving") : t("save")) : submitting ? t("submitting") : t("submit")}
-                </Button>
+                <PendingButton type="submit" pending={submitting} pendingLabel={editing ? t("saving") : t("submitting")}>
+                    {editing ? t("save") : t("submit")}
+                </PendingButton>
             </DialogFooter>
         </form>
     );

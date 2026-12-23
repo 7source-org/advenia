@@ -25,12 +25,10 @@ function useStanding({ churchId, person }: StandingProps) {
     const [pending, startTransition] = useTransition();
     const run = async (input: PersonStandingInput, done: string) => {
         const result = await setPersonStandingAction(churchId, person.id, input, person.updatedAt);
-        if (!result.ok) {
-            toast.error(result.code === "STALE_RESOURCE" ? t("stale", { name: person.name }) : result.error);
-            return;
-        }
+        if (!result.ok) return result.code === "STALE_RESOURCE" ? { ...result, error: t("stale", { name: person.name }) } : result;
         toast.success(done);
         router.refresh();
+        return result;
     };
     return { pending, run, startTransition };
 }
@@ -79,7 +77,12 @@ export function PrivacyTab(props: StandingProps) {
                     <p className="text-muted-foreground">{t("reactivateExplanation")}</p>
                     <Button
                         disabled={pending}
-                        onClick={() => startTransition(() => run({ active: true }, t("reactivated", { name: person.name })))}>
+                        onClick={() =>
+                            startTransition(async () => {
+                                const result = await run({ active: true }, t("reactivated", { name: person.name }));
+                                if (!result.ok) toast.error(result.error);
+                            })
+                        }>
                         {t("reactivate")}
                     </Button>
                 </>
@@ -102,13 +105,10 @@ function RemoveData({ churchId, person, onDeactivateInstead }: StandingProps & {
 
     const remove = async (confirmation: string) => {
         const result = await removePersonAction(churchId, person.id, { confirmation });
-        if (!result.ok) {
-            toast.error(result.error);
-            return false;
-        }
+        if (!result.ok) return result;
         toast.success(t("dataRemoved", { name: person.name }));
         router.push(peopleHref(pathname, searchParams, { person: null, tab: null }), { scroll: false });
-        return true;
+        return result;
     };
 
     return (
@@ -236,22 +236,20 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
     const { invitation } = person;
     const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "long", timeStyle: "short" });
 
-    const done = (result: { ok: boolean; error?: string }, message: string) => {
-        if (!result.ok) {
-            toast.error(result.error);
-            return;
-        }
+    const done = (message: string) => {
         toast.success(message);
         router.refresh();
     };
     const send = (asChurchAdministrator: boolean) =>
         startTransition(async () => {
             const result = await sendInvitationAction(churchId, person.id, { asChurchAdministrator });
-            done(result, t("invitationSent", { email: person.email ?? "" }));
+            if (result.ok) done(t("invitationSent", { email: person.email ?? "" }));
+            else toast.error(result.error);
         });
     const cancel = async () => {
         const result = await cancelInvitationAction(churchId, person.id);
-        done(result, t("invitationCancelled", { name: person.name }));
+        if (result.ok) done(t("invitationCancelled", { name: person.name }));
+        return result;
     };
 
     const blocked = !person.email ? t("inviteNeedsEmail") : !person.active ? t("inviteNeedsActive") : null;

@@ -69,6 +69,49 @@ test("an API key created in the UI authenticates API calls until it is revoked",
     await integration.dispose();
 });
 
+test("the confirmation shows that it works, stays while it saves and, refused, tells why", async ({ browser, baseURL }) => {
+    const { context } = await newUserContext(browser, baseURL!);
+    const page = await context.newPage();
+    const name = `Revoked twice ${Date.now()}`;
+    await page.goto("/api-keys");
+    await page.getByRole("button", { name: "New API key" }).click();
+    await page.getByLabel("Name").fill(name);
+    await page.getByRole("button", { name: "Create key" }).click();
+    await page.getByRole("button", { name: "Done" }).click();
+    const other = await context.newPage();
+    await other.goto("/api-keys");
+
+    // Held on its way, so what shows meanwhile can be looked at
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/api-keys", async (route) => {
+        if (route.request().method() === "POST") await held;
+        await route.continue();
+    });
+    await page.getByRole("button", { name: `Revoke ${name}` }).click();
+    const question = page.getByRole("alertdialog");
+    await question.getByRole("button", { name: "Revoke" }).click();
+    const working = question.getByRole("button", { name: "Please wait…" });
+    await expect(working).toBeFocused();
+    const spinner = working.locator("[data-slot=spinner]");
+    await expect(spinner).toHaveCSS("animation-name", "spin");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(spinner).toHaveCSS("animation-name", "none");
+    await page.keyboard.press("Escape");
+    await expect(working).toBeFocused();
+
+    // Revoked in another tab meanwhile
+    await other.getByRole("button", { name: `Revoke ${name}` }).click();
+    await other.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
+    await expect(other.getByRole("alertdialog")).toBeHidden();
+    release();
+    await expect(question.getByRole("alert")).not.toBeEmpty();
+    await expect(question.getByRole("button", { name: "Revoke" })).toBeFocused();
+    await question.getByRole("button", { name: "Cancel" }).click();
+    await expect(question).toBeHidden();
+    await context.close();
+});
+
 test("an API key acts with its owner's standing, Church by Church", async ({ request, browser, playwright, baseURL }) => {
     const owner = await newUserContext(browser, baseURL!);
     // Run by the key's owner, merely linked, and out of reach

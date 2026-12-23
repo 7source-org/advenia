@@ -1,5 +1,6 @@
 "use client";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PendingButton } from "@/components/pending-button";
 import { useAssistantSave } from "@/components/use-assistant-save";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -95,10 +96,11 @@ export function IdentityForm({
                                 )}
                             </Field>
                         ))}
-                        <Button type="submit" className="hover:bg-primary hover:underline">
-                            {t("save")}
-                        </Button>
                     </fieldset>
+                    {/* Outside the fieldset, whose disabling would take the focus from it */}
+                    <PendingButton type="submit" pending={busy} className="mt-4 hover:bg-primary hover:underline">
+                        {t("save")}
+                    </PendingButton>
                 </form>
             </CardContent>
         </Card>
@@ -191,16 +193,21 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const [selected, setSelected] = useState<Access>();
-    const { busy, save } = useAssistantSave();
+    const { busy, save, send } = useAssistantSave();
     const router = useRouter();
     const [confirmation, setConfirmation] = useState<keyof typeof confirmations>();
-    function change(input: AccessChange) {
-        if (selected)
-            save("/api/v1/me/assistant/" + selected.id, selected.updatedAt, input, (body) => {
-                const next = assistantAccessSchema.parse(body);
-                setSelected((current) => (current?.id === next.id ? next : current));
-                router.refresh();
-            });
+    // The button that started what is saving: only it shows so
+    const [acting, setActing] = useState<"access" | "pause" | "preferences">();
+    const url = "/api/v1/me/assistant/" + selected?.id;
+    function changed(body: unknown) {
+        const next = assistantAccessSchema.parse(body);
+        setSelected((current) => (current?.id === next.id ? next : current));
+        router.refresh();
+    }
+    function change(act: NonNullable<typeof acting>, input: AccessChange) {
+        if (!selected) return;
+        setActing(act);
+        save(url, selected.updatedAt, input, changed);
     }
     const columns: DataTableColumn<Access>[] = [
         { accessorKey: "churchName", header: () => t("church") },
@@ -245,20 +252,21 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                             <DialogTitle>{[selected.name, selected.churchName, selected.personName].join(" · ")}</DialogTitle>
                             <DialogDescription>{t("disclosure")}</DialogDescription>
                         </DialogHeader>
-                        <fieldset className="space-y-4" disabled={busy}>
+                        <div className="space-y-4">
                             {selected.support && <p className="break-words">{[t("support"), selected.support].join(" · ")}</p>}
                             <p role="status">{t(selected.eligible ? "active" : "inactive")}</p>
                             {!selected.available && <p>{t("unavailable")}</p>}
                             {selected.minor && !selected.guardian && !selected.accepted ? (
                                 <p>{errors("codes.AI_GUARDIAN")}</p>
                             ) : (
-                                <Button
+                                <PendingButton
                                     variant="outline"
-                                    disabled={!selected.accepted && !selected.available}
+                                    pending={busy && acting === "access"}
+                                    disabled={busy || (!selected.accepted && !selected.available)}
                                     onClick={() =>
                                         selected.accepted
                                             ? setConfirmation(selected.guardian ? "withdraw" : "revoke")
-                                            : change({ accepted: true })
+                                            : change("access", { accepted: true })
                                     }>
                                     {t(
                                         selected.guardian
@@ -269,14 +277,18 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                               ? "revoke"
                                               : "accept",
                                     )}
-                                </Button>
+                                </PendingButton>
                             )}
                             {!selected.guardian && (
                                 <>
                                     <div>
-                                        <Button variant="outline" onClick={() => change({ optOut: !selected.optOut })}>
+                                        <PendingButton
+                                            variant="outline"
+                                            pending={busy && acting === "pause"}
+                                            disabled={busy}
+                                            onClick={() => change("pause", { optOut: !selected.optOut })}>
                                             {t(selected.optOut ? "resume" : "pause")}
-                                        </Button>
+                                        </PendingButton>
                                     </div>
                                     {selected.accepted && (
                                         <form
@@ -286,7 +298,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                             onSubmit={(event) => {
                                                 event.preventDefault();
                                                 const preferences = String(new FormData(event.currentTarget).get("preferences")).trim();
-                                                if (preferences) change({ preferences });
+                                                if (preferences) change("preferences", { preferences });
                                                 else setConfirmation("clear");
                                             }}>
                                             <Field>
@@ -294,18 +306,31 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                                 <Textarea
                                                     name="preferences"
                                                     id="preferences"
+                                                    disabled={busy}
                                                     maxLength={2000}
                                                     defaultValue={selected.preferences ?? ""}
                                                 />
                                             </Field>
                                             <div className="flex flex-wrap gap-2">
-                                                <Button type="submit" className="hover:bg-primary hover:underline">
+                                                <PendingButton
+                                                    type="submit"
+                                                    pending={busy && acting === "preferences"}
+                                                    disabled={busy}
+                                                    className="hover:bg-primary hover:underline">
                                                     {t("save")}
-                                                </Button>
-                                                <Button type="button" variant="outline" onClick={() => setConfirmation("clear")}>
+                                                </PendingButton>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={busy}
+                                                    onClick={() => setConfirmation("clear")}>
                                                     {t("clear")}
                                                 </Button>
-                                                <Button type="button" variant="outline" onClick={() => setConfirmation("clearMemory")}>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    disabled={busy}
+                                                    onClick={() => setConfirmation("clearMemory")}>
                                                     {t("clearMemory")}
                                                 </Button>
                                             </div>
@@ -313,7 +338,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                     )}
                                 </>
                             )}
-                        </fieldset>
+                        </div>
                         {confirmation && (
                             <ConfirmDialog
                                 open
@@ -323,7 +348,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                 onOpenChange={(open) => {
                                     if (!open) setConfirmation(undefined);
                                 }}
-                                onConfirm={() => change(confirmations[confirmation].change)}
+                                onConfirm={() => send(url, selected.updatedAt, confirmations[confirmation].change, changed)}
                             />
                         )}
                     </DialogContent>

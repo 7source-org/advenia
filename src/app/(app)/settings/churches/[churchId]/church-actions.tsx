@@ -11,7 +11,6 @@ import type { MyChurchDetails } from "@/features/privacy/schemas";
 import { leaveChurchAction, revokeOwnConsentAction } from "../actions";
 export function MyChurchActions({ details }: { details: MyChurchDetails }) {
     const t = useTranslations("MyChurches");
-    const common = useTranslations("Common");
     const management = useTranslations("ConsentManagement");
     const router = useRouter();
     const [revoking, setRevoking] = useState(false);
@@ -43,12 +42,10 @@ export function MyChurchActions({ details }: { details: MyChurchDetails }) {
                 destructive
                 onConfirm={async () => {
                     const result = await revokeOwnConsentAction(data.church.id);
-                    if (!result.ok) {
-                        toast.error(result.error);
-                        return;
-                    }
+                    if (!result.ok) return result;
                     toast.success(t("revoked"));
                     router.refresh();
+                    return result;
                 }}
             />
             <TypedConfirmDialog
@@ -60,17 +57,13 @@ export function MyChurchActions({ details }: { details: MyChurchDetails }) {
                 label={management("confirmation", { church: data.church.name })}
                 hint={t("typeName", { church: data.church.name })}
                 confirmLabel={t("leave")}
-                pendingLabel={common("pleaseWait")}
                 onConfirm={async (confirmation) => {
                     const result = await leaveChurchAction(data.church.id, { confirmation });
-                    if (!result.ok) {
-                        toast.error(result.error);
-                        return false;
-                    }
+                    if (!result.ok) return result;
                     toast.success(t("left"));
                     router.replace("/settings/churches");
                     router.refresh();
-                    return true;
+                    return result;
                 }}
             />
         </div>

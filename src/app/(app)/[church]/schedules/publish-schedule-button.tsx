@@ -24,7 +24,7 @@ export function PublishScheduleButton({ churchId, schedule, version, conflictCou
                 onConfirm={async () => {
                     const result = await publishScheduleAction(churchId, schedule, version);
                     if (result.ok) toast.success(t("publishedToast"));
-                    else toast.error(result.error);
+                    return result;
                 }}
             />
         </>

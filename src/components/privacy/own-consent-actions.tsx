@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { PendingButton } from "@/components/pending-button";
 import type { ConsentAnswer } from "@/features/privacy/schemas";
 import { answerOwnConsentAction } from "@/app/(app)/settings/churches/actions";
 export function OwnConsentActions({ churchId, answer }: { churchId: string; answer: ConsentAnswer }) {
@@ -14,21 +15,26 @@ export function OwnConsentActions({ churchId, answer }: { churchId: string; answ
     const [pending, start] = useTransition();
     async function submit(give: boolean) {
         const result = await answerOwnConsentAction(churchId, answer, give);
-        if (!result.ok) {
-            toast.error(result.error);
-            return;
-        }
+        if (!result.ok) return result;
         toast.success(t(give ? "given" : "refused"));
         if (give) router.refresh();
         else router.replace("/settings/churches");
+        return result;
     }
     return (
         <>
             <p className="text-sm text-muted-foreground">{t("refuseExplanation")}</p>
             <div className="flex gap-2">
-                <Button disabled={pending} onClick={() => start(() => submit(true))}>
+                <PendingButton
+                    pending={pending}
+                    onClick={() =>
+                        start(async () => {
+                            const result = await submit(true);
+                            if (!result.ok) toast.error(result.error);
+                        })
+                    }>
                     {t("give")}
-                </Button>
+                </PendingButton>
                 <Button variant="outline" disabled={pending} onClick={() => setConfirming(true)}>
                     {t("refuse")}
                 </Button>

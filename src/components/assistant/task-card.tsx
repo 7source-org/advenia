@@ -14,10 +14,13 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
     const [cancel, setCancel] = useState(false);
     const [pending, setPending] = useState(false);
     async function submit(input: TaskControl) {
-        if (pending) return;
+        if (pending) return { ok: false };
         setPending(true);
         try {
-            if ((await chat.control(task.id, input)) && input.action === "correct") setContent("");
+            // The chat tells its own failures
+            const ok = await chat.control(task.id, input);
+            if (ok && input.action === "correct") setContent("");
+            return { ok };
         } finally {
             setPending(false);
         }

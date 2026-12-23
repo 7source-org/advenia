@@ -3,13 +3,11 @@
 import Link from "next/link";
 import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { useConfirmDialog } from "@/components/confirm-dialog";
+import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import type { LastChurchAdministratorDetails } from "@/features/persons/schemas";
 import { deleteAccountAction } from "./actions";
 
@@ -17,28 +15,23 @@ import { deleteAccountAction } from "./actions";
 export function AccountData({ email }: { email: string }) {
     const t = useTranslations("Settings");
     const format = useFormatter();
-    const [open, setOpen] = useState(false);
-    const [confirmEmail, setConfirmEmail] = useState("");
-    const [pending, startTransition] = useTransition();
-    const confirmed = confirmEmail.trim().toLowerCase() === email.toLowerCase();
+    const confirm = useConfirmDialog();
 
-    function remove() {
-        startTransition(async () => {
-            const result = await deleteAccountAction({ confirmEmail });
-            if (!result.ok) {
-                const message =
-                    result.code === "LAST_CHURCH_ADMINISTRATOR"
-                        ? t("deleteAccountLastAdministrator", {
-                              churches: format.list((result.details as LastChurchAdministratorDetails).churches, { type: "conjunction" }),
-                          })
-                        : result.error;
-                return void toast.error(message);
-            }
-            toast.success(t("accountDeleted"));
-            // Full page load: nothing of the deleted account stays in the client cache
-            // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload is the point
-            window.location.assign("/sign-in");
-        });
+    async function remove(typed: string) {
+        const result = await deleteAccountAction({ confirmEmail: typed.trim() });
+        if (!result.ok) {
+            if (result.code !== "LAST_CHURCH_ADMINISTRATOR") return result;
+            const { churches } = result.details as LastChurchAdministratorDetails;
+            return {
+                ...result,
+                error: t("deleteAccountLastAdministrator", { churches: format.list(churches, { type: "conjunction" }) }),
+            };
+        }
+        toast.success(t("accountDeleted"));
+        // Full page load: nothing of the deleted account stays in the client cache
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full reload is the point
+        window.location.assign("/sign-in");
+        return result;
     }
 
     return (
@@ -67,36 +60,22 @@ export function AccountData({ email }: { email: string }) {
                     <CardDescription>{t("deleteAccountDescription")}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <Dialog
-                        open={open}
-                        onOpenChange={(next) => {
-                            if (pending) return;
-                            setOpen(next);
-                            setConfirmEmail("");
-                        }}>
-                        <DialogTrigger render={<Button variant="destructive" />}>{t("deleteAccount")}</DialogTrigger>
-                        <DialogContent>
-                            <DialogHeader>
-                                <DialogTitle>{t("deleteAccountConfirmTitle")}</DialogTitle>
-                                <DialogDescription>{t("deleteAccountConfirmDescription", { email })}</DialogDescription>
-                            </DialogHeader>
-                            <Field>
-                                <FieldLabel htmlFor="confirm-email">{t("confirmEmail")}</FieldLabel>
-                                <Input
-                                    id="confirm-email"
-                                    type="email"
-                                    autoComplete="off"
-                                    value={confirmEmail}
-                                    onChange={(event) => setConfirmEmail(event.target.value)}
-                                />
-                            </Field>
-                            <DialogFooter>
-                                <Button variant="destructive" disabled={!confirmed || pending} onClick={remove}>
-                                    {pending ? t("deletingAccount") : t("deleteAccountForever")}
-                                </Button>
-                            </DialogFooter>
-                        </DialogContent>
-                    </Dialog>
+                    <Button variant="destructive" onClick={confirm.show}>
+                        {t("deleteAccount")}
+                    </Button>
+                    <TypedConfirmDialog
+                        open={confirm.open}
+                        onOpenChange={confirm.onOpenChange}
+                        title={t("deleteAccountConfirmTitle")}
+                        description={t("deleteAccountConfirmDescription")}
+                        expected={email}
+                        ignoreCase
+                        label={t("confirmEmail")}
+                        hint={t("deleteAccountConfirmHint", { email })}
+                        confirmLabel={t("deleteAccountForever")}
+                        pendingLabel={t("deletingAccount")}
+                        onConfirm={remove}
+                    />
                 </CardContent>
             </Card>
         </>

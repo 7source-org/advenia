@@ -5,7 +5,7 @@ import messages from "../../messages/en.json";
 
 function Intl({ children }: { children: ReactNode }) {
     return (
-        <NextIntlClientProvider locale="en" messages={messages}>
+        <NextIntlClientProvider locale="en" timeZone="UTC" messages={messages}>
             {children}
         </NextIntlClientProvider>
     );

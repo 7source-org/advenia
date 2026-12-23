@@ -14,7 +14,7 @@ export function InviteUnsent({ churchId, count }: { churchId: string; count: num
     const send = async () => {
         const result = await sendUnsentInvitationsAction(churchId);
         if (result.ok) toast.success(t("inviteUnsentQueued", { count: result.data.count }));
-        else toast.error(result.error);
+        return result;
     };
 
     return (

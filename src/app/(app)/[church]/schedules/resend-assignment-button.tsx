@@ -34,7 +34,7 @@ export function ResendAssignmentButton({
                 onConfirm={async () => {
                     const result = await resendAssignmentAction(churchId, schedule, assignmentId);
                     if (result.ok) toast.success(t("resentToast"));
-                    else toast.error(result.error);
+                    return result;
                 }}
             />
         </>

@@ -18,6 +18,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { formatServiceHours } from "@/components/format-service-hours";
 import { Badge } from "@/components/ui/badge";
+import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -559,36 +560,38 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
                 <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-4">
                     {showRecipientActions && (
                         <>
-                            <Button
+                            <PendingButton
                                 type="button"
                                 variant="outline"
+                                pending={pendingAction === "refuse"}
+                                pendingLabel={t("refusing")}
                                 disabled={!request.canRefuse || pendingAction !== null}
                                 onClick={() => runDetailAction("refuse")}>
                                 <XIcon className="mr-1.5 size-4" aria-hidden="true" />
-                                {pendingAction === "refuse" ? t("refusing") : t("refuse")}
-                            </Button>
-                            <Button
+                                {t("refuse")}
+                            </PendingButton>
+                            <PendingButton
                                 type="button"
+                                pending={pendingAction === "accept"}
+                                pendingLabel={t("accepting")}
                                 disabled={!request.canAccept || pendingAction !== null}
                                 onClick={() => runDetailAction("accept")}>
                                 <CheckIcon className="mr-1.5 size-4" aria-hidden="true" />
-                                {pendingAction === "accept"
-                                    ? t("accepting")
-                                    : request.kind === "swap"
-                                      ? t("acceptSwap")
-                                      : t("acceptHandover")}
-                            </Button>
+                                {request.kind === "swap" ? t("acceptSwap") : t("acceptHandover")}
+                            </PendingButton>
                         </>
                     )}
                     {showRequesterActions && (
-                        <Button
+                        <PendingButton
                             type="button"
                             variant="outline"
+                            pending={pendingAction === "withdraw"}
+                            pendingLabel={t("withdrawing")}
                             disabled={!request.canWithdraw || pendingAction !== null}
                             onClick={() => runDetailAction("withdraw")}>
                             <XIcon className="mr-1.5 size-4" aria-hidden="true" />
-                            {pendingAction === "withdraw" ? t("withdrawing") : t("withdrawRequest")}
-                        </Button>
+                            {t("withdrawRequest")}
+                        </PendingButton>
                     )}
                 </div>
             )}
@@ -932,9 +935,9 @@ function InlineSwapComposer({
                         <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
                             {common("cancel")}
                         </Button>
-                        <Button type="submit" disabled={!canSubmit}>
-                            {submitting ? t("sendingRequest") : t("sendRequest")}
-                        </Button>
+                        <PendingButton type="submit" pending={submitting} pendingLabel={t("sendingRequest")} disabled={!canSubmit}>
+                            {t("sendRequest")}
+                        </PendingButton>
                     </div>
                 </div>
             </form>

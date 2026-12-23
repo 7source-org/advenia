@@ -6,6 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { FieldError, FieldLegend, FieldSet } from "@/components/ui/field";
@@ -80,9 +81,9 @@ export function AddFromCatalogDialog({ churchId, available }: AddFromCatalogDial
                                 )}
                             />
                             <DialogFooter>
-                                <Button type="submit" disabled={form.formState.isSubmitting}>
-                                    {form.formState.isSubmitting ? t("adding") : t("addSelected")}
-                                </Button>
+                                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("adding")}>
+                                    {t("addSelected")}
+                                </PendingButton>
                             </DialogFooter>
                         </>
                     )}

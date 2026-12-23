@@ -3,6 +3,7 @@ import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { KnowledgeIndexStatus, KnowledgeQuota } from "@/features/assistant/schemas";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
@@ -81,7 +82,7 @@ export function KnowledgeIndexCard({
 }: {
     status: KnowledgeIndexStatus;
     busy: boolean;
-    onReindex: (id: string) => void;
+    onReindex: (id: string) => Promise<ConfirmResult>;
     onCancel: () => void;
 }) {
     const t = useTranslations("AI");
@@ -147,10 +148,7 @@ export function KnowledgeIndexCard({
                         onOpenChange={(open) => !open && setConfirm(false)}
                         title={t("indexConfirm", { model: estimate.model })}
                         description={`${cost} ${t("indexConfirmHelp")}`}
-                        onConfirm={() => {
-                            setConfirm(false);
-                            onReindex(estimate.model);
-                        }}
+                        onConfirm={() => onReindex(estimate.model)}
                     />
                 )}
             </CardContent>

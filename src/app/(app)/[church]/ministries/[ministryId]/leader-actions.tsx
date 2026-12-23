@@ -23,10 +23,11 @@ export function LeaderActions({ churchId, ministryId, ministryName, leader, self
 
     async function remove() {
         const result = await removeMinistryLeaderAction(churchId, ministryId, leader.personId);
-        if (!result.ok) return void toast.error(result.error);
+        if (!result.ok) return result;
         toast.success(
             self ? t("steppedDown", { ministry: ministryName }) : t("leaderRemoved", { name: leader.name, ministry: ministryName }),
         );
+        return result;
     }
 
     return (

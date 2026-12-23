@@ -8,6 +8,7 @@ import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
+import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -41,12 +42,16 @@ export function MinistryCardActions({ churchId, churchSlug, ministry }: { church
 
     async function remove() {
         const result = await deleteMinistryAction(churchId, ministry.id);
-        if (result.ok) return void toast.success(t("deleted", { name: ministry.name }));
-        if (result.code === "MINISTRY_IN_USE") {
+        if (result.ok) toast.success(t("deleted", { name: ministry.name }));
+        else if (result.code === "MINISTRY_IN_USE") {
             const parsed = ministryDeletionBlockedDetailsSchema.safeParse(result.details);
-            if (parsed.success) return void setBlocked(parsed.data);
+            if (parsed.success) {
+                // What stops it is a dialog of its own, in this one's place
+                confirmDelete.onOpenChange(false);
+                setBlocked(parsed.data);
+            }
         }
-        toast.error(result.error);
+        return result;
     }
 
     return (
@@ -217,9 +222,9 @@ function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistry
                 </DialogHeader>
                 <MinistryFormFields fallbackColor={ministry.color} />
                 <DialogFooter>
-                    <Button type="submit" disabled={form.formState.isSubmitting}>
-                        {form.formState.isSubmitting ? t("saving") : t("save")}
-                    </Button>
+                    <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
+                        {t("save")}
+                    </PendingButton>
                 </DialogFooter>
             </form>
         </FormProvider>

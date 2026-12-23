@@ -1,14 +1,12 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { MoreHorizontalIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { useTransition } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
+import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -16,9 +14,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { type DeleteChurchInput, awaitsFirstActivation, deleteChurchSchema } from "@/features/churches/schemas";
+import { awaitsFirstActivation } from "@/features/churches/schemas";
 import { deleteChurchAction, setChurchActiveAction } from "./actions";
 import type { ChurchRow } from "./church-row";
 
@@ -29,37 +25,29 @@ type ChurchActionsProps = {
 /** The Instance administrator's acts on one Church of the list: deactivate or reactivate it, or delete it for good. */
 export function ChurchActions({ church }: ChurchActionsProps) {
     const t = useTranslations("Churches");
-    const tValidation = useTranslations("Validation");
     const [pending, startTransition] = useTransition();
     const confirmDeactivate = useConfirmDialog();
-    // Deleting is a Dialog, not a ConfirmDialog: it asks for the Church's name to be typed
-    const [deleteOpen, setDeleteOpen] = useState(false);
-    const schema = useMemo(() => deleteChurchSchema(tValidation), [tValidation]);
-    const form = useForm<DeleteChurchInput>({ resolver: zodResolver(schema), defaultValues: { name: "" } });
-    const typed = useWatch({ control: form.control, name: "name" });
+    const confirmDelete = useConfirmDialog();
 
     // An imported Church's first activation invites those who were its administrators
     const invites = awaitsFirstActivation(church);
 
-    const setActive = (active: boolean) =>
+    async function setActive(active: boolean) {
+        const result = await setChurchActiveAction(church.id, active, church.updatedAt);
+        const done = !active ? "deactivated" : invites ? "importedActivated" : "reactivated";
+        if (result.ok) toast.success(t(done, { name: church.name }));
+        return result;
+    }
+    const activate = () =>
         startTransition(async () => {
-            const result = await setChurchActiveAction(church.id, active, church.updatedAt);
-            const done = !active ? "deactivated" : invites ? "importedActivated" : "reactivated";
-            if (result.ok) toast.success(t(done, { name: church.name }));
-            else toast.error(result.error);
+            const result = await setActive(true);
+            if (!result.ok) toast.error(result.error);
         });
 
-    async function remove(values: DeleteChurchInput) {
-        const result = await deleteChurchAction(church.id, values);
-        if (!result.ok) {
-            for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
-                form.setError(field as keyof DeleteChurchInput, { message: messages?.[0] });
-            }
-            toast.error(result.error);
-            return;
-        }
-        toast.success(t("deleted", { name: church.name }));
-        setDeleteOpen(false);
+    async function remove(name: string) {
+        const result = await deleteChurchAction(church.id, { name });
+        if (result.ok) toast.success(t("deleted", { name: church.name }));
+        return result;
     }
 
     return (
@@ -73,17 +61,10 @@ export function ChurchActions({ church }: ChurchActionsProps) {
                     {church.active ? (
                         <DropdownMenuItem onClick={confirmDeactivate.show}>{t("deactivate")}</DropdownMenuItem>
                     ) : (
-                        <DropdownMenuItem onClick={() => setActive(true)}>
-                            {t(invites ? "activateImported" : "reactivate")}
-                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={activate}>{t(invites ? "activateImported" : "reactivate")}</DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => {
-                            form.reset();
-                            setDeleteOpen(true);
-                        }}>
+                    <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
                         {t("delete")}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
@@ -96,37 +77,18 @@ export function ChurchActions({ church }: ChurchActionsProps) {
                 confirmLabel={t("deactivate")}
                 onConfirm={() => setActive(false)}
             />
-            <Dialog open={deleteOpen} onOpenChange={setDeleteOpen}>
-                <DialogContent>
-                    <form method="post" onSubmit={form.handleSubmit(remove)} noValidate className="grid gap-4">
-                        <DialogHeader>
-                            <DialogTitle>{t("deleteTitle", { name: church.name })}</DialogTitle>
-                            <DialogDescription>{t("deleteDescription")}</DialogDescription>
-                        </DialogHeader>
-                        <Controller
-                            name="name"
-                            control={form.control}
-                            render={({ field, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                    <FieldLabel htmlFor={`delete-${church.id}`}>{t("deleteConfirmLabel")}</FieldLabel>
-                                    <Input {...field} id={`delete-${church.id}`} autoComplete="off" aria-invalid={fieldState.invalid} />
-                                    <FieldDescription>{t("deleteConfirmHint", { name: church.name })}</FieldDescription>
-                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                </Field>
-                            )}
-                        />
-                        <DialogFooter>
-                            {/* The service checks the name too: this only saves a round trip */}
-                            <Button
-                                type="submit"
-                                variant="destructive"
-                                disabled={form.formState.isSubmitting || typed.trim() !== church.name}>
-                                {form.formState.isSubmitting ? t("deleting") : t("deleteForGood")}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </DialogContent>
-            </Dialog>
+            <TypedConfirmDialog
+                open={confirmDelete.open}
+                onOpenChange={confirmDelete.onOpenChange}
+                title={t("deleteTitle", { name: church.name })}
+                description={t("deleteDescription")}
+                expected={church.name}
+                label={t("deleteConfirmLabel")}
+                hint={t("deleteConfirmHint", { name: church.name })}
+                confirmLabel={t("deleteForGood")}
+                pendingLabel={t("deleting")}
+                onConfirm={remove}
+            />
         </>
     );
 }

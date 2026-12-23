@@ -12,7 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { PersonSearch } from "./person-search";
-import { ifMatch, knowledgeRequest, useRefusal, type KnowledgeCategory } from "./knowledge-api";
+import type { ConfirmResult } from "@/hooks/use-confirm";
+import { ifMatch, knowledgeRequest, useRefusal, useRefusalText, type KnowledgeCategory } from "./knowledge-api";
 
 export type KnowledgeDelegate = z.infer<typeof delegateView>;
 type HistoryEntry = z.infer<typeof knowledgeHistoryEntry>;
@@ -37,6 +38,7 @@ export function KnowledgeDelegates({
 }) {
     const t = useTranslations("Knowledge");
     const refuse = useRefusal();
+    const refusalText = useRefusalText();
     const [adding, setAdding] = useState(false);
     const [withdraw, setWithdraw] = useState<KnowledgeDelegate>();
     const titles = new Map(categories.map((category) => [category.id, category.title]));
@@ -51,15 +53,15 @@ export function KnowledgeDelegates({
         if (result.ok) onChanged();
         else refuse(result.code);
     }
-    async function confirmWithdraw() {
-        if (!withdraw) return;
+    async function confirmWithdraw(): Promise<ConfirmResult> {
+        if (!withdraw) return { ok: true };
         const result = await knowledgeRequest(`${root}delegates/${withdraw.id}`, {
             method: "DELETE",
             headers: ifMatch(withdraw.updatedAt),
         });
-        setWithdraw(undefined);
-        if (result.ok) onChanged();
-        else refuse(result.code);
+        if (!result.ok) return { ok: false, error: refusalText(result.code) };
+        onChanged();
+        return { ok: true };
     }
 
     const columns: DataTableColumn<KnowledgeDelegate>[] = [

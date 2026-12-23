@@ -33,18 +33,20 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     }
 
     async function change() {
-        if (!confirming) return;
-        const result = await changeChurchSlugAction(church.id, { slug: confirming }, church.version);
-        setConfirming(null);
+        const result = await changeChurchSlugAction(church.id, { slug: confirming ?? "" }, church.version);
         if (!result.ok) {
             const [message] = result.fieldErrors?.slug ?? [];
-            if (message) form.setError("slug", { message });
-            toast.error(result.error);
-            return;
+            if (message) {
+                // Another address has to be typed: back to the field, which says why
+                setConfirming(null);
+                form.setError("slug", { message });
+            }
+            return result;
         }
         toast.success(t("slugChanged", { url: `${appUrl}/${result.data.slug}` }));
         // The page lives at the new address now: the old one is gone
         router.replace(`/${result.data.slug}/settings`);
+        return result;
     }
 
     return (

@@ -7,6 +7,7 @@ import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
+import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { MinistryAppearance } from "@/features/ministries/schemas";
 import type { Conflict } from "@/features/schedules/schemas";
@@ -48,7 +49,7 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
     const router = useRouter();
-    const [pendingAction, setPendingAction] = useState<"accept" | "refuse" | null>(null);
+    const [pendingAction, setPendingAction] = useState<"accept" | "refuse">();
     const [isPending, startTransition] = useTransition();
 
     const requesterLabel = item.requesterName ?? swaps("nameUnavailable");
@@ -57,7 +58,6 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
         setPendingAction("accept");
         startTransition(async () => {
             const result = await acceptSwapAction(churchId, item.id);
-            setPendingAction(null);
             if (result.ok) {
                 toast.success(swaps("acceptedToast"));
                 router.refresh();
@@ -71,7 +71,6 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
         setPendingAction("refuse");
         startTransition(async () => {
             const result = await refuseSwapAction(churchId, item.id);
-            setPendingAction(null);
             if (result.ok) {
                 toast.success(swaps("refusedToast"));
                 router.refresh();
@@ -135,18 +134,27 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
 
             <div className="flex flex-wrap items-center gap-2">
                 {(item.canAccept || item.acceptBlocker) && (
-                    <Button type="button" size="sm" disabled={!item.canAccept || isPending} onClick={handleAccept}>
-                        {pendingAction === "accept"
-                            ? swaps("accepting")
-                            : item.kind === "swap"
-                              ? swaps("acceptSwap")
-                              : swaps("acceptHandover")}
-                    </Button>
+                    <PendingButton
+                        type="button"
+                        size="sm"
+                        pending={isPending && pendingAction === "accept"}
+                        pendingLabel={swaps("accepting")}
+                        disabled={!item.canAccept || isPending}
+                        onClick={handleAccept}>
+                        {item.kind === "swap" ? swaps("acceptSwap") : swaps("acceptHandover")}
+                    </PendingButton>
                 )}
                 {item.canRefuse && (
-                    <Button type="button" size="sm" variant="outline" disabled={isPending} onClick={handleRefuse}>
-                        {pendingAction === "refuse" ? swaps("refusing") : swaps("refuse")}
-                    </Button>
+                    <PendingButton
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        pending={isPending && pendingAction === "refuse"}
+                        pendingLabel={swaps("refusing")}
+                        disabled={isPending}
+                        onClick={handleRefuse}>
+                        {swaps("refuse")}
+                    </PendingButton>
                 )}
             </div>
         </li>
@@ -237,9 +245,8 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
                                 if (result.ok) {
                                     toast.success(swaps("withdrawnToast"));
                                     router.refresh();
-                                } else {
-                                    toast.error(result.error);
                                 }
+                                return result;
                             }}
                         />
                     </>

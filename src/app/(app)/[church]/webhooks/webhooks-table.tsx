@@ -17,6 +17,7 @@ import {
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { WebhookEndpoint } from "@/features/webhooks/schemas";
+import type { ActionResult } from "@/lib/action";
 import type { Paginated } from "@/lib/api/pagination";
 import { deleteWebhookAction, sendTestWebhookAction, updateWebhookAction } from "./actions";
 
@@ -47,12 +48,17 @@ function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; e
     const [pending, startTransition] = useTransition();
     const confirmDelete = useConfirmDialog();
 
-    const run = (action: () => Promise<{ ok: boolean; error?: string }>, success: string) =>
+    const run = (action: () => Promise<ActionResult>, success: string) =>
         startTransition(async () => {
             const result = await action();
             if (result.ok) toast.success(success);
             else toast.error(result.error);
         });
+    const remove = async () => {
+        const result = await deleteWebhookAction(church.id, endpoint.id);
+        if (result.ok) toast.success(t("deleted"));
+        return result;
+    };
 
     return (
         <>
@@ -94,7 +100,7 @@ function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; e
                 description={t("deleteDescription")}
                 confirmLabel={t("delete")}
                 destructive
-                onConfirm={() => run(() => deleteWebhookAction(church.id, endpoint.id), t("deleted"))}
+                onConfirm={remove}
             />
         </>
     );

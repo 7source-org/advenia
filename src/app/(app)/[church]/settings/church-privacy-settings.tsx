@@ -127,27 +127,26 @@ function AllConsentRequests({ churchId, requireConsent }: { churchId: string; re
     const [asked, setAsked] = useState<ConsentRecipients & { scope: ConsentRequestScope }>({ scope: "all", count: 0, digest: "" });
     const [pending, start] = useTransition();
 
-    /** Reads who would be messaged now; false when there is nothing to ask, told by a toast. */
+    /** Reads who would be messaged now, and asks about them unless there is nobody, told by a toast. */
     const prepare = async (scope: ConsentRequestScope) => {
         const result = await previewConsentRecipientsAction(churchId, scope);
-        if (!result.ok) toast.error(result.error);
-        else if (result.data.count === 0) toast.success(t("allQueued", { count: 0 }));
-        else {
-            setAsked({ scope, ...result.data });
-            return true;
-        }
-        return false;
+        if (!result.ok) return result;
+        if (result.data.count === 0) toast.success(t("allQueued", { count: 0 }));
+        else setAsked({ scope, ...result.data });
+        confirm.onOpenChange(result.data.count > 0);
+        return result;
     };
     const ask = (scope: ConsentRequestScope) =>
         start(async () => {
-            if (await prepare(scope)) confirm.show();
+            const result = await prepare(scope);
+            if (!result.ok) toast.error(result.error);
         });
     const send = async () => {
         const result = await requestConsentInBulkAction(churchId, asked.scope, asked.digest);
-        if (result.ok) return void toast.success(t("allQueued", { count: result.data.count }));
-        if (result.code !== "STALE_RESOURCE") return void toast.error(result.error);
-        toast.error(t("recipientsChanged"));
-        if (await prepare(asked.scope)) return false;
+        if (result.ok) toast.success(t("allQueued", { count: result.data.count }));
+        if (result.ok || result.code !== "STALE_RESOURCE") return result;
+        const now = await prepare(asked.scope);
+        return now.ok ? { ok: false as const, error: t("recipientsChanged") } : now;
     };
 
     return (

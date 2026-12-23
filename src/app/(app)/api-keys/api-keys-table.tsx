@@ -88,7 +88,7 @@ function RevokeButton({ id, name }: { id: string; name: string | null }) {
                 onConfirm={async () => {
                     const result = await revokeApiKeyAction(id);
                     if (result.ok) toast.success(t("revoked"));
-                    else toast.error(result.error);
+                    return result;
                 }}
             />
         </>
