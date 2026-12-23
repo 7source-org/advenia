@@ -2,8 +2,8 @@ import { type APIRequestContext, type Browser, type BrowserContextOptions, expec
 
 export type TestUser = { name: string; email: string; password: string };
 
-/** The e-mails `newUserContext` makes up. */
-const TEST_EMAIL = /^user-\d+-[a-z\d]+@example\.com$/;
+/** The e-mails of the logins tests promote: `newUserContext`'s, and the invited "First" of api-robustness.spec.ts. */
+const TEST_EMAIL = /^(user-\d+-[a-z\d]+|first-\d+)@example\.com$/;
 
 /**
  * Signs up a brand-new user in a fresh browser context (already signed in). Use it for tests that change
@@ -54,14 +54,16 @@ export async function newInstanceAdministrator(request: APIRequestContext, brows
  * e-mailed what concerns the Instance, so hundreds held the shared admin's e-mail in the queue for minutes.
  */
 export async function demoteTestAdministrators(admin: APIRequestContext) {
-    for (;;) {
-        const response = await admin.get("/api/v1/users?role=admin&search=user-&pageSize=100");
-        expect(response.status()).toBe(200);
-        const { data } = (await response.json()) as { data: { id: string; email: string }[] };
-        const left = data.filter(({ email }) => TEST_EMAIL.test(email));
-        if (!left.length) return;
-        for (const { id } of left) {
-            expect((await admin.patch(`/api/v1/users/${id}`, { data: { role: "user" } })).status()).toBe(200);
+    for (const prefix of ["user-", "first-"]) {
+        for (;;) {
+            const response = await admin.get(`/api/v1/users?role=admin&search=${prefix}&pageSize=100`);
+            expect(response.status()).toBe(200);
+            const { data } = (await response.json()) as { data: { id: string; email: string }[] };
+            const left = data.filter(({ email }) => TEST_EMAIL.test(email));
+            if (!left.length) break;
+            for (const { id } of left) {
+                expect((await admin.patch(`/api/v1/users/${id}`, { data: { role: "user" } })).status()).toBe(200);
+            }
         }
     }
 }

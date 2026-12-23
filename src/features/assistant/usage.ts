@@ -280,6 +280,7 @@ async function tell(tx: Tx, churchId: string, events: BudgetEvent[]) {
         // eslint-disable-next-line advenia/no-query-in-loop -- at most three events per call
         await audit({ action: "church.assistant-budget-alerted", entity: "church", entityId: churchId, churchId, metadata: event }, tx);
         if (event.event === "threshold" || event.event === "knowledge") continue;
+        // At a lower priority than the queue's other e-mails: many administrators must not hold back a person's invitation
         await enqueueMany(
             "email.send",
             administrators.map(({ email, locale }) => ({
@@ -289,6 +290,7 @@ async function tell(tx: Tx, churchId: string, events: BudgetEvent[]) {
                 props: { church: church.name, event: event.event, url: `${env.NEXT_PUBLIC_APP_URL}/churches/ai/usage` },
             })),
             transactionJobOptions(tx),
+            { priority: -1 },
         );
     }
 }

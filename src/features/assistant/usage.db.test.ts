@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { answers, assistantInstance, assistantPerson, collect, ended } from "@test/db/assistant";
 import { queuedEmails } from "@test/db/emails";
-import { linkLogin } from "@test/db/factories";
+import { createLogin, linkLogin } from "@test/db/factories";
 import { resolveChurchContext } from "@/features/churches/service";
 import { db } from "@/lib/db";
+import { queueEmail } from "@/lib/email";
+import { getBoss } from "@/lib/jobs";
 import { invoke, ProviderError, stream, type AIResult } from "@/lib/integrations/ai/client";
 import { readAI } from "./config";
 import { recordUsage } from "./usage";
@@ -77,6 +79,33 @@ it("keeps counting known charges through a reporting gap, alerts once and suspen
     });
     expect(await ask(person)).toMatchObject({ status: 403, code: "AI_BUDGET_SUSPENDED" });
     expect((await subjects()).filter(([, , event]) => event === "suspended")).toHaveLength(2);
+});
+
+it("lets a person's own e-mail go before the alerts to every Instance administrator, and still queues them all", async () => {
+    await chargedInstance({
+        op: "configure",
+        usage: { currency: "BRL", limits: { tokens: null, amount: 100, alerts: [], suspend: true } },
+    });
+    const others = [];
+    for (let i = 0; i < 12; i++) others.push(await createLogin({ role: "admin" }));
+    const person = await assistantPerson();
+    reporting({ tokens: 10 });
+    await ask(person);
+    await queueEmail({
+        template: "church-invite",
+        to: "invited@example.com",
+        locale: "en",
+        props: { name: "Bia", church: "Central", inviter: "Ana", url: "https://example.com/i/1" },
+    });
+
+    // As the worker takes them: one at a time
+    const boss = await getBoss();
+    const [next] = await boss.fetch<{ template: string; to: string }>("email.send");
+    expect(next!.data).toMatchObject({ template: "church-invite", to: "invited@example.com" });
+    const taken = await boss.fetch<{ template: string; to: string }>("email.send", { batchSize: 100 });
+    const alerted = taken.filter(({ data }) => data.template === "assistant-budget-alert").map(({ data }) => data.to);
+    expect(alerted).toHaveLength(13); // the 12 and the one who configured the Instance
+    expect(alerted).toEqual(expect.arrayContaining(others.map(({ email }) => email)));
 });
 
 async function adminEmail(actor: { userId: string }) {

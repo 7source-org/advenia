@@ -38,6 +38,8 @@ test("Idempotency-Key replays an answer without a body, and only for the same re
     const other = await request.patch(`/api/v1/users/${second.id}`, { data, headers });
     expect(other.status()).toBe(422);
     expect(await (await request.get(`/api/v1/users/${second.id}`)).json()).toMatchObject({ role: "user" });
+    // Not left an Instance administrator, who is e-mailed what concerns the Instance
+    expect((await request.patch(`/api/v1/users/${first.id}`, { data: { role: "user" } })).status()).toBe(200);
 
     const upload = await request.post("/api/v1/uploads?fileName=note.txt", { data: "note", headers: { "Content-Type": "text/plain" } });
     const { id } = await upload.json();
