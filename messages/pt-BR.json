@@ -75,6 +75,10 @@
         "notFoundDescription": "O endereço acessado não existe ou foi removido.",
         "invalidData": "Dados inválidos",
         "internal": "Erro interno, tente novamente mais tarde",
+        "noConnection": "Sem conexão. Tente novamente.",
+        "appUpdated": "O Advenia foi atualizado enquanto esta página estava aberta. Recarregue para continuar.",
+        "reload": "Recarregar",
+        "signInAgain": "Entrar novamente",
         "codes": {
             "BAD_REQUEST": "Requisição inválida",
             "UNAUTHORIZED": "Sua sessão expirou, entre novamente",

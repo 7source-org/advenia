@@ -36,10 +36,15 @@ export type ActionResult<T = void> =
           details?: unknown;
       };
 
+/** The redirect of `requireSession`, by Next's digest: `NEXT_REDIRECT;<type>;<url>;<status>;`. */
+const isSignInRedirect = (error: unknown) =>
+    error instanceof Error && "digest" in error && /^NEXT_REDIRECT;[^;]*;\/sign-in;/.test(String(error.digest));
+
 /**
  * Runs the body of a Server Action, converting errors into the standard ActionResult:
  * ZodError → per-field errors, ApiError → translated `Errors.codes.<code>` (or its English message),
- * anything else → generic message + log. Messages come from the "Errors" namespace (user's language).
+ * expired session → `UNAUTHORIZED`, anything else → generic message + log. Messages come from the "Errors" namespace
+ * (user's language).
  *
  * @example
  * // Server Actions are thin adapters over the feature service (the API route calls the same service)
@@ -55,7 +60,9 @@ export async function runAction<T>(fn: () => Promise<T>, options: ActionOptions 
     try {
         if (options.rateLimit !== false) await consumeActionLimit(options.rateLimit ?? ACTION_RATE_LIMIT);
         return { ok: true, data: await fn() };
-    } catch (error) {
+    } catch (thrown) {
+        // A page sends whoever is signed out to sign in (`requireSession`); an action answers, so what was typed stays
+        const error = isSignInRedirect(thrown) ? ApiError.unauthorized() : thrown;
         // Next's redirect()/notFound() work by throwing — they must propagate
         if (error instanceof Error && "digest" in error && String(error.digest).startsWith("NEXT_")) {
             throw error;

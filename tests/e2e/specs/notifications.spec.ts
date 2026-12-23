@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
+import { withoutConnection } from "../setup/lost-connection";
 import { countEmails, waitForEmail } from "../setup/mailpit";
 import { publishAssignments, waitForUnread } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
@@ -264,12 +265,16 @@ test("a Person without a login confirms and declines from Response links, and is
         await expect(page.getByRole("heading", { level: 1, name: "Your Assignment" })).toBeVisible();
         await expect(page.getByText("Saturday, November 4")).toBeVisible();
         await expect(page.getByText("Not answered yet")).toBeVisible();
+        await withoutConnection(page, () => page.getByRole("button", { name: "Confirm" }).click());
+        await expect(page.getByText("Saturday, November 4")).toBeVisible();
         await page.getByRole("button", { name: "Confirm" }).click();
         await expect(page.getByRole("status")).toHaveText("Thank you! Your Assignment is confirmed.");
 
         await page.goto(second!.url);
         await page.getByRole("button", { name: "Decline" }).click();
-        await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        const decline = page.getByRole("alertdialog").getByRole("button", { name: "Decline" });
+        await withoutConnection(page, () => decline.click());
+        await decline.click();
         await expect(page.getByRole("status")).toHaveText("Your answer was recorded: you declined this Assignment.");
 
         // A rescheduled Service: the old link shows the new hours and asks again

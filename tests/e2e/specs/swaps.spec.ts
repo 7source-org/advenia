@@ -2,8 +2,9 @@ import { type APIRequestContext, type Browser, type Page, expect, test } from "@
 import { versesIn } from "../../helpers/verses";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
+import { withoutConnection } from "../setup/lost-connection";
 import { waitForEmail } from "../setup/mailpit";
-import { newUserContext } from "../setup/users";
+import { newUserContext, setSessionExpiry } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
@@ -459,6 +460,103 @@ test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ re
         await alicePage.getByRole("button", { name: "Withdraw request" }).click();
         await expect(alicePage.getByText("Request withdrawn.")).toBeVisible();
         await expect(alicePage.getByText("Withdrawn", { exact: true }).first()).toBeVisible();
+    } finally {
+        await f.close();
+    }
+});
+
+test("keeps the page and the answer when the connection, the version or the session is gone", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const propose = async (data: object) => {
+            const response = await f.alice.context.request.post(`${f.base}/swaps`, { data });
+            expect(response.status()).toBe(201);
+            return (await response.json()) as { id: string };
+        };
+        await propose({
+            kind: "swap",
+            requesterAssignmentId: f.aliceAssign1.id,
+            requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+            targetAssignmentId: f.bobAssign2.id,
+            targetSchedulePublishedAt: f.s2.schedule.publishedAt,
+        });
+        const handover = await propose({
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssign3.id,
+            requesterSchedulePublishedAt: f.s3.schedule.publishedAt,
+            recipientPersonId: f.carolId,
+            reason: "Out of town",
+        });
+
+        // Home, on a page older than the server, then offline
+        const bobPage = await f.bob.context.newPage();
+        const home = `/${f.church.slug}`;
+        await bobPage.goto(home);
+        const accept = bobPage.getByRole("button", { name: "Accept swap" });
+        await bobPage.route(`**${home}`, (route) =>
+            route.request().method() === "POST"
+                ? route.fulfill({ status: 404, headers: { "x-nextjs-action-not-found": "1" }, body: "Server action not found." })
+                : route.continue(),
+        );
+        await accept.click();
+        await expect(bobPage.getByText("Advenia was updated while this page was open.")).toBeVisible();
+        await bobPage.unroute(`**${home}`);
+        const reloaded = bobPage.waitForEvent("load");
+        await bobPage.getByRole("button", { name: "Reload" }).click();
+        await reloaded;
+        await withoutConnection(bobPage, () => accept.click());
+        await accept.click();
+        await expect(bobPage.getByText("Request accepted. The Schedule has been updated.")).toBeVisible();
+
+        // Swaps, refusing a request with its reason: offline, then with the session expired
+        const carolPage = await f.carol.context.newPage();
+        await carolPage.goto(`/${f.church.slug}/swaps?request=${handover.id}`);
+        const refuse = carolPage.getByRole("button", { name: "Refuse" });
+        await withoutConnection(carolPage, () => refuse.click());
+        await expect(carolPage.getByText("Out of town")).toBeVisible();
+        await setSessionExpiry(f.carol.context, "expired");
+        await refuse.click();
+        const signInAgain = carolPage.getByRole("link", { name: "Sign in again" });
+        await expect(signInAgain).toBeVisible();
+        await expect(carolPage.getByText("Out of town")).toBeVisible();
+
+        // In the other tab; the first one goes on where it was
+        const tabOpened = carolPage.waitForEvent("popup");
+        await signInAgain.click();
+        const tab = await tabOpened;
+        await tab.getByLabel("Email").fill(f.carol.user.email);
+        await tab.getByLabel("Password").fill(f.carol.user.password);
+        await tab.getByRole("button", { name: "Sign in", exact: true }).click();
+        await expect(tab).toHaveURL(new RegExp(`/${f.church.slug}$`));
+        await tab.close();
+        await refuse.click();
+        await expect(carolPage.getByText("Request refused.")).toBeVisible();
+    } finally {
+        await f.close();
+    }
+});
+
+test("keeps a request being written without connection and after the browser dropped the session", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const page = await f.alice.context.newPage();
+        await page.goto(`/${f.church.slug}/swaps`);
+        await page.getByRole("button", { name: "New request" }).click();
+        await page.getByRole("button", { name: /Bob Swap/ }).click();
+        const reason = page.getByLabel("Reason (optional)");
+        await reason.fill("Out of town that Sabbath");
+        const send = page.getByRole("button", { name: "Send request" });
+        await withoutConnection(page, () => send.click());
+        await expect(reason).toHaveValue("Out of town that Sabbath");
+
+        await f.alice.context.clearCookies();
+        await send.click();
+        await expect(page.getByRole("link", { name: "Sign in again" })).toBeVisible();
+        await expect(reason).toHaveValue("Out of town that Sabbath");
     } finally {
         await f.close();
     }

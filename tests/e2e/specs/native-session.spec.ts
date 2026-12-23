@@ -1,30 +1,14 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { expect, test, type BrowserContext } from "@playwright/test";
-import { newUserContext, signedInContext } from "../setup/users";
+import { expect, test } from "@playwright/test";
+import { newUserContext, setSessionExpiry, signedInContext } from "../setup/users";
 
 const me = "/api/v1/me";
 const current = me + "/sessions/current";
 const expo = { "expo-origin": "advenia://", "x-skip-oauth-proxy": "true" };
 
-async function seed(context: BrowserContext, state: "due" | "expired") {
-    const sessions = await (await context.request.get(me + "/sessions")).json();
-    const { id } = sessions.find((s: { current: boolean }) => s.current);
-    await promisify(execFile)(process.execPath, [
-        "--env-file-if-exists=.env",
-        "--import",
-        "tsx",
-        "tests/e2e/setup/session-expiry.ts",
-        id,
-        state,
-    ]);
-    return (await context.cookies()).map((c) => c.name + "=" + c.value).join("; ");
-}
-
 test("Expo renews a seeded session, restarts and ends only this device", async ({ browser, baseURL }) => {
     const { context, user } = await newUserContext(browser, baseURL!);
     const web = await signedInContext(browser, baseURL!, user);
-    const cookie = await seed(context, "due");
+    const cookie = await setSessionExpiry(context, "due");
     await context.close();
     const url = baseURL + me;
     const headers = { ...expo, cookie };
@@ -76,7 +60,7 @@ test("Expo renews a seeded session, restarts and ends only this device", async (
 
 test("expired Expo sessions lose access and deleting an account requires confirmation", async ({ browser, baseURL }) => {
     const { context, user } = await newUserContext(browser, baseURL!);
-    const expired = await seed(context, "expired");
+    const expired = await setSessionExpiry(context, "expired");
     expect((await fetch(baseURL + me, { headers: { ...expo, cookie: expired } })).status).toBe(401);
     expect((await fetch(baseURL + me + "/reminders", { headers: { ...expo, cookie: expired } })).status).toBe(401);
     const active = await signedInContext(browser, baseURL!, user);

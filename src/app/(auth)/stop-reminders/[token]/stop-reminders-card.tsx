@@ -1,22 +1,24 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { StopReminders } from "@/features/stop-reminders/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { confirmStopRemindersAction } from "./actions";
 
 /** Whose reminders the link stops; only the button turns them off (opening the link changes nothing). */
 export function StopRemindersCard({ token, initial }: { token: string; initial: StopReminders }) {
     const t = useTranslations("StopReminders");
+    const call = useServerAction();
     const [view, setView] = useState(initial);
     const [pending, start] = useTransition();
     const confirm = () =>
         start(async () => {
-            const result = await confirmStopRemindersAction(token);
+            const result = await call(confirmStopRemindersAction, token);
             if (!result.ok) {
-                toast.error(result.error);
+                toastFailure(result);
                 return;
             }
             setView(result.data);

@@ -43,8 +43,11 @@ export function proxy(request: NextRequest) {
 
     // Optimistic redirect (only checks the cookie, no database hit). The real session
     // validation happens in the authenticated area layout (requireSession).
+    // A Server Action goes on and answers `UNAUTHORIZED` itself (runAction): redirected, it would reach a page that does not
+    // know it, which reads as "Advenia was updated", and the person would lose what they typed.
+    const isAction = request.method === "POST" && request.headers.has("next-action");
     const isPage = !pathname.startsWith("/api/") && !matches(pathname, API_DOCS_PATHS);
-    if (isPage && !matches(pathname, PUBLIC_PAGES) && !PUBLIC_CHURCH_PAGE.test(pathname) && !getSessionCookie(request)) {
+    if (isPage && !isAction && !matches(pathname, PUBLIC_PAGES) && !PUBLIC_CHURCH_PAGE.test(pathname) && !getSessionCookie(request)) {
         const url = new URL("/sign-in", request.url);
         url.searchParams.set("callbackUrl", pathname + search);
         return NextResponse.redirect(url);

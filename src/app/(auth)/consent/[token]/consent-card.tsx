@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -10,6 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
 import type { ConsentPage, WhatsAppAuthorization } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { answerConsentAction, authorizeRequestedWhatsAppAction } from "./actions";
 type ConsentCardProps = {
     token: string;
@@ -20,6 +22,7 @@ type ConsentCardProps = {
 };
 export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardProps) {
     const t = useTranslations("Consent");
+    const call = useServerAction();
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [pending, start] = useTransition();
     const [confirming, setConfirming] = useState(false);
@@ -35,7 +38,8 @@ export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardP
         }
     };
     const submit = async (give: boolean) => {
-        const result = await answerConsentAction(
+        const result = await call(
+            answerConsentAction,
             token,
             { language: data.notice.language, version: data.notice.version, guardianConfirmed },
             give,
@@ -46,7 +50,7 @@ export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardP
     const give = () =>
         start(async () => {
             const result = await submit(true);
-            if (!result.ok) toast.error(result.error);
+            if (!result.ok) toastFailure(result);
         });
     return (
         <Card className="w-full">

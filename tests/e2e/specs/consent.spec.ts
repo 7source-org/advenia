@@ -2,6 +2,7 @@ import { newUserContext } from "../setup/users";
 import { expect, test } from "@playwright/test";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
+import { withoutConnection } from "../setup/lost-connection";
 import { waitForEmail } from "../setup/mailpit";
 
 async function readyChurch(...args: Parameters<typeof churchRunByNewLogin>) {
@@ -299,6 +300,8 @@ test("A Guardian receives and confirms a minor's consent request", async ({ requ
     await expect(consent).toBeDisabled();
     await page.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
     await expectAccessible(page);
+    await withoutConnection(page, () => consent.click());
+    await expect(page.getByRole("checkbox", { name: "I confirm I am their Guardian" })).toBeChecked();
     await consent.click();
     await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
     expect(

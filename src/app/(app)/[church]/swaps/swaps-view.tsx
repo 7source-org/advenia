@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { formatServiceHours } from "@/components/format-service-hours";
 import { Badge } from "@/components/ui/badge";
 import { PendingButton } from "@/components/pending-button";
@@ -34,6 +35,7 @@ import {
     type SwapScope,
     type SwapStatusFilter,
 } from "@/features/swaps/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { cn } from "@/lib/utils";
 import { MyConflictList } from "../schedules/conflict-list";
 import { acceptSwapAction, createSwapAction, loadSwapOptionsAction, refuseSwapAction, withdrawSwapAction } from "./actions";
@@ -390,6 +392,7 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
     const t = useTranslations("Swaps");
     const services = useTranslations("Services");
     const format = useFormatter();
+    const call = useServerAction();
     const [pendingAction, setPendingAction] = useState<"accept" | "refuse" | "withdraw" | null>(null);
 
     const requesterName = partyName(t, request.requester, request.requesterAwaitingConsent);
@@ -400,15 +403,15 @@ function SwapDetailPane({ churchId, request, onUpdated }: { churchId: string; re
         try {
             const result =
                 action === "accept"
-                    ? await acceptSwapAction(churchId, request.id)
+                    ? await call(acceptSwapAction, churchId, request.id)
                     : action === "refuse"
-                      ? await refuseSwapAction(churchId, request.id)
-                      : await withdrawSwapAction(churchId, request.id);
+                      ? await call(refuseSwapAction, churchId, request.id)
+                      : await call(withdrawSwapAction, churchId, request.id);
             if (result.ok) {
                 toast.success(action === "accept" ? t("acceptedToast") : action === "refuse" ? t("refusedToast") : t("withdrawnToast"));
                 onUpdated();
             } else {
-                toast.error(result.error);
+                toastFailure(result);
             }
         } finally {
             setPendingAction(null);
@@ -617,6 +620,7 @@ function InlineSwapComposer({
     const common = useTranslations("Common");
     const format = useFormatter();
 
+    const call = useServerAction();
     const assignmentSelectId = useId();
     const reasonFieldId = useId();
 
@@ -642,18 +646,18 @@ function InlineSwapComposer({
     useEffect(() => {
         if (activeSourceId === null) return;
         let cancelled = false;
-        loadSwapOptionsAction(churchId, activeSourceId).then((result) => {
+        call(loadSwapOptionsAction, churchId, activeSourceId).then((result) => {
             if (cancelled) return;
             if (result.ok) setOptionsState({ assignmentId: activeSourceId, data: result.data });
             else {
                 setOptionsState({ assignmentId: activeSourceId, data: null });
-                toast.error(result.error);
+                toastFailure(result);
             }
         });
         return () => {
             cancelled = true;
         };
-    }, [churchId, activeSourceId]);
+    }, [call, churchId, activeSourceId]);
 
     const selectedSwapTarget = options?.swapTargets.find((item) => item.assignmentId === targetAssignmentId) ?? null;
     // Sending the request takes the Assignment out of the list, which is no news to whoever is sending it.
@@ -692,12 +696,12 @@ function InlineSwapComposer({
                           recipientPersonId: selectedHandoverRecipient!.personId,
                           reason: reason.trim() || null,
                       };
-            const result = await createSwapAction(churchId, payload);
+            const result = await call(createSwapAction, churchId, payload);
             if (result.ok) {
                 toast.success(t("createdToast"));
                 onCreated(result.data);
             } else {
-                toast.error(result.error);
+                toastFailure(result);
             }
         });
     }

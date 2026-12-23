@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth/client";
+import { authClient, isLostRequest } from "@/lib/auth/client";
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/lib/auth/schemas";
 
 /** The window of the server's limit on these requests, for a refusal that does not say how long is left. */
@@ -18,6 +18,7 @@ const RETRY_AFTER_SECONDS = 60;
 
 export function ForgotPasswordForm() {
     const t = useTranslations("ForgotPassword");
+    const tErrors = useTranslations("Errors");
     const tValidation = useTranslations("Validation");
     const [sentTo, setSentTo] = useState<string | null>(null);
     const schema = useMemo(() => forgotPasswordSchema(tValidation), [tValidation]);
@@ -29,6 +30,7 @@ export function ForgotPasswordForm() {
             { email, redirectTo: "/reset-password" },
             { onError: ({ response }) => void (retryAfter = Number(response.headers.get("x-retry-after")) || RETRY_AFTER_SECONDS) },
         );
+        if (error && isLostRequest(error)) return void toast.error(tErrors("noConnection"));
         // The server answers alike whether the account exists or not, refusals included (no user enumeration)
         if (error) return void toast.error(error.status === 429 ? t("tooManyRequests", { seconds: retryAfter }) : t("failed"));
         if (sentTo) toast.success(t("sentAgain"));

@@ -7,6 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -14,7 +15,8 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import type { InvitationDetails } from "@/features/persons/schemas";
-import { signOut } from "@/lib/auth/client";
+import { useServerAction } from "@/hooks/use-server-action";
+import { isLostRequest, signOut } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 import { acceptInvitationAction, declineInvitationAction } from "./actions";
 
@@ -53,9 +55,11 @@ type InvitationCardProps = {
  */
 export function InvitationCard({ token, invitation, signedInAs, signedInAsInvitee }: InvitationCardProps) {
     const t = useTranslations("Invitation");
+    const tErrors = useTranslations("Errors");
     const tValidation = useTranslations("Validation");
     const format = useFormatter();
     const router = useRouter();
+    const call = useServerAction();
     const [declined, setDeclined] = useState(false);
     const [confirmDecline, setConfirmDecline] = useState(false);
     const schema = useMemo(() => newPasswordSchema(tValidation), [tValidation]);
@@ -64,7 +68,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
     const [busy, setBusy] = useState(false);
 
     async function accept({ password }: Partial<NewPasswordInput> = {}) {
-        const result = await acceptInvitationAction(token, {
+        const result = await call(acceptInvitationAction, token, {
             password,
             ...(invitation.notice &&
                 !invitation.minor && { consent: { version: invitation.notice.version, language: invitation.notice.language } }),
@@ -76,7 +80,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
                 router.refresh();
                 return;
             }
-            toast.error(result.error);
+            toastFailure(result);
             return;
         }
         toast.success(t("accepted", { church: invitation.churchName }));
@@ -85,7 +89,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
     }
 
     async function decline() {
-        const result = await declineInvitationAction(token);
+        const result = await call(declineInvitationAction, token);
         if (result.ok) setDeclined(true);
         return result;
     }
@@ -104,7 +108,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
         try {
             const { error } = await signOut();
             if (error) {
-                toast.error(t("signOutFailed"));
+                toast.error(isLostRequest(error) ? tErrors("noConnection") : t("signOutFailed"));
                 return;
             }
             router.refresh();

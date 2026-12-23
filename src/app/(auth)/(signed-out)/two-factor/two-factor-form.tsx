@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth/client";
+import { authClient, isLostRequest } from "@/lib/auth/client";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
 
 /** The refusals that end the sign-in, by code: a wrong code answers 401 too, and may be typed again. */
@@ -18,6 +18,7 @@ const ENDED = { INVALID_TWO_FACTOR_COOKIE: "expired", TOO_MANY_ATTEMPTS_REQUEST_
 
 export function TwoFactorForm() {
     const t = useTranslations("TwoFactor");
+    const tErrors = useTranslations("Errors");
     const router = useRouter();
     const searchParams = useSearchParams();
     const [useBackupCode, setUseBackupCode] = useState(false);
@@ -32,6 +33,7 @@ export function TwoFactorForm() {
         const { error } = useBackupCode ? await authClient.twoFactor.verifyBackupCode(body) : await authClient.twoFactor.verifyTotp(body);
         setPending(false);
         if (error) {
+            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
             // The first step expired (10 minutes) or was used up by wrong codes: start over
             if (error.code && error.code in ENDED) {
                 toast.error(t(ENDED[error.code as keyof typeof ENDED]));

@@ -2,22 +2,24 @@
 
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import type { WhatsAppOptOut } from "@/features/whatsapp/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { confirmWhatsAppOptOutAction } from "./actions";
 
 export function WhatsAppOptOutCard({ token, initial }: { token: string; initial: WhatsAppOptOut }) {
     const t = useTranslations("WhatsAppOptOut");
+    const call = useServerAction();
     const [optedOut, setOptedOut] = useState(initial.optedOut);
     const [pending, start] = useTransition();
 
     function confirm() {
         start(async () => {
-            const result = await confirmWhatsAppOptOutAction(token);
+            const result = await call(confirmWhatsAppOptOutAction, token);
             if (result.ok) setOptedOut(result.data.optedOut);
-            else toast.error(t("failed"));
+            else toastFailure(result.code ? result : { error: t("failed") });
         });
     }
 

@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth/client";
+import { authClient, isLostRequest } from "@/lib/auth/client";
 
 // Two-factor authentication is Better Auth's own API (/api/auth/two-factor/*), called directly like sign-in and
 // change password. Every change asks for the password again.
@@ -27,6 +27,7 @@ const secretOf = (totpURI: string) => new URL(totpURI).searchParams.get("secret"
 
 export function TwoFactorCard({ enabled }: { enabled: boolean }) {
     const t = useTranslations("Settings");
+    const tErrors = useTranslations("Errors");
     const router = useRouter();
     const [step, setStep] = useState<Step>({ name: "idle" });
     const [password, setPassword] = useState("");
@@ -50,6 +51,7 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
                   ? await authClient.twoFactor.disable({ password })
                   : await authClient.twoFactor.generateBackupCodes({ password });
         setPending(false);
+        if (result.error && isLostRequest(result.error)) return void toast.error(tErrors("noConnection"));
         setPassword("");
         if (result.error) return void toast.error(result.error.status === 400 ? t("wrongPassword") : result.error.message);
 
@@ -73,7 +75,7 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
         setPending(true);
         const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
         setPending(false);
-        if (error) return void toast.error(t("twoFactorInvalidCode"));
+        if (error) return void toast.error(isLostRequest(error) ? tErrors("noConnection") : t("twoFactorInvalidCode"));
         toast.success(t("twoFactorEnabled"));
         setCode("");
         setStep({ name: "backup-codes", backupCodes: step.backupCodes });

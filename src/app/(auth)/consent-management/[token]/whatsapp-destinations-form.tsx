@@ -2,10 +2,12 @@
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import type { WhatsAppDestinations } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { chooseWhatsAppDestinationsAction } from "./actions";
 
 const choices = ["minor", "guardian"] as const;
@@ -14,13 +16,14 @@ const choices = ["minor", "guardian"] as const;
 export function WhatsAppDestinationsForm({ token, name, initial }: { token: string; name: string; initial: WhatsAppDestinations }) {
     const t = useTranslations("ConsentManagement");
     const consent = useTranslations("Consent");
+    const call = useServerAction();
     const [choice, setChoice] = useState(initial);
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
     const [pending, start] = useTransition();
     const save = () =>
         start(async () => {
-            const result = await chooseWhatsAppDestinationsAction(token, { ...choice, guardianConfirmed });
-            if (!result.ok) return void toast.error(result.error);
+            const result = await call(chooseWhatsAppDestinationsAction, token, { ...choice, guardianConfirmed });
+            if (!result.ok) return void toastFailure(result);
             setChoice(result.data);
             toast.success(t("whatsAppSaved"));
         });

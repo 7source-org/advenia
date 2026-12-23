@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
-import { signOut } from "@/lib/auth/client";
+import { isLostRequest, signOut } from "@/lib/auth/client";
 import type { Role } from "@/lib/auth/permissions";
 
 export type SessionUser = { name: string; email: string; image?: string | null; role: Role };
@@ -71,7 +71,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
                     confirmLabel={t("signOut")}
                     onConfirm={async () => {
                         const { error } = await signOut();
-                        if (error) return { ok: false, error: errors("internal") };
+                        if (error) return { ok: false, error: errors(isLostRequest(error) ? "noConnection" : "internal") };
                         router.replace("/sign-in");
                         router.refresh();
                         return { ok: true };

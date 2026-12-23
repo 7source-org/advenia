@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { signIn } from "@/lib/auth/client";
+import { isLostRequest, signIn } from "@/lib/auth/client";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
 import { type SignInInput, signInSchema } from "@/lib/auth/schemas";
 import type { SocialProvider } from "@/lib/auth/constants";
@@ -22,6 +22,7 @@ const providerLabel = { google: "continueWithGoogle", microsoft: "continueWithMi
 
 export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) {
     const t = useTranslations("SignIn");
+    const tErrors = useTranslations("Errors");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -39,9 +40,20 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
         if (socialError) toast.error(socialError === "signup_disabled" ? t("socialNoAccount") : t("socialFailed"));
     }, [socialError, t]);
 
+    // Only a failure comes back here: otherwise the client leaves for the provider's page
+    async function signInWith(provider: SocialProvider) {
+        const { error } = await signIn.social({
+            provider,
+            callbackURL: callbackUrl,
+            errorCallbackURL: `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}`,
+        });
+        if (error) toast.error(isLostRequest(error) ? tErrors("noConnection") : t("socialFailed"));
+    }
+
     async function onSubmit(values: SignInInput) {
         const { data, error } = await signIn.email(values);
         if (error) {
+            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
             const messages: Record<string, string> = {
                 EMAIL_NOT_VERIFIED: t("emailNotVerified"),
                 BANNED_USER: t("deactivated"),
@@ -111,17 +123,7 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
                                 <>
                                     <FieldSeparator>{t("orContinueWith")}</FieldSeparator>
                                     {socialProviders.map((provider) => (
-                                        <Button
-                                            key={provider}
-                                            type="button"
-                                            variant="outline"
-                                            onClick={() =>
-                                                signIn.social({
-                                                    provider,
-                                                    callbackURL: callbackUrl,
-                                                    errorCallbackURL: `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}`,
-                                                })
-                                            }>
+                                        <Button key={provider} type="button" variant="outline" onClick={() => signInWith(provider)}>
                                             {t(providerLabel[provider])}
                                         </Button>
                                     ))}

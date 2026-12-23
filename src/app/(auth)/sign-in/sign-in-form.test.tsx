@@ -1,6 +1,8 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
 import { renderWithIntl } from "@test/helpers/render";
 import { SignInForm } from "./sign-in-form";
 
@@ -12,7 +14,16 @@ vi.mock("next/navigation", () => ({
 }));
 
 const signInEmail = vi.fn();
-vi.mock("@/lib/auth/client", () => ({ signIn: { email: (...args: unknown[]) => signInEmail(...args) } }));
+const signInSocial = vi.fn();
+vi.mock("@/lib/auth/client", async (original) => ({
+    ...(await original<typeof import("@/lib/auth/client")>()),
+    signIn: { email: (...args: unknown[]) => signInEmail(...args), social: (...args: unknown[]) => signInSocial(...args) },
+}));
+/** What Better Auth's client answers for a request that never got through (`catchAllError`) */
+const lost = { data: null, error: { status: 500, statusText: "Fetch Error", message: "Fetch related error." } };
+
+// Sonner keeps its toasts outside React: one left open would show in the next test
+afterEach(() => void toast.dismiss());
 
 describe("SignInForm", () => {
     beforeEach(() => {
@@ -59,5 +70,41 @@ describe("SignInForm", () => {
         expect(screen.getByRole("button", { name: "Continue with Google" })).toBeInTheDocument();
         expect(screen.getByRole("button", { name: "Continue with GitHub" })).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "Continue with Microsoft" })).not.toBeInTheDocument();
+    });
+
+    it.each([
+        ["there is no connection", lost, "No connection. Try again."],
+        [
+            "the provider is refused",
+            { data: null, error: { status: 404, statusText: "" } },
+            "Could not sign in with that account. Try again.",
+        ],
+    ])("says so when %s on a social button", async (_case, answer, text) => {
+        signInSocial.mockResolvedValue(answer);
+        renderWithIntl(
+            <>
+                <SignInForm signUpEnabled socialProviders={["google"]} />
+                <Toaster theme="light" />
+            </>,
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Continue with Google" }));
+
+        expect(await screen.findByText(text)).toBeInTheDocument();
+    });
+
+    it("keeps the e-mail and the password when there is no connection", async () => {
+        signInEmail.mockResolvedValue(lost);
+        renderWithIntl(
+            <>
+                <SignInForm signUpEnabled socialProviders={[]} />
+                <Toaster theme="light" />
+            </>,
+        );
+        await userEvent.type(screen.getByLabelText("Email"), "admin@example.com");
+        await userEvent.type(screen.getByLabelText("Password"), "secret-password");
+        await userEvent.click(screen.getByRole("button", { name: "Sign in" }));
+
+        expect(await screen.findByText("No connection. Try again.")).toBeInTheDocument();
+        expect(screen.getByLabelText("Password")).toHaveValue("secret-password");
     });
 });

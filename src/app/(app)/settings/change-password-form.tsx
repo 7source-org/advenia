@@ -9,7 +9,7 @@ import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth/client";
+import { authClient, isLostRequest } from "@/lib/auth/client";
 import { type ChangePasswordInput, changePasswordSchema } from "@/lib/auth/schemas";
 
 const fields = [
@@ -21,6 +21,7 @@ const fields = [
 // Credentials are Better Auth's own API (/api/auth/*): the form calls it directly, like sign-in does.
 export function ChangePasswordForm() {
     const t = useTranslations("Settings");
+    const tErrors = useTranslations("Errors");
     const tValidation = useTranslations("Validation");
     const schema = useMemo(() => changePasswordSchema(tValidation), [tValidation]);
     const form = useForm<ChangePasswordInput>({
@@ -31,6 +32,7 @@ export function ChangePasswordForm() {
     async function onSubmit({ currentPassword, newPassword }: ChangePasswordInput) {
         const { error } = await authClient.changePassword({ currentPassword, newPassword, revokeOtherSessions: true });
         if (error) {
+            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
             if (error.code === "INVALID_PASSWORD") form.setError("currentPassword", { message: t("wrongPassword") });
             else toast.error(error.message);
             return;

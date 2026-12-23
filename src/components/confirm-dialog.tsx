@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import {
     AlertDialog,
@@ -12,7 +13,6 @@ import {
     AlertDialogHeader,
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { FieldError } from "@/components/ui/field";
 import { type ConfirmResult, useConfirm } from "@/hooks/use-confirm";
 
 type ConfirmDialogProps = {
@@ -44,7 +44,7 @@ export function ConfirmDialog({
     onConfirm,
 }: ConfirmDialogProps) {
     const t = useTranslations("Common");
-    const { pending, error, change, confirm } = useConfirm(open, onOpenChange);
+    const { pending, failure, change, confirm } = useConfirm(open, onOpenChange);
 
     return (
         <AlertDialog open={open} onOpenChange={change}>
@@ -53,7 +53,7 @@ export function ConfirmDialog({
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
                 </AlertDialogHeader>
-                <FieldError>{error}</FieldError>
+                <ActionFailure failure={failure} />
                 <AlertDialogFooter>
                     <AlertDialogCancel disabled={pending}>{t("cancel")}</AlertDialogCancel>
                     <PendingButton variant={destructive ? "destructive" : "default"} pending={pending} onClick={() => confirm(onConfirm)}>

@@ -8,6 +8,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
 import type { ConsentManagement, WhatsAppAuthorization } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { authorizeManagedWhatsAppAction, removeManagedDataAction, revokeManagedConsentAction } from "./actions";
 import { WhatsAppDestinationsForm } from "./whatsapp-destinations-form";
 export function ManagementCard({
@@ -22,6 +23,7 @@ export function ManagementCard({
     const t = useTranslations("ConsentManagement");
     const consent = useTranslations("Consent");
     const myChurches = useTranslations("MyChurches");
+    const call = useServerAction();
     const [dialog, setDialog] = useState<"revoke" | "remove" | null>(null);
     const [done, setDone] = useState<"revoked" | "removed" | null>(null);
     const church = data.notice.church.name;
@@ -76,7 +78,7 @@ export function ManagementCard({
                         description={t("revokeExplanation")}
                         destructive
                         onConfirm={async () => {
-                            const result = await revokeManagedConsentAction(token);
+                            const result = await call(revokeManagedConsentAction, token);
                             if (!result.ok) return result;
                             setDone("revoked");
                             return result;
@@ -92,7 +94,7 @@ export function ManagementCard({
                         hint={myChurches("typeName", { church })}
                         confirmLabel={t("remove")}
                         onConfirm={async (confirmation) => {
-                            const result = await removeManagedDataAction(token, { confirmation });
+                            const result = await call(removeManagedDataAction, token, { confirmation });
                             if (!result.ok) return result;
                             setDone("removed");
                             return result;

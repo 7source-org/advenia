@@ -1,7 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState, useTransition } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { assignmentRole } from "@/features/notifications/schemas";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { AssignmentResponse } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { answerResponseLinkAction } from "./actions";
 
 type ResponseCardProps = {
@@ -25,6 +26,7 @@ type ResponseCardProps = {
 /** One Assignment answered from a Response link: its details, then Confirm or Decline (declining asks first). */
 export function ResponseCard({ token, initial, when, deadline, welcome }: ResponseCardProps) {
     const t = useTranslations("ResponseLink");
+    const call = useServerAction();
     const [view, setView] = useState(initial);
     const [answered, setAnswered] = useState<"confirmed" | "declined" | null>(null);
     const [declining, setDeclining] = useState(false);
@@ -45,7 +47,7 @@ export function ResponseCard({ token, initial, when, deadline, welcome }: Respon
     }
 
     const answer = async (response: AssignmentResponse) => {
-        const result = await answerResponseLinkAction(token, response, { publishedAt: assignment.publishedAt.toISOString() });
+        const result = await call(answerResponseLinkAction, token, response, { publishedAt: assignment.publishedAt.toISOString() });
         if (!result.ok) return result;
         setView(result.data);
         setAnswered(result.data.assignment?.status === "declined" ? "declined" : "confirmed");
@@ -54,7 +56,7 @@ export function ResponseCard({ token, initial, when, deadline, welcome }: Respon
     const confirm = () =>
         start(async () => {
             const result = await answer("confirm");
-            if (!result.ok) toast.error(result.error);
+            if (!result.ok) toastFailure(result);
         });
     const role = assignmentRole(assignment);
 

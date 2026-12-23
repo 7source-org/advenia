@@ -53,13 +53,21 @@ describe("runAction", () => {
     });
 
     it("lets Next redirect/notFound propagate", async () => {
-        const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/sign-in" });
+        const redirect = Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;replace;/central;307;" });
 
         await expect(
             runAction(async () => {
                 throw redirect;
             }),
         ).rejects.toBe(redirect);
+    });
+
+    it("answers an expired session as a refusal, so the page and what was typed stay", async () => {
+        const result = await runAction(async () => {
+            throw Object.assign(new Error("NEXT_REDIRECT"), { digest: "NEXT_REDIRECT;push;/sign-in;307;" });
+        });
+
+        expect(result).toEqual({ ok: false, error: "Authentication required", code: "UNAUTHORIZED" });
     });
 
     it("limits every action per user, and lets an action use its own limit", async () => {

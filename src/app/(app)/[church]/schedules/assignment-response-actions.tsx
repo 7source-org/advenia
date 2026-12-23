@@ -3,10 +3,12 @@
 import { useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import type { ScheduleKey } from "@/features/schedules/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { respondToAssignmentAction } from "./actions";
 
 export function AssignmentResponseActions({
@@ -27,6 +29,7 @@ export function AssignmentResponseActions({
     onResponded?: () => void;
 }) {
     const t = useTranslations("Schedules");
+    const call = useServerAction();
     const [pending, start] = useTransition();
     const declineConfirm = useConfirmDialog();
 
@@ -34,12 +37,12 @@ export function AssignmentResponseActions({
 
     function confirmAssignment() {
         start(async () => {
-            const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "confirm", publishedAt);
+            const result = await call(respondToAssignmentAction, churchId, schedule, assignmentId, "confirm", publishedAt);
             if (result.ok) {
                 toast.success(t("assignmentConfirmedToast"));
                 onResponded?.();
             } else {
-                toast.error(result.error);
+                toastFailure(result);
             }
         });
     }
@@ -63,7 +66,7 @@ export function AssignmentResponseActions({
                         confirmLabel={t("decline")}
                         destructive
                         onConfirm={async () => {
-                            const result = await respondToAssignmentAction(churchId, schedule, assignmentId, "decline", publishedAt);
+                            const result = await call(respondToAssignmentAction, churchId, schedule, assignmentId, "decline", publishedAt);
                             if (result.ok) {
                                 toast.success(t("assignmentDeclinedToast"));
                                 onResponded?.();

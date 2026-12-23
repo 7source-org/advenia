@@ -135,6 +135,13 @@ export const auth = betterAuth({
                 throw ctx.redirect(`/settings?error=${error.code}`);
             }
         }),
+        // An expired session clears its cookie. In a Server Action, writing any cookie makes Next.js render the page again,
+        // which redirects to sign in and loses what was typed: the answer alone goes back, and the cookie goes later
+        after: createAuthMiddleware(async (ctx) => {
+            if (ctx.path === "/get-session" && !ctx.context.returned && ctx.headers?.has("next-action")) {
+                ctx.context.responseHeaders?.delete("set-cookie");
+            }
+        }),
     },
     // Built-in rate limit of the auth routes. Stored in the database so it holds across replicas (Kubernetes).
     // On in every environment (Better Auth's default is production only); RATE_LIMIT_ENABLED=false only for tests.

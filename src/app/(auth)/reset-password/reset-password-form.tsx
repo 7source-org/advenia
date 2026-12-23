@@ -11,7 +11,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient } from "@/lib/auth/client";
+import { authClient, isLostRequest } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 
 const fields = [
@@ -30,6 +30,7 @@ type ResetPasswordFormProps = {
 
 export function ResetPasswordForm({ token, invite, signedInAs, welcome }: ResetPasswordFormProps) {
     const t = useTranslations("ResetPassword");
+    const tErrors = useTranslations("Errors");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
     const [invalid, setInvalid] = useState(!token);
@@ -39,6 +40,7 @@ export function ResetPasswordForm({ token, invite, signedInAs, welcome }: ResetP
     async function onSubmit({ password }: NewPasswordInput) {
         const { error } = await authClient.resetPassword({ newPassword: password, token: token ?? "" });
         if (error) {
+            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
             setInvalid(true);
             return;
         }

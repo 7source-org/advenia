@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { signUp } from "@/lib/auth/client";
+import { isLostRequest, signUp } from "@/lib/auth/client";
 import { type SignUpInput, signUpSchema } from "@/lib/auth/schemas";
 
 const fields = [
@@ -23,6 +23,7 @@ const fields = [
 
 export function SignUpForm({ requireVerification }: { requireVerification: boolean }) {
     const t = useTranslations("SignUp");
+    const tErrors = useTranslations("Errors");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
     const schema = useMemo(() => signUpSchema(tValidation), [tValidation]);
@@ -34,6 +35,7 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
     async function onSubmit({ name, email, password }: SignUpInput) {
         const { error } = await signUp.email({ name, email, password });
         if (error) {
+            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
             toast.error(error.code === "USER_ALREADY_EXISTS" ? t("emailTaken") : t("failed"));
             return;
         }

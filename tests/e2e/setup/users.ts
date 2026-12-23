@@ -1,4 +1,6 @@
-import { type APIRequestContext, type Browser, type BrowserContextOptions, expect } from "@playwright/test";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { type APIRequestContext, type Browser, type BrowserContext, type BrowserContextOptions, expect } from "@playwright/test";
 
 export type TestUser = { name: string; email: string; password: string };
 
@@ -31,6 +33,21 @@ export async function signedInContext(browser: Browser, baseURL: string, user: T
     });
     expect(response.ok()).toBe(true);
     return context;
+}
+
+/** Makes the session of a context expired, or due for renewal, in the database. Returns its cookies, for calls without a browser. */
+export async function setSessionExpiry(context: BrowserContext, state: "due" | "expired") {
+    const sessions = await (await context.request.get("/api/v1/me/sessions")).json();
+    const { id } = sessions.find((s: { current: boolean }) => s.current);
+    await promisify(execFile)(process.execPath, [
+        "--env-file-if-exists=.env",
+        "--import",
+        "tsx",
+        "tests/e2e/setup/session-expiry.ts",
+        id,
+        state,
+    ]);
+    return (await context.cookies()).map((c) => c.name + "=" + c.value).join("; ");
 }
 
 /**

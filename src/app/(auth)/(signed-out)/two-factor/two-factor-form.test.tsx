@@ -53,6 +53,16 @@ describe("TwoFactorForm", () => {
         expect(replace).not.toHaveBeenCalled();
     });
 
+    it("says that there is no connection and stops verifying, with the code kept", async () => {
+        network.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        await sendBackupCode();
+
+        expect(toast.error).toHaveBeenCalledWith("No connection. Try again.");
+        expect(await screen.findByRole("button", { name: "Verify" })).toBeEnabled();
+        expect(screen.getByLabelText("Backup code")).toHaveValue("aaaaa-bbbbb");
+        expect(replace).not.toHaveBeenCalled();
+    });
+
     it("ends the sign-in when the challenge expired", async () => {
         answer(401, { code: "INVALID_TWO_FACTOR_COOKIE", message: "Invalid two factor cookie" });
         await sendBackupCode();

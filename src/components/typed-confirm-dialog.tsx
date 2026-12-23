@@ -2,10 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ConfirmResult, useConfirm } from "@/hooks/use-confirm";
 
@@ -59,7 +60,7 @@ export function TypedConfirmDialog({
     const id = useId();
     const [typed, setTyped] = useState("");
     // Typed anew each time: a name left from before would leave the act one click away
-    const { pending, error, change, confirm } = useConfirm(open, (next) => {
+    const { pending, failure, change, confirm } = useConfirm(open, (next) => {
         if (!next) setTyped("");
         onOpenChange(next);
     });
@@ -93,7 +94,7 @@ export function TypedConfirmDialog({
                         />
                         <FieldDescription id={`${id}-hint`}>{hint}</FieldDescription>
                     </Field>
-                    <FieldError>{error}</FieldError>
+                    <ActionFailure failure={failure} />
                     <DialogFooter className="gap-2">
                         <Button type="button" variant="outline" disabled={pending} onClick={() => change(false)}>
                             {t("cancel")}

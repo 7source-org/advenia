@@ -29,7 +29,7 @@ import { BudgetForm } from "@/components/assistant/budget-form";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
 import { RetentionForm } from "@/components/assistant/retention-form";
 import type { Paginated } from "@/lib/api/pagination";
-import { authClient } from "@/lib/auth/client";
+import { authClient, isLostRequest } from "@/lib/auth/client";
 
 type Access = z.infer<typeof assistantAccessSchema>;
 export function IdentityForm({
@@ -231,7 +231,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                     className="self-start"
                     onClick={async () => {
                         const result = await authClient.sendVerificationEmail({ email: unverified, callbackURL: "/settings/assistant" });
-                        if (result.error) toast.error(errors("internal"));
+                        if (result.error) toast.error(errors(isLostRequest(result.error) ? "noConnection" : "internal"));
                         else toast.success(t("sent"));
                     }}>
                     {t("verify")}

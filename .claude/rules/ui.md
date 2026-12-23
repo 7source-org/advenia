@@ -31,10 +31,20 @@ paths:
   text in `pendingLabel` ("Saving…"), and `disabled` only for the other reasons. It ignores further clicks and Enter and keeps the
   focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. A spinner anywhere else is
   `Spinner` (`src/components/ui/spinner.tsx`), still with reduced motion.
+- The browser calls a Server Action through `useServerAction` (`src/hooks/use-server-action.ts`):
+  `const call = useServerAction()`, then `const result = await call(saveAction, id, values)`. A call that never got an answer
+  comes back as a refusal (`ok: false` with its text and the `code` `NO_CONNECTION` or `APP_UPDATED`); Next.js redirects pass
+  through. So no `try`/`catch` around it, keep what was typed after any refusal, and never send again by itself.
+  Show a refusal with `toastFailure(result)` or, in its place, `<ActionFailure failure={result} />`
+  (`src/components/action-failure.tsx`): they add "Reload" after an update and "Sign in again" for an expired session, which an
+  action answers as `UNAUTHORIZED`. Better Auth's client returns `error` for a lost request too: `isLostRequest(error)`
+  (`src/lib/auth/client.ts`) tells it, with the text `Errors.noConnection`. A test that mocks `next/navigation` and makes a
+  call fail keeps the original's other exports.
 - A confirmation is `ConfirmDialog`, or `TypedConfirmDialog` when something is erased for good and its name must be typed
   (`ignoreCase` only for an e-mail). `onConfirm` returns how the act ended (`ConfirmResult`, `src/hooks/use-confirm.ts`), which a
   Server Action's `ActionResult` already is: `ok` closes the dialog, a refusal keeps it open with its `error`. So return the
-  result and show no toast for the refusal; the success toast is the caller's. `{ ok: false }` without an error is for a question
+  result and show no toast for the refusal; the success toast is the caller's. The dialogs already call `onConfirm` through
+  `useServerAction`. `{ ok: false }` without an error is for a question
   that changed. The caller may also close the dialog itself, to show the refusal elsewhere. Neither closes while the act runs.
 - Ask before (`ConfirmDialog`) what deletes data, notifies other people with no way back, or gives or takes power. The
   question names who is affected and the consequence; a bulk message says how many people it reaches, and sends to exactly

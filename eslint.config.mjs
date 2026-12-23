@@ -38,6 +38,13 @@ const noRawDates = [
     },
 ];
 
+// How the browser learns that Advenia was updated is Next.js's to change: one module knows it, and turns it into a refusal
+const unstableUpdateCheck = {
+    name: "next/navigation",
+    importNames: ["unstable_isUnrecognizedActionError"],
+    message: "Call the Server Action through useServerAction (src/hooks/use-server-action.ts), which already handles it.",
+};
+
 const noDirectRoleChecks = [
     {
         selector: "MemberExpression[object.name='actor'][property.name='role']",
@@ -230,6 +237,11 @@ const config = [
         rules: { "advenia/no-query-in-loop": "error" },
     },
     {
+        files: ["src/**/*.{ts,tsx}"],
+        ignores: ["src/hooks/use-server-action.ts", "src/app/**", "src/components/**", "src/features/**"],
+        rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck] }] },
+    },
+    {
         // pages, actions, routes and components never touch the database — they call a service
         files: ["src/app/**/*.{ts,tsx}", "src/components/**/*.{ts,tsx}"],
         ignores: ["src/app/api/health/**"],
@@ -242,6 +254,7 @@ const config = [
                             name: "@/lib/db",
                             message: "API-first: call a service in src/features/<feature>/service.ts instead.",
                         },
+                        unstableUpdateCheck,
                     ],
                 },
             ],

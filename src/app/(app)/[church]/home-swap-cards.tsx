@@ -6,12 +6,14 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { MinistryAppearance } from "@/features/ministries/schemas";
 import type { Conflict } from "@/features/schedules/schemas";
 import type { SwapAcceptBlocker, SwapAssignmentSnapshot, SwapKind } from "@/features/swaps/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { MinistryTile } from "./ministries/ministry-appearance";
 import { MyConflictList } from "./schedules/conflict-list";
 import { formatServiceHours } from "./services/format-service-hours";
@@ -49,6 +51,7 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
     const router = useRouter();
+    const call = useServerAction();
     const [pendingAction, setPendingAction] = useState<"accept" | "refuse">();
     const [isPending, startTransition] = useTransition();
 
@@ -57,12 +60,12 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
     function handleAccept() {
         setPendingAction("accept");
         startTransition(async () => {
-            const result = await acceptSwapAction(churchId, item.id);
+            const result = await call(acceptSwapAction, churchId, item.id);
             if (result.ok) {
                 toast.success(swaps("acceptedToast"));
                 router.refresh();
             } else {
-                toast.error(result.error);
+                toastFailure(result);
             }
         });
     }
@@ -70,12 +73,12 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
     function handleRefuse() {
         setPendingAction("refuse");
         startTransition(async () => {
-            const result = await refuseSwapAction(churchId, item.id);
+            const result = await call(refuseSwapAction, churchId, item.id);
             if (result.ok) {
                 toast.success(swaps("refusedToast"));
                 router.refresh();
             } else {
-                toast.error(result.error);
+                toastFailure(result);
             }
         });
     }
@@ -204,6 +207,7 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
     const swaps = useTranslations("Swaps");
     const format = useFormatter();
     const router = useRouter();
+    const call = useServerAction();
     const withdrawConfirm = useConfirmDialog();
     const recipientLabel = item.recipientName ?? swaps("nameUnavailable");
     const sentDetails = `${item.ministry.name} · ${item.requesterAssignment.service.name} (${shortDate(format, item.requesterAssignment.service.localDate)})`;
@@ -241,7 +245,7 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
                             confirmLabel={swaps("withdrawRequest")}
                             destructive
                             onConfirm={async () => {
-                                const result = await withdrawSwapAction(churchId, item.id);
+                                const result = await call(withdrawSwapAction, churchId, item.id);
                                 if (result.ok) {
                                     toast.success(swaps("withdrawnToast"));
                                     router.refresh();

@@ -208,7 +208,10 @@ describe("deleting a Church", () => {
         answer(refused);
         expect(await within(question).findByRole("alert")).toHaveTextContent("Refused by the service");
         expect(within(question).getByLabelText("Church name")).toHaveValue("Central");
-        await user.click(within(question).getByRole("button", { name: "Cancel" }));
+        // The transition ends just after the error shows
+        const cancel = within(question).getByRole("button", { name: "Cancel" });
+        await waitFor(() => expect(cancel).toBeEnabled());
+        await user.click(cancel);
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     });
 });

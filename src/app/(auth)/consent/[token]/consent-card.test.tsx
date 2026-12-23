@@ -2,6 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { Toaster } from "@/components/ui/sonner";
 import { renderWithIntl } from "@test/helpers/render";
 import { ConsentCard } from "./consent-card";
 
@@ -45,6 +46,22 @@ describe("ConsentCard", () => {
         expect(screen.getByText(address)).toBeInTheDocument();
         await user.click(screen.getByRole("button", { name: "Copy link" }));
         expect(await navigator.clipboard.readText()).toBe(address);
+    });
+
+    it("keeps the page and the Guardian's confirmation when there is no connection", async () => {
+        answerConsentAction.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+        renderWithIntl(
+            <>
+                <ConsentCard {...props} data={{ ...props.data, minor: true }} />
+                <Toaster theme="light" />
+            </>,
+        );
+        await userEvent.click(screen.getByRole("checkbox"));
+        await userEvent.click(screen.getByRole("button", { name: "Consent" }));
+
+        expect(await screen.findByText("No connection. Try again.")).toBeInTheDocument();
+        expect(screen.getByRole("checkbox")).toBeChecked();
+        expect(answerConsentAction).toHaveBeenCalledOnce();
     });
 
     it("shows a person with a Login no private link", async () => {

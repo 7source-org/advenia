@@ -75,6 +75,10 @@
         "notFoundDescription": "The page you are looking for does not exist or was removed.",
         "invalidData": "Invalid data",
         "internal": "Internal error, please try again later",
+        "noConnection": "No connection. Try again.",
+        "appUpdated": "Advenia was updated while this page was open. Reload to continue.",
+        "reload": "Reload",
+        "signInAgain": "Sign in again",
         "codes": {
             "BAD_REQUEST": "Invalid request",
             "UNAUTHORIZED": "Your session has expired, sign in again",

@@ -38,6 +38,8 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   and eligible Link on each turn. This channel cannot satisfy session-only checks.
 - **Server Action** (`src/app/(app)/<feature>/actions.ts`): `"use server"`; `runAction` → `requireActor()` →
   `schema(await getTranslations("Validation")).parse()` → service → `revalidatePath()`.
+  Without a session, `requireActor()` redirects a page to sign in, while `runAction` answers `UNAUTHORIZED`: the person
+  keeps what they typed. For the same reason `src/proxy.ts` does not redirect a Server Action.
 - **Pages** call the service directly with `await requireActor()` — never the database (lint enforces it).
 - Versioning: from version 1.0.0 (`package.json`) on, breaking changes to a contract go to `/api/v2/...`; `/api/v1`
   keeps working. Before 1.0.0 the app is still being built and contracts may change; the spec of the change says what

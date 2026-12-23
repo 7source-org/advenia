@@ -3,18 +3,21 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import type { ConsentAnswer } from "@/features/privacy/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
 import { answerOwnConsentAction } from "@/app/(app)/settings/churches/actions";
 export function OwnConsentActions({ churchId, answer }: { churchId: string; answer: ConsentAnswer }) {
     const t = useTranslations("Consent");
+    const call = useServerAction();
     const router = useRouter();
     const [confirming, setConfirming] = useState(false);
     const [pending, start] = useTransition();
     async function submit(give: boolean) {
-        const result = await answerOwnConsentAction(churchId, answer, give);
+        const result = await call(answerOwnConsentAction, churchId, answer, give);
         if (!result.ok) return result;
         toast.success(t(give ? "given" : "refused"));
         if (give) router.refresh();
@@ -30,7 +33,7 @@ export function OwnConsentActions({ churchId, answer }: { churchId: string; answ
                     onClick={() =>
                         start(async () => {
                             const result = await submit(true);
-                            if (!result.ok) toast.error(result.error);
+                            if (!result.ok) toastFailure(result);
                         })
                     }>
                     {t("give")}
