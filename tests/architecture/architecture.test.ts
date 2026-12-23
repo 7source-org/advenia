@@ -67,6 +67,27 @@ describe("API-first", () => {
         expect(undocumented).toEqual([]);
     });
 
+    it("only the people searches ask a key for read on a POST, and none of them stores its answer", () => {
+        const church = "/api/v1/churches/{id}";
+        const searches = apiRoutes.filter(({ source }) => /\bscope:/.test(source));
+        expect(searches.map((route) => route.path).sort()).toEqual(
+            [
+                "/api/v1/users/search",
+                `${church}/persons/search`,
+                `${church}/persons/counts/search`,
+                `${church}/ministries/{ministryId}/people/search`,
+                `${church}/ministries/{ministryId}/leader-candidates/search`,
+                `${church}/ministries/{ministryId}/people-candidates/search`,
+                `${church}/schedules/{serviceId}/{ministryId}/candidates/search`,
+            ].sort(),
+        );
+        expect(searches.filter(({ source }) => !source.includes("idempotency: false")).map((route) => route.path)).toEqual([]);
+        // The list beside each one refuses `search` in its address
+        const lists = searches.map((route) => route.path.replace(/\/search$/, ""));
+        const accepting = apiRoutes.filter((route) => lists.includes(route.path) && !route.source.includes("peopleListParams(request)"));
+        expect(accepting.map((route) => route.path)).toEqual([]);
+    });
+
     it("every v1 PATCH handler supports If-Match optimistic concurrency (expectedVersion) or is listed as an exception", () => {
         /**
          * PATCH routes whose target is edited only by its own actor (single-owner profile/preferences), each with why.

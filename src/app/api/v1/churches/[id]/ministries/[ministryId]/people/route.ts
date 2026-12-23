@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import { addMinistryPersonSchema, listMinistryPeopleQuery } from "@/features/ministries/schemas";
 import { addMinistryPerson, listMinistryPeople } from "@/features/ministries/service";
-import { apiHandler, searchParams } from "@/lib/api/handler";
+import { apiHandler, peopleListParams } from "@/lib/api/handler";
 
 type Params = { id: string; ministryId: string };
 
@@ -11,7 +11,9 @@ const route = "/api/v1/churches/[id]/ministries/[ministryId]/people";
 
 export const GET = apiHandler<Params>({ route }, async (request, { actor, params }) => {
     const context = await resolveChurchContext(actor, { id: params.id });
-    return NextResponse.json(await listMinistryPeople(context, params.ministryId, listMinistryPeopleQuery.parse(searchParams(request))));
+    return NextResponse.json(
+        await listMinistryPeople(context, params.ministryId, listMinistryPeopleQuery.parse(peopleListParams(request))),
+    );
 });
 
 export const POST = apiHandler<Params>({ route }, async (request, { actor, params }) => {

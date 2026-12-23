@@ -497,8 +497,10 @@ export function PersonSearch({ id, churchId, onChoose }: { id: string; churchId:
         clearTimeout(timer.current);
         const request = ++latest.current;
         timer.current = setTimeout(async () => {
-            const query = new URLSearchParams({ pageSize: "20", ...(value.trim() && { search: value.trim() }) });
-            const result = await knowledgeRequest<{ data: Named[] }>(`/api/v1/churches/${churchId}/persons?${query}`);
+            const result = await knowledgeRequest<{ data: Named[] }>(`/api/v1/churches/${churchId}/persons/search`, {
+                method: "POST",
+                body: JSON.stringify({ pageSize: 20, search: value.trim() || undefined }),
+            });
             if (request === latest.current && result.ok) setFound(result.body.data.map(({ id, name }) => ({ id, name })));
         }, searchDelay);
     }

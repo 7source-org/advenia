@@ -72,7 +72,7 @@ test("a leader sees who is unavailable in the picker and the editor, and a membe
         // API parity: the same Conflict on the Assignment and the candidate, for the leader
         const schedule = await (await leader.context.request.get(path)).json();
         expect(schedule.positions[0].assignments[0].conflicts).toEqual([{ kind: "unavailable", unavailabilityId: unavailability.id }]);
-        const candidates = await (await leader.context.request.get(`${path}/candidates?search=Pat`)).json();
+        const candidates = await (await leader.context.request.post(`${path}/candidates/search`, { data: { search: "Pat" } })).json();
         expect(candidates.data).toEqual([
             expect.objectContaining({
                 personId: pat.id,
@@ -167,7 +167,7 @@ test("a leader sees a double booking in another Ministry by its Ministry and Ser
             expect.objectContaining({ kind: "assigned", assignmentId: worshipAssignment.id, ministryId: sound.id, serviceId: worship.id }),
         ]);
         const candidates = await (
-            await leader.context.request.get(`${base}/schedules/${worship.id}/${sound.id}/candidates?search=Kim`)
+            await leader.context.request.post(`${base}/schedules/${worship.id}/${sound.id}/candidates/search`, { data: { search: "Kim" } })
         ).json();
         expect(candidates.data[0]).toMatchObject({ personId: kim.id, state: "assigned" });
     } finally {

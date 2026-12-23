@@ -106,8 +106,12 @@ Every feature exposes the same operations the UI uses under `/api/v1` — the sc
 - **Docs**: OpenAPI at `/api/docs`, API reference (Scalar) at `/api-docs` (set `API_DOCS_ENABLED=true` to expose them in staging).
 - **Conventions**: JSON, lists paginated with `?page=&pageSize=` returning `{ data, pagination }`, errors as
   `{ error: { code, message, details?, requestId } }`, rate limited per key/user/IP, breaking changes go to `/api/v2`.
-- **Keys** are read-only (GET) or read/write, and never have more permissions than their owner.
-- **Safe retries**: send `Idempotency-Key: <uuid>` on POST/PATCH/DELETE — a retry gets the first response back.
+- **Finding people**: `POST <list>/search` takes the list's query fields in the body, such as
+  `POST /api/v1/churches/{id}/persons/search`, so that names stay out of addresses and logs. The `GET` lists of people
+  refuse `search`.
+- **Keys** are read-only (GET and those searches) or read/write, and never have more permissions than their owner.
+- **Safe retries**: send `Idempotency-Key: <uuid>` on POST/PATCH/DELETE — a retry gets the first response back (the
+  searches ignore it: they change nothing).
 - **No lost updates**: `GET` returns an `ETag`; send it back in `If-Match` and the update fails with 412 if someone
   changed the record meanwhile.
 - **Browser apps** on other origins: list them in `API_CORS_ORIGINS`.
@@ -122,7 +126,8 @@ Every feature exposes the same operations the UI uses under `/api/v1` — the sc
 
 ```bash
 curl -H "x-api-key: sk_..." http://localhost:3000/api/v1/me
-curl -H "x-api-key: sk_..." "http://localhost:3000/api/v1/users?page=1&pageSize=20&search=ana"
+curl -X POST -H "x-api-key: sk_..." -H "Content-Type: application/json" \
+  -d '{"search":"ana","page":1,"pageSize":20}' http://localhost:3000/api/v1/users/search
 curl -X POST -H "x-api-key: sk_..." -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
   -d '{"name":"Ana","email":"ana@example.com","role":"user"}' http://localhost:3000/api/v1/users
 ```

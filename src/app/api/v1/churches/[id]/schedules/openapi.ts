@@ -29,7 +29,7 @@ import {
     sheetMonthQuery,
 } from "@/features/schedules/schemas";
 import { serviceChurchParams, serviceParams } from "@/features/services/schemas";
-import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+import { ErrorResponseSchema, authenticated, registerPeopleList, registry } from "@/lib/openapi";
 
 const path = "/api/v1/churches/{id}/schedules";
 const detail = `${path}/{serviceId}/{ministryId}`;
@@ -175,17 +175,24 @@ const assignmentErrors = {
     409: error("Service unavailable, Position occupied by this Person, Assignment declined, or Idempotency-Key in use"),
 };
 
-registry.registerPath({
-    method: "get",
-    path: `${detail}/candidates`,
-    tags: ["Schedules"],
-    summary: "Find active people to assign to a Position",
-    description:
-        "Searches names in this Church. Each candidate carries their `state` for this Service and its `conflicts`: `available` people come first, then (when `positionId` names an active explicit Position of the Ministry) Ministry people qualified for that Position, then other people who serve in the Ministry, then non-Ministry people, then by name. The period and reason of an Unavailability stay on that resource (`GET /churches/{id}/persons/{personId}/unavailabilities`), under its permissions. Contacts follow the reader's existing People permissions.",
-    security: authenticated,
-    request: { params: scheduleParams, query: scheduleCandidatesQuery },
-    responses: { 200: json("A page of candidates", Candidates), ...common },
-});
+registerPeopleList(
+    {
+        method: "get",
+        path: `${detail}/candidates`,
+        tags: ["Schedules"],
+        summary: "List active people to assign to a Position",
+        description:
+            "The active people of this Church. Each candidate carries their `state` for this Service and its `conflicts`: `available` people come first, then (when `positionId` names an active explicit Position of the Ministry) Ministry people qualified for that Position, then other people who serve in the Ministry, then non-Ministry people, then by name. The period and reason of an Unavailability stay on that resource (`GET /churches/{id}/persons/{personId}/unavailabilities`), under its permissions. Contacts follow the reader's existing People permissions.",
+        security: authenticated,
+        request: { params: scheduleParams, query: scheduleCandidatesQuery },
+        responses: { 200: json("A page of candidates", Candidates), ...common },
+    },
+    {
+        summary: "Search active people to assign to a Position",
+        schema: "SearchScheduleCandidates",
+        matches: "matches the name only, never the e-mail",
+    },
+);
 
 registry.registerPath({
     method: "post",

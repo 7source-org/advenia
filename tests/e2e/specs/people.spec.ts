@@ -488,7 +488,7 @@ test.describe("People API", () => {
 
         const guests = await (await api.get(`${base}?filter=guests`)).json();
         expect(guests).toMatchObject({ data: [{ id: davi.id }], pagination: { total: 1 } });
-        const found = await (await api.get(`${base}?search=${encodeURIComponent(`marta ${id}`)}`)).json();
+        const found = await (await api.post(`${base}/search`, { data: { search: `marta ${id}` } })).json();
         expect(found.data.map((person: { id: string }) => person.id)).toEqual([marta.id]);
         expect(await (await api.get(`${base}/counts`)).json()).toEqual({
             active: 3,

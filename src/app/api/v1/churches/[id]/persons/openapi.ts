@@ -12,7 +12,7 @@ import {
 } from "@/features/persons/schemas";
 import { churchDataBlockSchema, removePersonSchema } from "@/features/privacy/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
-import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+import { ErrorResponseSchema, authenticated, registerPeopleList, registry } from "@/lib/openapi";
 
 export const Person = personSchema.meta({ id: "Person" });
 const PersonCounts = personCountsSchema.meta({ id: "PersonCounts" });
@@ -66,45 +66,52 @@ const PHOTO = `**Photo**: upload the image first (\`POST /api/v1/uploads\`, crop
 
 const base = "/api/v1/churches/{id}/persons";
 
-registry.registerPath({
-    method: "get",
-    path: base,
-    tags: ["People"],
-    summary: "List the Church's people",
-    description: `${DOCS}
+registerPeopleList(
+    {
+        method: "get",
+        path: base,
+        tags: ["People"],
+        summary: "List the Church's people",
+        description: `${DOCS}
 
 \`filter\`: \`active\` (default), \`guests\` (active Guests), \`invitation\` (active people with an Invitation to a
 login, in any state), \`no-ministry\` (active people who neither serve in nor lead a Ministry) or \`inactive\`.
-\`ministryId\` narrows it to who serves in or leads that Ministry. \`search\` matches the name only, never the
-e-mail or the phone. A Ministry leader may not use \`invitation\` (403).`,
-    security: authenticated,
-    request: { params: churchParam, query: listPersonsQuery },
-    responses: {
-        200: json("A page of the Church's people", paginatedSchema(Person)),
-        400: error("Invalid query"),
-        ...common,
-        403: error(readers),
-        404: notFound("no one is listed"),
+\`ministryId\` narrows it to who serves in or leads that Ministry. A Ministry leader may not use \`invitation\` (403).`,
+        security: authenticated,
+        request: { params: churchParam, query: listPersonsQuery },
+        responses: {
+            200: json("A page of the Church's people", paginatedSchema(Person)),
+            ...common,
+            403: error(readers),
+            404: notFound("no one is listed"),
+        },
     },
-});
+    { summary: "Search the Church's people", schema: "SearchPersons", matches: "matches the name only, never the e-mail or the phone" },
+);
 
-registry.registerPath({
-    method: "get",
-    path: `${base}/counts`,
-    tags: ["People"],
-    summary: "How many people each filter shows",
-    description:
-        "The count per `filter` of `GET /persons` for the same `search` and `ministryId`: the People screen's filter chips. Only the filters the caller may use: no `invitation` for a Ministry leader.",
-    security: authenticated,
-    request: { params: churchParam, query: personCountsQuery },
-    responses: {
-        200: json("Count per filter", PersonCounts),
-        400: error("Invalid query"),
-        ...common,
-        403: error(readers),
-        404: notFound("nothing is counted"),
+registerPeopleList(
+    {
+        method: "get",
+        path: `${base}/counts`,
+        tags: ["People"],
+        summary: "How many people each filter shows",
+        description:
+            "The count per `filter` of `GET /persons` for the same `ministryId`: the People screen's filter chips. Only the filters the caller may use: no `invitation` for a Ministry leader.",
+        security: authenticated,
+        request: { params: churchParam, query: personCountsQuery },
+        responses: {
+            200: json("Count per filter", PersonCounts),
+            ...common,
+            403: error(readers),
+            404: notFound("nothing is counted"),
+        },
     },
-});
+    {
+        summary: "How many people each filter shows for a search",
+        schema: "SearchPersonCounts",
+        matches: "matches the name only, never the e-mail or the phone",
+    },
+);
 
 registry.registerPath({
     method: "post",

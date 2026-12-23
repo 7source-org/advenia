@@ -108,6 +108,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `/api/v1` searches people with `POST <list>/search`, so that a typed name never lands in an address or a log. The seven
+  lists are a Church's Persons and their counts, who serves in a Ministry, its leader candidates and people candidates,
+  a Schedule's candidates, and the Instance's users. The body takes the list's query fields. A read-only key is enough
+  and `Idempotency-Key` is ignored. The `GET` lists answer `400 SEARCH_IN_ADDRESS` when `search` is still sent.
 - Ministry leaders are keyed by Person in `/api/v1` and webhooks: `POST …/leaders` takes `{ personId }`, removal is
   `DELETE …/leaders/{personId}`, and a leader is `{ personId, name, photo }` (was `{ id, name, image }`).
 - `GET /api/v1/me/churches` is now the privacy list of every Link (session only); the active-Church selection it

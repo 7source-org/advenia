@@ -8,9 +8,10 @@ import {
     updateMinistryPersonPositionsSchema,
 } from "@/features/ministries/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
-import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+import { ErrorResponseSchema, authenticated, registerPeopleList, registry } from "@/lib/openapi";
 
-// Who serves in a Ministry: /people (GET, POST), /people/{personId} (PATCH, DELETE) and /people-candidates (GET)
+// Who serves in a Ministry: /people (GET, POST), /people/{personId} (PATCH, DELETE) and /people-candidates (GET), with
+// the search of both lists (POST /people/search, /people-candidates/search)
 
 export const MinistryPerson = ministryPersonSchema.meta({ id: "MinistryPerson" });
 /** Candidate references may carry a visible minor mark; webhook references remain id, name and photo. */
@@ -47,25 +48,27 @@ per-person event.`;
 
 const base = "/api/v1/churches/{id}/ministries/{ministryId}";
 
-registry.registerPath({
-    method: "get",
-    path: `${base}/people`,
-    tags: ["Ministries"],
-    summary: "List who serves in a Ministry",
-    description: DOCS,
-    security: authenticated,
-    request: { params: ministryParams, query: listMinistryPeopleQuery },
-    responses: {
-        200: json(
-            "People in alphabetical order (phone, e-mail and active omitted for who may not read them; hasNoActivePositions only for managers)",
-            paginatedSchema(MinistryPerson),
-        ),
-        400: error("Invalid query"),
-        ...common,
-        403: error("`filter=inactive` without seeing contacts (`ministry:people-details`), or an API key without the read scope"),
-        404: notFound(),
+registerPeopleList(
+    {
+        method: "get",
+        path: `${base}/people`,
+        tags: ["Ministries"],
+        summary: "List who serves in a Ministry",
+        description: DOCS,
+        security: authenticated,
+        request: { params: ministryParams, query: listMinistryPeopleQuery },
+        responses: {
+            200: json(
+                "People in alphabetical order (phone, e-mail and active omitted for who may not read them; hasNoActivePositions only for managers)",
+                paginatedSchema(MinistryPerson),
+            ),
+            ...common,
+            403: error("`filter=inactive` without seeing contacts (`ministry:people-details`), or an API key without the read scope"),
+            404: notFound(),
+        },
     },
-});
+    { summary: "Search who serves in a Ministry", schema: "SearchMinistryPeople", matches: "matches the name only, never the e-mail" },
+);
 
 registry.registerPath({
     method: "post",
@@ -134,20 +137,26 @@ caller removing their own Person leaves the Ministry, which needs no permission.
     },
 });
 
-registry.registerPath({
-    method: "get",
-    path: `${base}/people-candidates`,
-    tags: ["Ministries"],
-    summary: "Search who may be added to a Ministry",
-    description: `The Church's active Persons, with or without a login, not serving in the Ministry yet, in alphabetical order:
-Person id, name, photo and the visible minor mark, searched by name (never the e-mail).`,
-    security: authenticated,
-    request: { params: ministryParams, query: listPeopleCandidatesQuery },
-    responses: {
-        200: json("Candidates in alphabetical order", paginatedSchema(MinistryPersonRef)),
-        400: error("Invalid query"),
-        ...common,
-        403: forbidden("read"),
-        404: notFound(),
+registerPeopleList(
+    {
+        method: "get",
+        path: `${base}/people-candidates`,
+        tags: ["Ministries"],
+        summary: "List who may be added to a Ministry",
+        description: `The Church's active Persons, with or without a login, not serving in the Ministry yet, in alphabetical order:
+Person id, name, photo and the visible minor mark.`,
+        security: authenticated,
+        request: { params: ministryParams, query: listPeopleCandidatesQuery },
+        responses: {
+            200: json("Candidates in alphabetical order", paginatedSchema(MinistryPersonRef)),
+            ...common,
+            403: forbidden("read"),
+            404: notFound(),
+        },
     },
-});
+    {
+        summary: "Search who may be added to a Ministry",
+        schema: "SearchPeopleCandidates",
+        matches: "matches the name only, never the e-mail",
+    },
+);

@@ -24,7 +24,7 @@ const permissions = {
 
 export type Permission = keyof typeof permissions;
 
-/** API key scopes: "read" allows GET only; "write" allows changes. Sessions have both. */
+/** API key scopes: "read" allows GET and the people searches (`POST <list>/search`); "write" allows changes. Sessions have both. */
 export const API_SCOPES = ["read", "write"] as const;
 export type ApiScope = (typeof API_SCOPES)[number];
 

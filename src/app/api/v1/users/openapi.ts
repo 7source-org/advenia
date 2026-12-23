@@ -2,7 +2,7 @@ import { z } from "zod";
 import { myPersonSchema, updateProfileSchema } from "@/features/persons/schemas";
 import { inviteUserSchema, listUsersQuery, updateUserSchema, userSchema } from "@/features/users/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
-import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+import { ErrorResponseSchema, authenticated, registerPeopleList, registry } from "@/lib/openapi";
 
 const User = userSchema.meta({ id: "User" });
 // Documentation only: the English translator isn't needed to describe the shape
@@ -24,23 +24,25 @@ const withEtag = {
 };
 const idParam = z.object({ id: z.string() });
 
-registry.registerPath({
-    method: "get",
-    path: "/api/v1/users",
-    tags: ["Users"],
-    summary: "List the Instance's logins",
-    description:
-        "Instance-level: every login of the Instance, whatever Churches it belongs to (a Church's own people are `GET /api/v1/churches/{churchId}/persons`). Requires `users:read` (Instance administrators).",
-    security: authenticated,
-    request: { query: listUsersQuery },
-    responses: {
-        200: json("Page of users", paginatedSchema(User)),
-        400: error("Invalid query"),
-        401: error("Missing or invalid credentials"),
-        403: error("Missing permission or API key scope"),
-        429: error("Rate limit exceeded"),
+registerPeopleList(
+    {
+        method: "get",
+        path: "/api/v1/users",
+        tags: ["Users"],
+        summary: "List the Instance's logins",
+        description:
+            "Instance-level: every login of the Instance, whatever Churches it belongs to (a Church's own people are `GET /api/v1/churches/{churchId}/persons`). Requires `users:read` (Instance administrators).",
+        security: authenticated,
+        request: { query: listUsersQuery },
+        responses: {
+            200: json("Page of users", paginatedSchema(User)),
+            401: error("Missing or invalid credentials"),
+            403: error("Missing permission or API key scope"),
+            429: error("Rate limit exceeded"),
+        },
     },
-});
+    { summary: "Search the Instance's logins", schema: "SearchUsers", matches: "matches the name or the e-mail" },
+);
 
 registry.registerPath({
     method: "post",

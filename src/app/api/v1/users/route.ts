@@ -3,10 +3,10 @@ import { getTranslations } from "next-intl/server";
 import { inviteUserSchema, listUsersQuery } from "@/features/users/schemas";
 import { inviteUser, listUsers } from "@/features/users/service";
 import { etagOf } from "@/lib/api/concurrency";
-import { apiHandler, searchParams } from "@/lib/api/handler";
+import { apiHandler, peopleListParams } from "@/lib/api/handler";
 
 export const GET = apiHandler({ route: "/api/v1/users" }, async (request, { actor }) => {
-    const query = listUsersQuery.parse(searchParams(request));
+    const query = listUsersQuery.parse(peopleListParams(request));
     return NextResponse.json(await listUsers(actor, query));
 });
 

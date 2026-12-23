@@ -6,7 +6,7 @@ type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 /** Allowed lifetimes of a key, in days ("never" = no expiration). */
 export const API_KEY_EXPIRATIONS = ["30", "90", "365", "never"] as const;
 
-/** "read" = GET only; "write" = read and change (see API scopes in src/lib/auth/permissions.ts) */
+/** "read" = GET and the people searches; "write" = read and change (see API scopes in src/lib/auth/permissions.ts) */
 export const API_KEY_ACCESS = ["read", "write"] as const;
 
 export const createApiKeySchema = (t: ValidationT) =>

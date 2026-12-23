@@ -1,5 +1,5 @@
 import { authorize } from "@/lib/auth/authorize";
-import type { Permission } from "@/lib/auth/permissions";
+import type { ApiScope, Permission } from "@/lib/auth/permissions";
 import { z } from "zod";
 import { corsHeaders } from "@/lib/api/cors";
 import { ApiError, toErrorResponse } from "@/lib/api/errors";
@@ -21,6 +21,11 @@ type HandlerOptions<RequireAuth extends boolean> = {
      * owner reaches. The service refuses it too. Default: false
      */
     sessionOnly?: boolean;
+    /**
+     * The scope asked of an API key. Only a people search, a `POST` that changes nothing, sets it to "read" (listed in
+     * the architecture test). Default: "read" for GET, "write" for the rest
+     */
+    scope?: ApiScope;
     /** Limit per API key, user or IP (anonymous). `false` disables it. Default: 100 req/min */
     rateLimit?: RateLimitOptions | false;
     /**
@@ -75,7 +80,7 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
                 throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
             }
             // API key scopes: reading needs "read", any change needs "write" (sessions have both)
-            const scope = request.method === "GET" || request.method === "HEAD" ? "read" : "write";
+            const scope = options.scope ?? (request.method === "GET" || request.method === "HEAD" ? "read" : "write");
             if (actor && !actor.scopes.includes(scope)) {
                 throw ApiError.forbidden(`This API key doesn't have the "${scope}" scope`, "INSUFFICIENT_SCOPE");
             }
@@ -129,6 +134,21 @@ export function apiHandler<Params = Record<string, string>, RequireAuth extends 
 /** Query string of the request as a plain object, ready for `schema.parse()`. */
 export function searchParams(request: Request) {
     return Object.fromEntries(new URL(request.url).searchParams);
+}
+
+/**
+ * `searchParams` of a list of people, which are found by name with `POST <list>/search`: a name in an address ends up in
+ * logs and histories. Refuses `search`, even empty, since ignoring it would answer with everyone.
+ */
+export function peopleListParams(request: Request) {
+    const { pathname, searchParams: params } = new URL(request.url);
+    if (params.has("search")) {
+        throw ApiError.badRequest(
+            `\`search\` isn't accepted in the address: send it in the body of POST ${pathname}/search`,
+            "SEARCH_IN_ADDRESS",
+        );
+    }
+    return Object.fromEntries(params);
 }
 
 /**

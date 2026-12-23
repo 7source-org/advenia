@@ -56,7 +56,7 @@ export async function newInstanceAdministrator(request: APIRequestContext, brows
 export async function demoteTestAdministrators(admin: APIRequestContext) {
     for (const prefix of ["user-", "first-"]) {
         for (;;) {
-            const response = await admin.get(`/api/v1/users?role=admin&search=${prefix}&pageSize=100`);
+            const response = await admin.post("/api/v1/users/search", { data: { role: "admin", search: prefix, pageSize: 100 } });
             expect(response.status()).toBe(200);
             const { data } = (await response.json()) as { data: { id: string; email: string }[] };
             const left = data.filter(({ email }) => TEST_EMAIL.test(email));

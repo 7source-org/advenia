@@ -56,7 +56,7 @@ export async function signedInDevice(login: { id: string; role?: string | null }
 export const actorFor = (login: { id: string; role?: string | null }): Actor => sessionActor(login);
 
 /**
- * The actor of one of this login's API keys, as `getRequestActor` builds it. The scope itself (read = GET only) is
+ * The actor of one of this login's API keys, as `getRequestActor` builds it. The scope itself (read = GET and the people searches) is
  * checked by `apiHandler` before any service runs; services see whose key it is and act with that login's standing.
  */
 export const apiKeyActorFor = (login: { id: string; role?: string | null }, scopes: Actor["scopes"] = ["read", "write"]): Actor => ({

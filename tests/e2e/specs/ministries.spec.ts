@@ -559,9 +559,10 @@ test.describe("Ministry leaders", () => {
         const ana = await plainLink(browser, baseURL!, church, administrator.context.request, `Ana ${suffix}`);
 
         // Candidates: Person id, name and photo, never the e-mail
-        const candidates = await (await api.get(`${base}/${music.id}/leader-candidates?search=ana`)).json();
+        const candidates = await (await api.post(`${base}/${music.id}/leader-candidates/search`, { data: { search: "ana" } })).json();
         expect(candidates.data).toEqual([{ personId: ana.personId, name: `Ana ${suffix}`, photo: null }]);
-        expect((await (await api.get(`${base}/${music.id}/leader-candidates?search=${ana.user.email}`)).json()).data).toEqual([]);
+        const byEmail = await api.post(`${base}/${music.id}/leader-candidates/search`, { data: { search: ana.user.email } });
+        expect((await byEmail.json()).data).toEqual([]);
 
         const named = await api.post(`${base}/${music.id}/leaders`, { data: { personId: ana.personId } });
         expect(named.status()).toBe(201);
@@ -757,9 +758,8 @@ test.describe("Who serves in a Ministry", () => {
         const member = await plainLink(browser, baseURL!, church, administrator.context.request, `Eva ${suffix}`);
 
         // Candidates: id, name and photo, by name only
-        expect((await (await api.get(`${base}/${music.id}/people-candidates?search=carla`)).json()).data).toEqual([
-            { personId: carla.id, name: `Carla ${suffix}`, photo: null },
-        ]);
+        const candidates = await api.post(`${base}/${music.id}/people-candidates/search`, { data: { search: "carla" } });
+        expect((await candidates.json()).data).toEqual([{ personId: carla.id, name: `Carla ${suffix}`, photo: null }]);
         const added = await api.post(people, { data: { personId: carla.id } });
         expect(added.status()).toBe(201);
         expect(await added.json()).toEqual({ personId: carla.id, name: `Carla ${suffix}`, photo: null });

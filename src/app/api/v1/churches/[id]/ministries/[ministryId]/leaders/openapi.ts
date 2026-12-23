@@ -6,9 +6,10 @@ import {
     nameMinistryLeaderSchema,
 } from "@/features/ministries/schemas";
 import { paginatedSchema } from "@/lib/api/pagination";
-import { ErrorResponseSchema, authenticated, registry } from "@/lib/openapi";
+import { ErrorResponseSchema, authenticated, registerPeopleList, registry } from "@/lib/openapi";
 
-// Leaders of a Ministry: /leaders (GET, POST), /leaders/{personId} (DELETE) and /leader-candidates (GET)
+// Leaders of a Ministry: /leaders (GET, POST), /leaders/{personId} (DELETE) and /leader-candidates (GET), with its
+// search (POST /leader-candidates/search)
 
 export const MinistryLeader = ministryLeaderSchema.meta({ id: "MinistryLeader" });
 // Documentation only: the English translator isn't needed to describe the shape
@@ -93,22 +94,28 @@ Ministry without a leader.`,
     },
 });
 
-registry.registerPath({
-    method: "get",
-    path: `${base}/leader-candidates`,
-    tags: ["Ministries"],
-    summary: "Search who may be named leader of a Ministry",
-    description: `The Church's active Persons with a login (its administrators included) not leading the Ministry yet, in alphabetical order:
-Person id, name, photo and the visible minor mark, searched by name.`,
-    security: authenticated,
-    request: { params: ministryParams, query: listLeaderCandidatesQuery },
-    responses: {
-        200: json("Candidates in alphabetical order", paginatedSchema(MinistryLeader)),
-        400: error("Invalid query"),
-        ...common,
-        403: error(
-            "Neither one of the Church's administrators nor a leader of this Ministry (`ministry:manage-leaders`), or an API key without the read scope",
-        ),
-        404: notFound(),
+registerPeopleList(
+    {
+        method: "get",
+        path: `${base}/leader-candidates`,
+        tags: ["Ministries"],
+        summary: "List who may be named leader of a Ministry",
+        description: `The Church's active Persons with a login (its administrators included) not leading the Ministry yet, in alphabetical order:
+Person id, name, photo and the visible minor mark.`,
+        security: authenticated,
+        request: { params: ministryParams, query: listLeaderCandidatesQuery },
+        responses: {
+            200: json("Candidates in alphabetical order", paginatedSchema(MinistryLeader)),
+            ...common,
+            403: error(
+                "Neither one of the Church's administrators nor a leader of this Ministry (`ministry:manage-leaders`), or an API key without the read scope",
+            ),
+            404: notFound(),
+        },
     },
-});
+    {
+        summary: "Search who may be named leader of a Ministry",
+        schema: "SearchLeaderCandidates",
+        matches: "matches the name only, never the e-mail",
+    },
+);

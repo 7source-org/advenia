@@ -53,7 +53,7 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   authorizes. When importing that service would close an import cycle (it imports the caller's feature in turn), the
   helpers live in a light module of the owning feature that imports none of it, such as `assistant/lifecycle.ts`. New permissions: one line in
   `src/lib/auth/permissions.ts` (roles, never role names in code). API key scopes (read = GET, write = the rest) are
-  checked by `apiHandler`. Routes a signed-in person alone may call pass `apiHandler({ route, sessionOnly: true })`, so
+  checked by `apiHandler`; only the people searches pass `scope: "read"`. Routes a signed-in person alone may call pass `apiHandler({ route, sessionOnly: true })`, so
   any API key gets `403 SESSION_REQUIRED` whatever its scopes or body; the service still refuses it too.
 - **Updates**: `GET /{id}` returns `ETag: etagOf(updatedAt)`; `PATCH` passes `expectedVersion(request)` to the
   service (enforced on `PATCH` routes by `tests/architecture/architecture.test.ts`), which updates with `where: { id, updatedAt: expected }` and throws `ApiError.preconditionFailed()` when
@@ -82,6 +82,10 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   unpaginated; so does the seven-day upcoming Reminder snapshot, and so do the Unified and the Monthly Schedule, bounded by one
   Service and by one Ministry's month. Dates in ISO 8601 UTC, camelCase field names,
   never secrets or internal fields (`select` explicitly in the service).
+- **People are never searched in an address**: `POST <list>/search` takes the `GET` list's query fields in the body
+  (`optionalJson`), with `apiHandler({ route, scope: "read", idempotency: false })`; the `GET` route reads its query with
+  `peopleListParams`, which refuses `search` (400 `SEARCH_IN_ADDRESS`), and `registerPeopleList` (`src/lib/openapi`)
+  documents both. The architecture test lists these routes. Searches for anything else stay in `GET`.
 - **No breaking changes in `/api/v1` from 1.0.0 on** (removing or renaming fields, changing types or semantics): add a
   field or an endpoint, or create `/api/v2/...` for that resource. Before 1.0.0, see Versioning above.
 - Tests (`tests/e2e/specs/`): success, 400, 403/404 for another user's data, 412 on a stale `If-Match` for updates, and

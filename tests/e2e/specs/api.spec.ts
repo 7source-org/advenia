@@ -87,7 +87,7 @@ test.describe("public Instance endpoint", () => {
 
 test.describe("v1 API", () => {
     test("lists users with pagination and search (session)", async ({ request }) => {
-        const response = await request.get("/api/v1/users?pageSize=5&search=e2e@example.com");
+        const response = await request.post("/api/v1/users/search", { data: { pageSize: 5, search: "e2e@example.com" } });
         const body = await response.json();
 
         expect(response.status()).toBe(200);
