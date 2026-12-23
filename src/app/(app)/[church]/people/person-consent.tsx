@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { consentChannelKind } from "@/features/privacy/schemas";
-import type { PersonView } from "./person-view";
+import type { PersonStatus, PersonView } from "./person-view";
 import { requestConsentAction, copyConsentLinkAction } from "./actions";
-export function ConsentBadge({ person }: { person: PersonView }) {
+export function ConsentBadge({ person }: { person: Pick<PersonStatus, "consent"> }) {
     const t = useTranslations("Consent");
     return person.consent && <Badge variant="outline">{t(`states.${person.consent.state}`)}</Badge>;
 }

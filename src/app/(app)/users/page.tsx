@@ -14,6 +14,9 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
+/** The search is a name or an e-mail: it is never read from the address (`POST /api/v1/users/search` has it). */
+const addressQuery = listUsersQuery.omit({ search: true });
+
 type UsersPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export default async function UsersPage({ searchParams }: UsersPageProps) {
@@ -23,7 +26,7 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
 
     const t = await getTranslations("Users");
     // Same service as GET /api/v1/users — the screen and the API never diverge. Invalid params fall back to page 1.
-    const query = listUsersQuery.catch(listUsersQuery.parse({})).parse(await searchParams);
+    const query = addressQuery.catch(addressQuery.parse({})).parse(await searchParams);
     const users = await listUsers(actor, query);
     const canManage = can(actor, "users:manage");
 

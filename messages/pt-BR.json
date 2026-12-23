@@ -1346,6 +1346,7 @@
         },
         "noResults": "Ninguém neste filtro.",
         "noResultsSearch": "Ninguém com este nome.",
+        "searchFailed": "A busca não terminou. Verifique sua conexão e tente novamente.",
         "columnName": "Nome",
         "columnContact": "Contato",
         "columnStatus": "Situação",

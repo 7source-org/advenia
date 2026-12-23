@@ -1,4 +1,5 @@
-import type { InvitationState, Person } from "@/features/persons/schemas";
+import type { InvitationState, Person, PersonCounts, PersonMinistry } from "@/features/persons/schemas";
+import type { Paginated } from "@/lib/api/pagination";
 
 /** The tabs of the Person dialog (`?tab=`); a tab the viewer may not see is absent. */
 export const PERSON_TABS = ["data", "ministries", "unavailability", "privacy", "access"] as const;
@@ -37,6 +38,26 @@ export type PersonView = Omit<Person, "createdAt" | "updatedAt" | "invitation" |
     invitation?: InvitationView | null;
     consent?: ConsentView;
 };
+
+/** What the badges of a Person read, in the list and in the open Person. */
+export type PersonStatus = Pick<
+    PersonView,
+    "active" | "guest" | "minor" | "hasLogin" | "churchAdministrator" | "removalDate" | "unavailabilityCount"
+> & {
+    consent?: Pick<ConsentView, "state">;
+    invitation?: Pick<InvitationView, "state" | "sentAt"> | null;
+};
+
+/** A row of the People list: only what its table shows. The full record goes to the browser for the open Person alone. */
+export type PersonRow = Pick<PersonView, "id" | "name" | "photo" | "churchOffice"> &
+    PersonStatus & {
+        /** The phone as the Church reads it, else the e-mail; null = none, or not for this reader */
+        contact: string | null;
+        ministries: Pick<PersonMinistry, "id" | "name" | "color" | "leader">[];
+    };
+
+/** One page of the People list, with how many people each filter shows. */
+export type PeoplePage = { rows: PersonRow[]; pagination: Paginated<PersonRow>["pagination"]; counts: PersonCounts };
 
 const toConsentView = ({ date, ...consent }: NonNullable<Person["consent"]>): ConsentView => ({
     ...consent,

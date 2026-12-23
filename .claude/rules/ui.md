@@ -39,6 +39,9 @@ paths:
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.
+- A name or e-mail typed to find someone never goes into an address: the text stays in client state and a Server Action
+  answers with only the fields shown (`PeopleList`, `src/app/(app)/[church]/people/people-list.tsx`). Pages leave `search`
+  out of the query they read. Rows sent to a table name each field (`people-page.ts`), never spread a record.
 - Links that open a Church (`/<slug>...`) from a list, the switcher or the menu take `prefetch={false}`: rendering a
   Church page, a prefetch too, records it as the last used or audits an Instance administrator's visit.
 - Menu: `src/config/navigation.ts` + key in the `Nav` namespace. A Church screen goes into `churchNavigation` (shown

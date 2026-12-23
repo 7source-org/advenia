@@ -6,6 +6,8 @@ import { startWebhookReceiver } from "../setup/webhook-receiver";
 import { newUserContext } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
+/** The Users page finds no one by name or e-mail in its address: a login just created is among the newest. */
+const NEWEST_USERS = "/users?sort=createdAt:desc&pageSize=100";
 
 test("forgot password: the e-mailed link lets the user choose a new password", async ({ browser, baseURL }) => {
     const { context: owner, user } = await newUserContext(browser, baseURL!);
@@ -63,12 +65,13 @@ test("a deactivated user is signed out and can't sign in until reactivated", asy
     const { context: victim, user } = await newUserContext(browser, baseURL!);
     const me = await (await victim.request.get("/api/v1/me")).json();
 
-    await page.goto(`/users?search=${encodeURIComponent(user.email)}`);
-    await page.getByRole("button", { name: `Actions for ${user.name}` }).click();
+    await page.goto(NEWEST_USERS);
+    const row = page.getByRole("row", { name: user.email });
+    await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
     await page.getByRole("menuitem", { name: "Deactivate" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
     await expect(page.getByText("User updated")).toBeVisible();
-    await expect(page.getByRole("row", { name: user.email })).toContainText("Inactive");
+    await expect(row).toContainText("Inactive");
 
     // The existing session stopped working
     expect((await victim.request.get("/api/v1/me")).status()).toBe(401);
@@ -93,7 +96,7 @@ test("an Instance administrator names another one from the users screen, who the
 }) => {
     const { context, user } = await newUserContext(browser, baseURL!);
 
-    await page.goto(`/users?search=${encodeURIComponent(user.email)}`);
+    await page.goto(NEWEST_USERS);
     const row = page.getByRole("row", { name: new RegExp(user.email) });
     await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
     await page.getByRole("menuitem", { name: "Name Instance administrator" }).click();

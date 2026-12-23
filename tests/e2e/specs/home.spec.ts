@@ -44,8 +44,8 @@ test("an Instance administrator reaches the instance-level users list from insid
     await page.getByRole("link", { name: "Users", exact: true }).click();
     await expect(page).toHaveURL("/users");
     await expect(page.getByRole("heading", { name: "Users", level: 1 })).toBeVisible();
-    // Sample users (seed) may push the admin to another page: filter by e-mail through the URL (same query as the API)
-    await page.goto(`/users?search=${encodeURIComponent(ADMIN.email)}`);
+    // Sample users (seed) may push the admin to another page: list the Instance administrators, the oldest first
+    await page.goto("/users?role=admin&sort=createdAt:asc&pageSize=100");
 
     await expect(page.getByRole("row", { name: new RegExp(ADMIN.email) })).toContainText("Instance administrator");
 });

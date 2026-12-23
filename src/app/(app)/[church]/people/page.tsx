@@ -1,13 +1,10 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { FilterChips } from "@/components/filter-chips";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import { PERSON_FILTERS, type Person, listPersonsQuery } from "@/features/persons/schemas";
+import { type Person, listPersonsQuery } from "@/features/persons/schemas";
 import { countUnsentInvitations } from "@/features/persons/unsent-invitations";
-import { countPersons, getPerson, listPersons } from "@/features/persons/service";
+import { getPerson } from "@/features/persons/service";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { listMinistries } from "@/features/ministries/service";
 import { listChurchUnavailabilities, mayRecordUnavailability } from "@/features/unavailability/service";
@@ -17,11 +14,11 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import type { ChurchContext } from "@/features/churches/service";
 import { InviteUnsent } from "./invite-unsent";
-import { MinistryFilter } from "./ministry-filter";
-import { PeopleTable } from "./people-table";
+import { PeopleList } from "./people-list";
+import { readPeoplePage } from "./people-page";
 import { PersonDialog } from "./person-dialog";
 import type { PersonUnavailabilities } from "./person-unavailability";
-import { PERSON_TABS, type PersonTab, peopleHref, toPersonView } from "./person-view";
+import { PERSON_TABS, type PersonTab, toPersonView } from "./person-view";
 import { RegisterPersonDialog } from "./person-form-dialog";
 
 type PeoplePageProps = {
@@ -33,6 +30,9 @@ export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("People");
     return { title: t("metaTitle") };
 }
+
+/** The filters, order and page of the address. The search is a person's name: it is never read from there. */
+const addressQuery = listPersonsQuery.omit({ search: true });
 
 const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
@@ -67,8 +67,8 @@ async function openUnavailabilities(context: ChurchContext, person: Person | nul
 /**
  * The Church's people, with or without a login, in one table: its administrators register them; its Ministry leaders
  * see everyone by name and the contacts of their Ministries' people, and register newcomers into them; the Instance
- * administrator reads them. Filters, search and the open Person (`?person=&tab=`) live in the URL, mirroring the
- * query of `GET /api/v1/churches/{id}/persons`.
+ * administrator reads them. Filters and the open Person (`?person=&tab=`) live in the URL, mirroring the query of
+ * `GET /api/v1/churches/{id}/persons`; the search stays out of it (`PeopleList`).
  */
 export default async function PeoplePage({ params, searchParams }: PeoplePageProps) {
     const context = await currentChurch((await params).church);
@@ -77,11 +77,10 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
     const t = await getTranslations("People");
     const raw = await searchParams;
     // Invalid params fall back to the defaults (the active people, page 1)
-    const query = listPersonsQuery.catch(listPersonsQuery.parse({})).parse(raw);
+    const query = addressQuery.catch(addressQuery.parse({})).parse(raw);
     const tab: PersonTab = PERSON_TABS.find((value) => value === single(raw.tab)) ?? "data";
-    const [persons, counts, person, ministryPage, unsent] = await Promise.all([
-        listPersons(context, query),
-        countPersons(context, { search: query.search, ministryId: query.ministryId }),
+    const [list, person, ministryPage, unsent] = await Promise.all([
+        readPeoplePage(context, query),
         openPerson(context, single(raw.person)),
         listMinistries(context, listMinistriesQuery.parse({ pageSize: MAX_PAGE_SIZE })),
         can(context, "church:manage-people") ? countUnsentInvitations(context) : { count: 0 },
@@ -98,19 +97,6 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
     const { church } = context;
     // Everyone's contacts and standing (administrators, the Instance administrator); a Ministry leader sees fewer
     const seesDetails = can(context, "church:people-details");
-    const path = `/${church.slug}/people`;
-    const listParams = new URLSearchParams({
-        ...(query.search && { search: query.search }),
-        ...(query.ministryId && { ministryId: query.ministryId }),
-        ...(query.sort !== "name:asc" && { sort: query.sort }),
-    });
-    // Only the filters the viewer may use: the counts leave out the others ("Login invitation" for a Ministry leader)
-    const chips = PERSON_FILTERS.filter((filter) => counts[filter] !== undefined).map((filter) => ({
-        key: filter,
-        label: t(`filter.${filter}`),
-        count: counts[filter],
-        href: peopleHref(path, listParams, { filter: filter === "active" ? null : filter }),
-    }));
 
     return (
         <>
@@ -133,34 +119,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                 )}
             </div>
             {unsent.count > 0 && <InviteUnsent churchId={church.id} count={unsent.count} />}
-            <div className="flex flex-col gap-3">
-                <form role="search" className="flex max-w-md gap-2">
-                    {query.filter !== "active" && <input type="hidden" name="filter" value={query.filter} />}
-                    {query.ministryId && <input type="hidden" name="ministryId" value={query.ministryId} />}
-                    {query.sort !== "name:asc" && <input type="hidden" name="sort" value={query.sort} />}
-                    <Input
-                        name="search"
-                        type="search"
-                        defaultValue={query.search}
-                        placeholder={t("searchPlaceholder")}
-                        aria-label={t("search")}
-                    />
-                    <Button type="submit" variant="outline">
-                        {t("searchSubmit")}
-                    </Button>
-                </form>
-                <div className="flex flex-wrap items-center gap-3">
-                    <FilterChips chips={chips} selected={query.filter} label={t("filters")} />
-                    {ministries.length > 0 && <MinistryFilter ministries={ministries} selected={query.ministryId} />}
-                </div>
-            </div>
-            <PeopleTable
-                data={persons.data.map(toPersonView)}
-                pagination={persons.pagination}
-                sort={query.sort}
-                country={church.country}
-                emptyMessage={query.search ? t("noResultsSearch") : t("noResults")}
-            />
+            <PeopleList churchId={church.id} list={list} query={query} ministries={ministries} />
             <PersonDialog
                 person={person && toPersonView(person)}
                 tab={tab}

@@ -70,7 +70,7 @@ test.describe("People (UI)", () => {
         await expect(dialog.getByText(`Grace ${id} already uses this e-mail in this Church.`)).toBeVisible();
         await dialog.getByRole("button", { name: "Cancel" }).click();
 
-        // Filter chips with counts, and search by name, all in the URL
+        // Filter chips with counts, in the URL, and search by name, out of it
         const filters = page.getByRole("navigation", { name: "Filter people" });
         await expect(filters.getByRole("link", { name: "Removal scheduled 0" })).toBeVisible();
         await expect(filters.getByRole("link", { name: "Active 3" })).toHaveAttribute("aria-current", "true");
@@ -80,7 +80,7 @@ test.describe("People (UI)", () => {
         await expect(page.getByRole("row", { name: new RegExp(`Grace ${id}`) })).toContainText("Guest");
         await page.getByRole("searchbox", { name: "Search people" }).fill("davi");
         await page.getByRole("button", { name: "Search" }).click();
-        await expect(page).toHaveURL(`/${church.slug}/people?filter=guests&search=davi`);
+        await expect(page).toHaveURL(`/${church.slug}/people?filter=guests`);
         await expect(page.getByText("No one matches this search.")).toBeVisible();
         await page
             .getByRole("navigation", { name: "Filter people" })

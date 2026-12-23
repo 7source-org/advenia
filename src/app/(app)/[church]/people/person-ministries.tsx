@@ -9,10 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { addMinistryPersonAction, removeMinistryPersonAction } from "../ministries/actions";
 import { MinistryChip } from "../ministries/ministry-appearance";
 import type { MinistryOption } from "./person-form-dialog";
-import type { PersonView } from "./person-view";
+import type { PersonRow, PersonView } from "./person-view";
 
 /** A Person's Ministries as chips in their colours, "(leader)" where they lead: in the list and on the dialog. */
-export function PersonMinistryChips({ person }: { person: PersonView }) {
+export function PersonMinistryChips({ person }: { person: Pick<PersonRow, "ministries"> }) {
     const t = useTranslations("People");
     if (person.ministries.length === 0) return <span className="text-muted-foreground">{t("nothing")}</span>;
     return (

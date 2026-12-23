@@ -6,10 +6,9 @@ import { useTranslations } from "next-intl";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Paginated } from "@/lib/api/pagination";
-import { formatPhone } from "@/lib/phone";
 import { PersonBadges } from "./person-badges";
 import { PersonMinistryChips } from "./person-ministries";
-import { type PersonView, peopleHref } from "./person-view";
+import { type PersonRow, peopleHref } from "./person-view";
 
 type Column = "columnName" | "columnMinistries" | "columnContact" | "columnStatus";
 
@@ -18,7 +17,7 @@ function Header({ column }: { column: Column }) {
     return t(column);
 }
 
-function NameCell({ person }: { person: PersonView }) {
+function NameCell({ person }: { person: PersonRow }) {
     const pathname = usePathname();
     const searchParams = useSearchParams();
     return (
@@ -35,24 +34,20 @@ function NameCell({ person }: { person: PersonView }) {
     );
 }
 
-/** One contact: the phone, else the e-mail. */
-function ContactCell({ person, country }: { person: PersonView; country: string }) {
+function ContactCell({ person }: { person: PersonRow }) {
     const t = useTranslations("People");
-    const contact = person.phone ? formatPhone(person.phone, country) : person.email;
-    return <span className="text-muted-foreground">{contact ?? t("nothing")}</span>;
+    return <span className="text-muted-foreground">{person.contact ?? t("nothing")}</span>;
 }
 
 type PeopleTableProps = {
-    data: PersonView[];
-    pagination: Paginated<PersonView>["pagination"];
+    data: PersonRow[];
+    pagination: Paginated<PersonRow>["pagination"];
     sort: string;
-    /** The Church's country: its phones read national */
-    country: string;
     emptyMessage: string;
 };
 
-export function PeopleTable({ data, pagination, sort, country, emptyMessage }: PeopleTableProps) {
-    const columns: DataTableColumn<PersonView>[] = [
+export function PeopleTable({ data, pagination, sort, emptyMessage }: PeopleTableProps) {
+    const columns: DataTableColumn<PersonRow>[] = [
         { accessorKey: "name", header: () => <Header column="columnName" />, cell: ({ row }) => <NameCell person={row.original} /> },
         {
             id: "ministries",
@@ -62,7 +57,7 @@ export function PeopleTable({ data, pagination, sort, country, emptyMessage }: P
         {
             id: "contact",
             header: () => <Header column="columnContact" />,
-            cell: ({ row }) => <ContactCell person={row.original} country={country} />,
+            cell: ({ row }) => <ContactCell person={row.original} />,
         },
         { id: "status", header: () => <Header column="columnStatus" />, cell: ({ row }) => <PersonBadges person={row.original} /> },
     ];

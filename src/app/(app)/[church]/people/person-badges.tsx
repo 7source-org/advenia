@@ -1,13 +1,13 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { ConsentBadge } from "./person-consent";
-import { type PersonView, invitationText } from "./person-view";
+import { type PersonStatus, invitationText } from "./person-view";
 
 /**
  * A Person's state as badges: Inactive, Guest and, for who may read them, login, Church administrator, the
  * Invitation's state and how many Unavailabilities hold for them.
  */
-export function PersonBadges({ person }: { person: PersonView }) {
+export function PersonBadges({ person }: { person: PersonStatus }) {
     const format = useFormatter();
     const t = useTranslations("People");
     return (

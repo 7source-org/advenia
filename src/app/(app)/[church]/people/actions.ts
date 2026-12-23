@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
 import { resolveChurchContext } from "@/features/churches/service";
 import {
+    type ListPersonsQuery,
     type PersonStandingInput,
     type RegisterPersonInput,
     type SendInvitationInput,
     type UpdatePersonInput,
+    listPersonsQuery,
     registerPersonSchema,
     sendInvitationSchema,
     updatePersonSchema,
@@ -28,6 +30,15 @@ import { createChurchUnavailability, deleteChurchUnavailability, updateChurchUna
 import { runAction } from "@/lib/action";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
+import { readPeoplePage } from "./people-page";
+
+/** The People list searched by name: the text comes in the body, so it is in no address, history or proxy log. */
+export async function searchPeopleAction(churchId: string, query: ListPersonsQuery) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        return readPeoplePage(context, listPersonsQuery.parse(query));
+    });
+}
 
 /** Registers a Person; a refusal keeps its code and details (`EMAIL_TAKEN`, `POSSIBLE_DUPLICATE`) for the form. */
 export async function registerPersonAction(churchId: string, input: RegisterPersonInput) {

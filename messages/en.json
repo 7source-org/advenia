@@ -1346,6 +1346,7 @@
         },
         "noResults": "No one in this filter.",
         "noResultsSearch": "No one matches this search.",
+        "searchFailed": "The search didn't finish. Check your connection and try again.",
         "columnName": "Name",
         "columnContact": "Contact",
         "columnStatus": "Status",
