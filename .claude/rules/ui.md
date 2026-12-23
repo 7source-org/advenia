@@ -49,6 +49,10 @@ paths:
   `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
 - Optimistic concurrency: lists that edit rows pass the row version (`updatedAt` as ISO) to the action, which sends
   it to the service (`expectedUpdatedAt`) — see `src/app/(app)/users/`.
+- A dialog that edits a record: its form is a component of its own inside `DialogContent`, mounted anew by each opening
+  (`useFormDialog`, `src/hooks/use-form-dialog.ts`), which takes the record and its version together
+  (`const [record] = useState(props.record)`) and sends that version, never a newer one from the page. A new edit dialog
+  joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`.
 - Client components receive plain data from server components; they never import server modules (`@/lib/db`,
   services, `@/lib/env`).
 - Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to

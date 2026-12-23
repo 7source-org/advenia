@@ -17,6 +17,7 @@ import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLab
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 import {
     type EmailTakenDetails,
     type PossibleDuplicateDetails,
@@ -129,7 +130,36 @@ export function EditPersonDialog({ person, ...props }: PersonFormDialogProps & {
     return <PersonFormDialog {...props} person={person} />;
 }
 
-function PersonFormDialog({
+type PersonFormProps = PersonFormDialogProps &
+    Partial<Omit<RegisterPersonDialogProps, keyof PersonFormDialogProps>> & {
+        /** The Person to edit; none registers a new one */
+        person?: PersonView;
+    };
+
+function PersonFormDialog(props: PersonFormProps) {
+    const t = useTranslations("People");
+    const { open, opening, onOpenChange } = useFormDialog();
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            {props.person ? (
+                <DialogTrigger render={<Button variant="outline" size="sm" />}>
+                    <PencilIcon /> {t("edit")}
+                </DialogTrigger>
+            ) : (
+                <DialogTrigger render={<Button />}>
+                    <UserPlusIcon /> {t("register")}
+                </DialogTrigger>
+            )}
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+                <PersonForm key={opening} {...props} onClose={() => onOpenChange(false)} />
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** The dialog's form: a Person as the page had them when it opened, or a new one in the Ministries it was opened from. */
+function PersonForm({
     churchId,
     country,
     canWriteNotes,
@@ -137,14 +167,15 @@ function PersonFormDialog({
     ministries = [],
     defaultMinistryIds = [],
     openAfterRegister = true,
-    person,
-}: PersonFormDialogProps & Partial<Omit<RegisterPersonDialogProps, keyof PersonFormDialogProps>> & { person?: PersonView }) {
+    person: current,
+    onClose,
+}: PersonFormProps & { onClose: () => void }) {
     const t = useTranslations("People");
     const tValidation = useTranslations("Validation");
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
-    const [open, setOpen] = useState(false);
+    const [person] = useState(current);
     const [emailTaken, setEmailTaken] = useState<EmailTakenDetails>();
     const [duplicate, setDuplicate] = useState<PossibleDuplicateDetails>();
     /** Someone else changed the Person since the dialog opened */
@@ -159,7 +190,10 @@ function PersonFormDialog({
     /** Of a login's Person only what the Church keeps is edited */
     const linkOnly = person?.hasLogin === true;
     const schema = useMemo(() => registerPersonFormSchema(tValidation), [tValidation]);
-    const form = useForm<RegisterPersonFormValues>({ resolver: zodResolver(schema), defaultValues: empty });
+    const form = useForm<RegisterPersonFormValues>({
+        resolver: zodResolver(schema),
+        defaultValues: person ? valuesOf(person, country) : { ...empty, ministryIds: startingMinistryIds },
+    });
     const minor = useWatch({ control: form.control, name: "minor" });
     const guest = useWatch({ control: form.control, name: "guest" });
     const name = useWatch({ control: form.control, name: "name" });
@@ -177,21 +211,9 @@ function PersonFormDialog({
         setPhotoError(undefined);
     };
 
-    const openChange = (next: boolean) => {
-        setOpen(next);
-        // Opening an edit starts from the Person as the page last read them; a registration from its Ministries
-        if (next && person) form.reset(valuesOf(person, country));
-        if (next && !person) form.reset({ ...empty, ministryIds: startingMinistryIds });
-        if (!next) {
-            form.reset(empty);
-            clearWarnings();
-            setPhoto({ kind: "keep" });
-        }
-    };
-
     /** After someone else's change: read the Person again, to edit from their version. */
     const reload = () => {
-        openChange(false);
+        onClose();
         router.refresh();
     };
 
@@ -215,7 +237,7 @@ function PersonFormDialog({
               });
         if (result.ok) {
             toast.success(t(editing ? "saved" : values.invite ? "registeredInvited" : "registered", { name: result.data.name }));
-            openChange(false);
+            onClose();
             // The new Person opens over the list
             if (!editing && openAfterRegister)
                 router.push(peopleHref(pathname, searchParams, { person: result.data.id, tab: "data" }), { scroll: false });
@@ -239,433 +261,413 @@ function PersonFormDialog({
     const languageItems = { [CHURCH_LANGUAGE]: t("churchLanguage"), ...localeNames };
 
     return (
-        <Dialog open={open} onOpenChange={openChange}>
-            {editing ? (
-                <DialogTrigger render={<Button variant="outline" size="sm" />}>
-                    <PencilIcon /> {t("edit")}
-                </DialogTrigger>
-            ) : (
-                <DialogTrigger render={<Button />}>
-                    <UserPlusIcon /> {t("register")}
-                </DialogTrigger>
-            )}
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                <form method="post" onSubmit={form.handleSubmit((values) => save(values))} noValidate className="grid gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{person ? t("editTitle", { name: person.name }) : t("register")}</DialogTitle>
-                        <DialogDescription>
-                            {linkOnly ? t("editLoginDescription") : editing ? t("editDescription") : t("registerDescription")}
-                        </DialogDescription>
-                    </DialogHeader>
-                    <FieldGroup>
-                        {!linkOnly && (
-                            <>
-                                <PhotoField
-                                    id="person-photo"
-                                    name={name}
-                                    current={person?.photo ?? null}
-                                    value={photo}
-                                    onChange={(choice) => {
-                                        setPhoto(choice);
-                                        setPhotoError(undefined);
-                                    }}
-                                    error={photoError}
-                                />
-                                <Controller
-                                    name="name"
-                                    control={form.control}
-                                    render={({ field, fieldState }) => (
-                                        <Field data-invalid={fieldState.invalid}>
-                                            <FieldLabel htmlFor="person-name">{t("name")}</FieldLabel>
-                                            <Input {...field} id="person-name" autoComplete="off" aria-invalid={fieldState.invalid} />
-                                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                        </Field>
-                                    )}
-                                />
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <Controller
-                                        name="phone"
-                                        control={form.control}
-                                        render={({ field, fieldState }) => (
-                                            <Field data-invalid={fieldState.invalid}>
-                                                <FieldLabel htmlFor="person-phone">{t("phone")}</FieldLabel>
-                                                <PhoneInput
-                                                    id="person-phone"
-                                                    country={country}
-                                                    value={field.value}
-                                                    onChange={(value) => {
-                                                        field.onChange(value);
-                                                        setDuplicate(undefined);
-                                                    }}
-                                                    onBlur={field.onBlur}
-                                                    aria-invalid={fieldState.invalid}
-                                                    aria-describedby="person-phone-hint"
-                                                />
-                                                <FieldDescription id="person-phone-hint">{t("phoneHint")}</FieldDescription>
-                                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                            </Field>
-                                        )}
-                                    />
-                                    <Controller
-                                        name="email"
-                                        control={form.control}
-                                        render={({ field, fieldState }) => (
-                                            <Field data-invalid={fieldState.invalid || Boolean(emailTaken)}>
-                                                <FieldLabel htmlFor="person-email">{t("email")}</FieldLabel>
-                                                <Input
-                                                    {...field}
-                                                    onChange={(event) => {
-                                                        field.onChange(event);
-                                                        setEmailTaken(undefined);
-                                                    }}
-                                                    id="person-email"
-                                                    type="email"
-                                                    autoComplete="off"
-                                                    aria-invalid={fieldState.invalid || Boolean(emailTaken)}
-                                                />
-                                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                                {emailTaken && (
-                                                    <FieldError>
-                                                        {emailTaken.inactive
-                                                            ? t("emailTakenInactive", { name: emailTaken.name })
-                                                            : t("emailTaken", { name: emailTaken.name })}{" "}
-                                                        {emailTaken.personId && (
-                                                            <Link
-                                                                href={peopleHref(pathname, searchParams, {
-                                                                    person: emailTaken.personId,
-                                                                    tab: "data",
-                                                                })}
-                                                                scroll={false}
-                                                                onClick={() => openChange(false)}
-                                                                className="underline underline-offset-3">
-                                                                {t("openPerson", { name: emailTaken.name })}
-                                                            </Link>
-                                                        )}
-                                                    </FieldError>
-                                                )}
-                                            </Field>
-                                        )}
-                                    />
-                                </div>
-                                <div className="grid gap-4 sm:grid-cols-2">
-                                    <Controller
-                                        name="birthDate"
-                                        control={form.control}
-                                        render={({ field, fieldState }) => (
-                                            <Field data-invalid={fieldState.invalid}>
-                                                <FieldLabel htmlFor="person-birth-date">{t("birthDateOptional")}</FieldLabel>
-                                                <Input {...field} id="person-birth-date" type="date" aria-invalid={fieldState.invalid} />
-                                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                            </Field>
-                                        )}
-                                    />
-                                    <Controller
-                                        name="language"
-                                        control={form.control}
-                                        render={({ field }) => (
-                                            <Field>
-                                                <FieldLabel htmlFor="person-language">{t("language")}</FieldLabel>
-                                                <Select
-                                                    items={languageItems}
-                                                    value={field.value || CHURCH_LANGUAGE}
-                                                    onValueChange={(value) => field.onChange(value === CHURCH_LANGUAGE ? "" : value)}>
-                                                    <SelectTrigger id="person-language" className="w-full">
-                                                        <SelectValue />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        <SelectItem value={CHURCH_LANGUAGE}>{t("churchLanguage")}</SelectItem>
-                                                        {locales.map((locale) => (
-                                                            <SelectItem key={locale} value={locale} lang={locale}>
-                                                                {localeNames[locale]}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </Field>
-                                        )}
-                                    />
-                                </div>
-                                {person && (
-                                    <Controller
-                                        name="receiveReminders"
-                                        control={form.control}
-                                        render={({ field }) => (
-                                            <Field orientation="horizontal">
-                                                <Checkbox
-                                                    id="person-reminders"
-                                                    aria-labelledby="person-reminders-label"
-                                                    aria-describedby="person-reminders-hint"
-                                                    checked={field.value}
-                                                    onCheckedChange={(checked) => field.onChange(checked === true)}
-                                                />
-                                                <FieldContent>
-                                                    <FieldLabel
-                                                        id="person-reminders-label"
-                                                        htmlFor="person-reminders"
-                                                        className="font-normal">
-                                                        {t("receiveReminders")}
-                                                    </FieldLabel>
-                                                    <FieldDescription id="person-reminders-hint">
-                                                        {t("receiveRemindersHint")}
-                                                    </FieldDescription>
-                                                </FieldContent>
-                                            </Field>
-                                        )}
-                                    />
-                                )}
-                            </>
-                        )}
+        <form method="post" onSubmit={form.handleSubmit((values) => save(values))} noValidate className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle>{person ? t("editTitle", { name: person.name }) : t("register")}</DialogTitle>
+                <DialogDescription>
+                    {linkOnly ? t("editLoginDescription") : editing ? t("editDescription") : t("registerDescription")}
+                </DialogDescription>
+            </DialogHeader>
+            <FieldGroup>
+                {!linkOnly && (
+                    <>
+                        <PhotoField
+                            id="person-photo"
+                            name={name}
+                            current={person?.photo ?? null}
+                            value={photo}
+                            onChange={(choice) => {
+                                setPhoto(choice);
+                                setPhotoError(undefined);
+                            }}
+                            error={photoError}
+                        />
                         <Controller
-                            name="minor"
+                            name="name"
                             control={form.control}
-                            render={({ field }) => (
-                                <Field orientation="horizontal">
-                                    <Checkbox
-                                        id="person-minor"
-                                        aria-labelledby="person-minor-label"
-                                        checked={field.value}
-                                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                                    />
-                                    <FieldLabel id="person-minor-label" htmlFor="person-minor">
-                                        {t("minor")}
-                                    </FieldLabel>
+                            render={({ field, fieldState }) => (
+                                <Field data-invalid={fieldState.invalid}>
+                                    <FieldLabel htmlFor="person-name">{t("name")}</FieldLabel>
+                                    <Input {...field} id="person-name" autoComplete="off" aria-invalid={fieldState.invalid} />
+                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                                 </Field>
                             )}
                         />
-                        {minor && (
-                            <>
-                                <p className="text-sm text-muted-foreground">{t("guardianHint")}</p>
-                                {(["guardianName", "guardianPhone", "guardianEmail"] as const).map((name) => (
-                                    <Controller
-                                        key={name}
-                                        name={name}
-                                        control={form.control}
-                                        render={({ field, fieldState }) => (
-                                            <Field data-invalid={fieldState.invalid}>
-                                                <FieldLabel htmlFor={`person-${name}`}>{t(name)}</FieldLabel>
-                                                {name === "guardianPhone" ? (
-                                                    <PhoneInput
-                                                        {...field}
-                                                        id={`person-${name}`}
-                                                        country={country}
-                                                        aria-invalid={fieldState.invalid}
-                                                    />
-                                                ) : (
-                                                    <Input
-                                                        {...field}
-                                                        id={`person-${name}`}
-                                                        type={name === "guardianEmail" ? "email" : "text"}
-                                                        aria-invalid={fieldState.invalid}
-                                                    />
-                                                )}
-                                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                            </Field>
-                                        )}
-                                    />
-                                ))}
-                            </>
-                        )}
-                        <Controller
-                            name="guest"
-                            control={form.control}
-                            render={({ field }) => (
-                                <Field orientation="horizontal">
-                                    {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
-                                    <Checkbox
-                                        id="person-guest"
-                                        aria-labelledby="person-guest-label"
-                                        checked={field.value}
-                                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                                    />
-                                    <FieldLabel id="person-guest-label" htmlFor="person-guest" className="font-normal">
-                                        {t("guest")}
-                                    </FieldLabel>
-                                </Field>
-                            )}
-                        />
-                        {guest && (
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <Controller
-                                name="guestFrom"
+                                name="phone"
                                 control={form.control}
                                 render={({ field, fieldState }) => (
                                     <Field data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor="person-guest-from">{t("guestFromField")}</FieldLabel>
-                                        <Input {...field} id="person-guest-from" autoComplete="off" aria-invalid={fieldState.invalid} />
+                                        <FieldLabel htmlFor="person-phone">{t("phone")}</FieldLabel>
+                                        <PhoneInput
+                                            id="person-phone"
+                                            country={country}
+                                            value={field.value}
+                                            onChange={(value) => {
+                                                field.onChange(value);
+                                                setDuplicate(undefined);
+                                            }}
+                                            onBlur={field.onBlur}
+                                            aria-invalid={fieldState.invalid}
+                                            aria-describedby="person-phone-hint"
+                                        />
+                                        <FieldDescription id="person-phone-hint">{t("phoneHint")}</FieldDescription>
                                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                                     </Field>
                                 )}
                             />
-                        )}
-                        {manages && (
                             <Controller
-                                name="churchOffice"
+                                name="email"
                                 control={form.control}
                                 render={({ field, fieldState }) => (
-                                    <Field data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor="person-church-office">{t("churchOfficeField")}</FieldLabel>
+                                    <Field data-invalid={fieldState.invalid || Boolean(emailTaken)}>
+                                        <FieldLabel htmlFor="person-email">{t("email")}</FieldLabel>
                                         <Input
                                             {...field}
-                                            id="person-church-office"
+                                            onChange={(event) => {
+                                                field.onChange(event);
+                                                setEmailTaken(undefined);
+                                            }}
+                                            id="person-email"
+                                            type="email"
                                             autoComplete="off"
-                                            placeholder={t("churchOfficePlaceholder")}
-                                            aria-invalid={fieldState.invalid}
+                                            aria-invalid={fieldState.invalid || Boolean(emailTaken)}
                                         />
                                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                        {emailTaken && (
+                                            <FieldError>
+                                                {emailTaken.inactive
+                                                    ? t("emailTakenInactive", { name: emailTaken.name })
+                                                    : t("emailTaken", { name: emailTaken.name })}{" "}
+                                                {emailTaken.personId && (
+                                                    <Link
+                                                        href={peopleHref(pathname, searchParams, {
+                                                            person: emailTaken.personId,
+                                                            tab: "data",
+                                                        })}
+                                                        scroll={false}
+                                                        onClick={onClose}
+                                                        className="underline underline-offset-3">
+                                                        {t("openPerson", { name: emailTaken.name })}
+                                                    </Link>
+                                                )}
+                                            </FieldError>
+                                        )}
                                     </Field>
                                 )}
                             />
-                        )}
-                        {canWriteNotes && (
+                        </div>
+                        <div className="grid gap-4 sm:grid-cols-2">
                             <Controller
-                                name="notes"
+                                name="birthDate"
                                 control={form.control}
                                 render={({ field, fieldState }) => (
                                     <Field data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor="person-notes">{t("notesField")}</FieldLabel>
-                                        <Textarea
-                                            {...field}
-                                            id="person-notes"
-                                            aria-invalid={fieldState.invalid}
-                                            aria-describedby="person-notes-hint"
-                                        />
-                                        <FieldDescription id="person-notes-hint">{t("notesHint")}</FieldDescription>
+                                        <FieldLabel htmlFor="person-birth-date">{t("birthDateOptional")}</FieldLabel>
+                                        <Input {...field} id="person-birth-date" type="date" aria-invalid={fieldState.invalid} />
                                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                                     </Field>
                                 )}
                             />
-                        )}
-                        {!editing && ministries.length > 0 && (
                             <Controller
-                                name="ministryIds"
+                                name="language"
                                 control={form.control}
-                                render={({ field, fieldState }) => (
-                                    <fieldset
-                                        className="flex flex-col gap-2"
-                                        aria-invalid={fieldState.invalid}
-                                        aria-describedby={manages ? undefined : "person-ministries-hint"}>
-                                        <legend className="mb-2 text-sm font-medium">
-                                            {t(manages ? "ministriesField" : "ministriesFieldRequired")}
-                                        </legend>
-                                        <div className="flex flex-wrap gap-x-4 gap-y-2">
-                                            {ministries.map((ministry) => {
-                                                const id = `person-ministry-${ministry.id}`;
-                                                return (
-                                                    <Field key={ministry.id} orientation="horizontal" className="w-auto">
-                                                        <Checkbox
-                                                            id={id}
-                                                            aria-labelledby={`${id}-label`}
-                                                            checked={field.value.includes(ministry.id)}
-                                                            onCheckedChange={(checked) =>
-                                                                field.onChange(
-                                                                    checked === true
-                                                                        ? [...field.value, ministry.id]
-                                                                        : field.value.filter((value) => value !== ministry.id),
-                                                                )
-                                                            }
-                                                        />
-                                                        <FieldLabel id={`${id}-label`} htmlFor={id} className="font-normal">
-                                                            {ministry.name}
-                                                        </FieldLabel>
-                                                    </Field>
-                                                );
-                                            })}
-                                        </div>
-                                        {!manages && (
-                                            <FieldDescription id="person-ministries-hint">{t("ministriesFieldHint")}</FieldDescription>
-                                        )}
-                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                    </fieldset>
+                                render={({ field }) => (
+                                    <Field>
+                                        <FieldLabel htmlFor="person-language">{t("language")}</FieldLabel>
+                                        <Select
+                                            items={languageItems}
+                                            value={field.value || CHURCH_LANGUAGE}
+                                            onValueChange={(value) => field.onChange(value === CHURCH_LANGUAGE ? "" : value)}>
+                                            <SelectTrigger id="person-language" className="w-full">
+                                                <SelectValue />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value={CHURCH_LANGUAGE}>{t("churchLanguage")}</SelectItem>
+                                                {locales.map((locale) => (
+                                                    <SelectItem key={locale} value={locale} lang={locale}>
+                                                        {localeNames[locale]}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </Field>
+                                )}
+                            />
+                        </div>
+                        {person && (
+                            <Controller
+                                name="receiveReminders"
+                                control={form.control}
+                                render={({ field }) => (
+                                    <Field orientation="horizontal">
+                                        <Checkbox
+                                            id="person-reminders"
+                                            aria-labelledby="person-reminders-label"
+                                            aria-describedby="person-reminders-hint"
+                                            checked={field.value}
+                                            onCheckedChange={(checked) => field.onChange(checked === true)}
+                                        />
+                                        <FieldContent>
+                                            <FieldLabel id="person-reminders-label" htmlFor="person-reminders" className="font-normal">
+                                                {t("receiveReminders")}
+                                            </FieldLabel>
+                                            <FieldDescription id="person-reminders-hint">{t("receiveRemindersHint")}</FieldDescription>
+                                        </FieldContent>
+                                    </Field>
                                 )}
                             />
                         )}
-                        {canManage && !editing && (
-                            <>
-                                <Controller
-                                    name="invite"
-                                    control={form.control}
-                                    render={({ field }) => (
-                                        <Field orientation="horizontal">
-                                            <Checkbox
-                                                id="person-invite"
-                                                aria-labelledby="person-invite-label"
-                                                aria-describedby="person-invite-hint"
-                                                checked={field.value}
-                                                onCheckedChange={(checked) => field.onChange(checked === true)}
+                    </>
+                )}
+                <Controller
+                    name="minor"
+                    control={form.control}
+                    render={({ field }) => (
+                        <Field orientation="horizontal">
+                            <Checkbox
+                                id="person-minor"
+                                aria-labelledby="person-minor-label"
+                                checked={field.value}
+                                onCheckedChange={(checked) => field.onChange(checked === true)}
+                            />
+                            <FieldLabel id="person-minor-label" htmlFor="person-minor">
+                                {t("minor")}
+                            </FieldLabel>
+                        </Field>
+                    )}
+                />
+                {minor && (
+                    <>
+                        <p className="text-sm text-muted-foreground">{t("guardianHint")}</p>
+                        {(["guardianName", "guardianPhone", "guardianEmail"] as const).map((name) => (
+                            <Controller
+                                key={name}
+                                name={name}
+                                control={form.control}
+                                render={({ field, fieldState }) => (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel htmlFor={`person-${name}`}>{t(name)}</FieldLabel>
+                                        {name === "guardianPhone" ? (
+                                            <PhoneInput
+                                                {...field}
+                                                id={`person-${name}`}
+                                                country={country}
+                                                aria-invalid={fieldState.invalid}
                                             />
-                                            <div className="flex flex-col gap-1">
-                                                <FieldLabel id="person-invite-label" htmlFor="person-invite" className="font-normal">
-                                                    {t("inviteField")}
-                                                </FieldLabel>
-                                                <FieldDescription id="person-invite-hint">{t("inviteFieldHint")}</FieldDescription>
-                                            </div>
-                                        </Field>
-                                    )}
+                                        ) : (
+                                            <Input
+                                                {...field}
+                                                id={`person-${name}`}
+                                                type={name === "guardianEmail" ? "email" : "text"}
+                                                aria-invalid={fieldState.invalid}
+                                            />
+                                        )}
+                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                    </Field>
+                                )}
+                            />
+                        ))}
+                    </>
+                )}
+                <Controller
+                    name="guest"
+                    control={form.control}
+                    render={({ field }) => (
+                        <Field orientation="horizontal">
+                            {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
+                            <Checkbox
+                                id="person-guest"
+                                aria-labelledby="person-guest-label"
+                                checked={field.value}
+                                onCheckedChange={(checked) => field.onChange(checked === true)}
+                            />
+                            <FieldLabel id="person-guest-label" htmlFor="person-guest" className="font-normal">
+                                {t("guest")}
+                            </FieldLabel>
+                        </Field>
+                    )}
+                />
+                {guest && (
+                    <Controller
+                        name="guestFrom"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel htmlFor="person-guest-from">{t("guestFromField")}</FieldLabel>
+                                <Input {...field} id="person-guest-from" autoComplete="off" aria-invalid={fieldState.invalid} />
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </Field>
+                        )}
+                    />
+                )}
+                {manages && (
+                    <Controller
+                        name="churchOffice"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel htmlFor="person-church-office">{t("churchOfficeField")}</FieldLabel>
+                                <Input
+                                    {...field}
+                                    id="person-church-office"
+                                    autoComplete="off"
+                                    placeholder={t("churchOfficePlaceholder")}
+                                    aria-invalid={fieldState.invalid}
                                 />
-                                {invite && (
-                                    <Controller
-                                        name="inviteAsChurchAdministrator"
-                                        control={form.control}
-                                        render={({ field }) => (
-                                            <Field orientation="horizontal" className="ps-6">
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </Field>
+                        )}
+                    />
+                )}
+                {canWriteNotes && (
+                    <Controller
+                        name="notes"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel htmlFor="person-notes">{t("notesField")}</FieldLabel>
+                                <Textarea
+                                    {...field}
+                                    id="person-notes"
+                                    aria-invalid={fieldState.invalid}
+                                    aria-describedby="person-notes-hint"
+                                />
+                                <FieldDescription id="person-notes-hint">{t("notesHint")}</FieldDescription>
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </Field>
+                        )}
+                    />
+                )}
+                {!editing && ministries.length > 0 && (
+                    <Controller
+                        name="ministryIds"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <fieldset
+                                className="flex flex-col gap-2"
+                                aria-invalid={fieldState.invalid}
+                                aria-describedby={manages ? undefined : "person-ministries-hint"}>
+                                <legend className="mb-2 text-sm font-medium">
+                                    {t(manages ? "ministriesField" : "ministriesFieldRequired")}
+                                </legend>
+                                <div className="flex flex-wrap gap-x-4 gap-y-2">
+                                    {ministries.map((ministry) => {
+                                        const id = `person-ministry-${ministry.id}`;
+                                        return (
+                                            <Field key={ministry.id} orientation="horizontal" className="w-auto">
                                                 <Checkbox
-                                                    id="person-invite-administrator"
-                                                    aria-labelledby="person-invite-administrator-label"
-                                                    checked={field.value}
-                                                    onCheckedChange={(checked) => field.onChange(checked === true)}
+                                                    id={id}
+                                                    aria-labelledby={`${id}-label`}
+                                                    checked={field.value.includes(ministry.id)}
+                                                    onCheckedChange={(checked) =>
+                                                        field.onChange(
+                                                            checked === true
+                                                                ? [...field.value, ministry.id]
+                                                                : field.value.filter((value) => value !== ministry.id),
+                                                        )
+                                                    }
                                                 />
-                                                <FieldLabel
-                                                    id="person-invite-administrator-label"
-                                                    htmlFor="person-invite-administrator"
-                                                    className="font-normal">
-                                                    {t("inviteAsAdministrator")}
+                                                <FieldLabel id={`${id}-label`} htmlFor={id} className="font-normal">
+                                                    {ministry.name}
                                                 </FieldLabel>
                                             </Field>
-                                        )}
+                                        );
+                                    })}
+                                </div>
+                                {!manages && <FieldDescription id="person-ministries-hint">{t("ministriesFieldHint")}</FieldDescription>}
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </fieldset>
+                        )}
+                    />
+                )}
+                {canManage && !editing && (
+                    <>
+                        <Controller
+                            name="invite"
+                            control={form.control}
+                            render={({ field }) => (
+                                <Field orientation="horizontal">
+                                    <Checkbox
+                                        id="person-invite"
+                                        aria-labelledby="person-invite-label"
+                                        aria-describedby="person-invite-hint"
+                                        checked={field.value}
+                                        onCheckedChange={(checked) => field.onChange(checked === true)}
                                     />
+                                    <div className="flex flex-col gap-1">
+                                        <FieldLabel id="person-invite-label" htmlFor="person-invite" className="font-normal">
+                                            {t("inviteField")}
+                                        </FieldLabel>
+                                        <FieldDescription id="person-invite-hint">{t("inviteFieldHint")}</FieldDescription>
+                                    </div>
+                                </Field>
+                            )}
+                        />
+                        {invite && (
+                            <Controller
+                                name="inviteAsChurchAdministrator"
+                                control={form.control}
+                                render={({ field }) => (
+                                    <Field orientation="horizontal" className="ps-6">
+                                        <Checkbox
+                                            id="person-invite-administrator"
+                                            aria-labelledby="person-invite-administrator-label"
+                                            checked={field.value}
+                                            onCheckedChange={(checked) => field.onChange(checked === true)}
+                                        />
+                                        <FieldLabel
+                                            id="person-invite-administrator-label"
+                                            htmlFor="person-invite-administrator"
+                                            className="font-normal">
+                                            {t("inviteAsAdministrator")}
+                                        </FieldLabel>
+                                    </Field>
                                 )}
-                            </>
+                            />
                         )}
-                        {cancelsInvitation && (
-                            <div role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                                <p>{t(sent ? "emailCancelsInvitation" : "noEmailCancelsInvitation", { name: person?.name ?? "" })}</p>
-                            </div>
-                        )}
-                        {duplicate && (
-                            <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                                <p>{t("duplicate", { names: duplicate.names.join(", ") })}</p>
-                                <div>
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        disabled={submitting}
-                                        onClick={form.handleSubmit((values) => save(values, true))}>
-                                        {editing ? t("saveAnyway") : t("registerAnyway")}
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-                        {stale && (
-                            <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                                <p>{t("stale", { name: person?.name ?? "" })}</p>
-                                <div>
-                                    <Button type="button" variant="outline" size="sm" onClick={reload}>
-                                        {t("reload")}
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-                    </FieldGroup>
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => openChange(false)}>
-                            {t("cancel")}
-                        </Button>
-                        <Button type="submit" disabled={submitting}>
-                            {editing ? (submitting ? t("saving") : t("save")) : submitting ? t("submitting") : t("submit")}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+                    </>
+                )}
+                {cancelsInvitation && (
+                    <div role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        <p>{t(sent ? "emailCancelsInvitation" : "noEmailCancelsInvitation", { name: person?.name ?? "" })}</p>
+                    </div>
+                )}
+                {duplicate && (
+                    <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        <p>{t("duplicate", { names: duplicate.names.join(", ") })}</p>
+                        <div>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                disabled={submitting}
+                                onClick={form.handleSubmit((values) => save(values, true))}>
+                                {editing ? t("saveAnyway") : t("registerAnyway")}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+                {stale && (
+                    <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
+                        <p>{t("stale", { name: person?.name ?? "" })}</p>
+                        <div>
+                            <Button type="button" variant="outline" size="sm" onClick={reload}>
+                                {t("reload")}
+                            </Button>
+                        </div>
+                    </div>
+                )}
+            </FieldGroup>
+            <DialogFooter>
+                <Button type="button" variant="outline" onClick={onClose}>
+                    {t("cancel")}
+                </Button>
+                <Button type="submit" disabled={submitting}>
+                    {editing ? (submitting ? t("saving") : t("save")) : submitting ? t("submitting") : t("submit")}
+                </Button>
+            </DialogFooter>
+        </form>
     );
 }

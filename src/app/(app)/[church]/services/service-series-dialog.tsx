@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 import {
     type CreateServiceSeriesInput,
     type SelectableServiceMinistry,
@@ -226,25 +227,45 @@ export function ServiceSeriesDialog({
     );
 }
 
-export function EditServiceSeriesDialog({
-    churchId,
-    timeZone,
-    today,
-    weekdays,
-    availableMinistries,
-    series,
-}: {
+type EditServiceSeriesDialogProps = {
     churchId: string;
     timeZone: string;
     today: string;
     weekdays: WeekdayOption[];
     availableMinistries: readonly SelectableServiceMinistry[];
     series: Pick<ServiceSeries, "id" | "name" | "effectiveStartDate" | "patterns"> & { version: string };
-}) {
+};
+
+export function EditServiceSeriesDialog(props: EditServiceSeriesDialogProps) {
+    const t = useTranslations("Services");
+    const { open, opening, onOpenChange } = useFormDialog();
+    const confirmation = useDraftDiscardConfirmation();
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogTrigger render={<Button variant="outline" />}>{t("edit")}</DialogTrigger>
+            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
+                <EditServiceSeriesForm key={opening} {...props} confirmation={confirmation} onClose={() => onOpenChange(false)} />
+            </DialogContent>
+            <DraftDiscardConfirmation confirmation={confirmation} />
+        </Dialog>
+    );
+}
+
+/** The dialog's form, over the series as the page had it when the dialog opened. */
+function EditServiceSeriesForm({
+    churchId,
+    timeZone,
+    today,
+    weekdays,
+    availableMinistries,
+    series: current,
+    confirmation,
+    onClose,
+}: EditServiceSeriesDialogProps & { confirmation: ReturnType<typeof useDraftDiscardConfirmation>; onClose: () => void }) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
-    const [open, setOpen] = useState(false);
-    const confirmation = useDraftDiscardConfirmation();
+    const [series] = useState(current);
     const id = useId();
     const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
     const patternAt = (date: string) => series.patterns.findLast(({ effectiveDate }) => effectiveDate <= date) ?? series.patterns[0];
@@ -253,10 +274,9 @@ export function EditServiceSeriesDialog({
         const pattern = patternAt(date);
         return { ...pattern, effectiveDate: date, ministries: planToInput(pattern.ministries) };
     };
-    const defaultValues = formValuesAt(defaultEffectiveDate);
     const form = useForm<ServiceSeriesEditFormInput>({
         resolver: zodResolver(serviceSeriesEditFormSchema(validation)),
-        defaultValues,
+        defaultValues: formValuesAt(defaultEffectiveDate),
     });
     const effectiveDate = useWatch({ control: form.control, name: "effectiveDate" });
     const editingPattern = patternAt(effectiveDate);
@@ -283,55 +303,44 @@ export function EditServiceSeriesDialog({
         if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return;
         if (!result.ok) return void toast.error(result.error);
         toast.success(t("seriesUpdated"));
-        setOpen(false);
+        onClose();
     }
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-                if (next) form.reset(defaultValues);
-            }}>
-            <DialogTrigger render={<Button variant="outline" />}>{t("edit")}</DialogTrigger>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <form method="post" onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
-                        <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
-                    </DialogHeader>
-                    <ServiceSeriesPatternFields
-                        control={form.control}
-                        id={id}
-                        dateField="effectiveDate"
-                        weekdays={weekdays}
-                        onDateChange={handleDateChange}
+        <form method="post" onSubmit={form.handleSubmit((values) => submit(values))} noValidate className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle>{t("editSeriesTitle", { name: series.name })}</DialogTitle>
+                <DialogDescription>{t("editSeriesDescription", { timeZone })}</DialogDescription>
+            </DialogHeader>
+            <ServiceSeriesPatternFields
+                control={form.control}
+                id={id}
+                dateField="effectiveDate"
+                weekdays={weekdays}
+                onDateChange={handleDateChange}
+            />
+            <Controller
+                name="ministries"
+                control={form.control}
+                render={({ field }) => (
+                    <ServicePlanEditor
+                        ref={field.ref}
+                        id={`${id}-plan`}
+                        availableMinistries={availableMinistries}
+                        value={field.value}
+                        onChange={field.onChange}
+                        key={editingPattern.effectiveDate}
+                        initialPlan={editingPattern.ministries}
+                        mode="series"
+                        errors={form.formState.errors.ministries}
                     />
-                    <Controller
-                        name="ministries"
-                        control={form.control}
-                        render={({ field }) => (
-                            <ServicePlanEditor
-                                ref={field.ref}
-                                id={`${id}-plan`}
-                                availableMinistries={availableMinistries}
-                                value={field.value}
-                                onChange={field.onChange}
-                                key={editingPattern.effectiveDate}
-                                initialPlan={editingPattern.ministries}
-                                mode="series"
-                                errors={form.formState.errors.ministries}
-                            />
-                        )}
-                    />
-                    <DialogFooter>
-                        <Button type="submit" disabled={form.formState.isSubmitting}>
-                            {t("save")}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-            <DraftDiscardConfirmation confirmation={confirmation} />
-        </Dialog>
+                )}
+            />
+            <DialogFooter>
+                <Button type="submit" disabled={form.formState.isSubmitting}>
+                    {t("save")}
+                </Button>
+            </DialogFooter>
+        </form>
     );
 }

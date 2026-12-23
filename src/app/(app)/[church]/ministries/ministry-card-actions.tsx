@@ -17,6 +17,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 import {
     type Ministry,
     type MinistryDeletionBlockedDetails,
@@ -34,7 +35,7 @@ export type MinistryRow = Pick<Ministry, "id" | "name" | "description" | "icon" 
 /** A Church administrator's actions on a Ministry card: edit (dialog) and delete (confirmed). */
 export function MinistryCardActions({ churchId, churchSlug, ministry }: { churchId: string; churchSlug: string; ministry: MinistryRow }) {
     const t = useTranslations("Ministries");
-    const [editing, setEditing] = useState(false);
+    const edit = useFormDialog();
     const [blocked, setBlocked] = useState<MinistryDeletionBlockedDetails | null>(null);
     const confirmDelete = useConfirmDialog();
 
@@ -55,14 +56,18 @@ export function MinistryCardActions({ churchId, churchSlug, ministry }: { church
                     <MoreHorizontalIcon />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setEditing(true)}>{t("edit")}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => edit.onOpenChange(true)}>{t("edit")}</DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
                         {t("delete")}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-            <EditMinistryDialog churchId={churchId} ministry={ministry} open={editing} onOpenChange={setEditing} />
+            <Dialog open={edit.open} onOpenChange={edit.onOpenChange}>
+                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+                    <EditMinistryForm key={edit.opening} churchId={churchId} ministry={ministry} onClose={() => edit.onOpenChange(false)} />
+                </DialogContent>
+            </Dialog>
             <ConfirmDialog
                 open={confirmDelete.open}
                 onOpenChange={confirmDelete.onOpenChange}
@@ -182,52 +187,41 @@ function MinistryDeletionBlockedDialog({
     );
 }
 
-type EditMinistryDialogProps = {
-    churchId: string;
-    ministry: MinistryRow;
-    open: boolean;
-    onOpenChange: (open: boolean) => void;
-};
+type EditMinistryFormProps = { churchId: string; ministry: MinistryRow; onClose: () => void };
 
-/** Renames a Ministry and changes its description, icon and colour; refused if someone changed it since the page loaded. */
-function EditMinistryDialog({ churchId, ministry, open, onOpenChange }: EditMinistryDialogProps) {
+/** Renames a Ministry and changes its description, icon and colour; refused if someone changed it since the dialog opened. */
+function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistryFormProps) {
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
+    const [ministry] = useState(current);
 
     const schema = useMemo(() => updateMinistrySchema(tValidation), [tValidation]);
-    const defaultValues = { name: ministry.name, description: ministry.description ?? "", icon: ministry.icon, color: ministry.color };
-    const form = useForm<UpdateMinistryFormValues, unknown, UpdateMinistryInput>({ resolver: zodResolver(schema), defaultValues });
-
-    function handleOpenChange(next: boolean) {
-        onOpenChange(next);
-        if (next) form.reset(defaultValues);
-    }
+    const form = useForm<UpdateMinistryFormValues, unknown, UpdateMinistryInput>({
+        resolver: zodResolver(schema),
+        defaultValues: { name: ministry.name, description: ministry.description ?? "", icon: ministry.icon, color: ministry.color },
+    });
 
     async function onSubmit(values: UpdateMinistryInput) {
         const result = await updateMinistryAction(churchId, ministry.id, values, ministry.updatedAt);
         if (!result.ok) return void toast.error(result.error);
         toast.success(t("updated", { name: values.name ?? ministry.name }));
-        onOpenChange(false);
+        onClose();
     }
 
     return (
-        <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-                <FormProvider {...form}>
-                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
-                        <DialogHeader>
-                            <DialogTitle>{t("editTitle")}</DialogTitle>
-                            <DialogDescription>{t("editDescription")}</DialogDescription>
-                        </DialogHeader>
-                        <MinistryFormFields fallbackColor={ministry.color} />
-                        <DialogFooter>
-                            <Button type="submit" disabled={form.formState.isSubmitting}>
-                                {form.formState.isSubmitting ? t("saving") : t("save")}
-                            </Button>
-                        </DialogFooter>
-                    </form>
-                </FormProvider>
-            </DialogContent>
-        </Dialog>
+        <FormProvider {...form}>
+            <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
+                <DialogHeader>
+                    <DialogTitle>{t("editTitle")}</DialogTitle>
+                    <DialogDescription>{t("editDescription")}</DialogDescription>
+                </DialogHeader>
+                <MinistryFormFields fallbackColor={ministry.color} />
+                <DialogFooter>
+                    <Button type="submit" disabled={form.formState.isSubmitting}>
+                        {form.formState.isSubmitting ? t("saving") : t("save")}
+                    </Button>
+                </DialogFooter>
+            </form>
+        </FormProvider>
     );
 }
