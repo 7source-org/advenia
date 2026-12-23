@@ -65,6 +65,8 @@ import {
     type ConsentPage,
     type ConsentAnswer,
     type ConsentManagement,
+    type ConsentRecipients,
+    type ConsentRequestScope,
     type ChooseWhatsAppDestinations,
     type WhatsAppDestinations,
     type AuthorizeWhatsApp,
@@ -1359,7 +1361,7 @@ const recipientDigest = (rows: { id: string }[]) =>
         .digest("hex");
 
 /** The same recipients the bulk operation marks, without exposing their contact details. */
-export async function previewConsentRecipients(context: ChurchContext, scope: "all" | "resend") {
+export async function previewConsentRecipients(context: ChurchContext, scope: ConsentRequestScope): Promise<ConsentRecipients> {
     authorizeInSession(context, "church:manage-people");
     const id = context.church.id;
     const whatsApp = await db.church.count({ where: { id, ...notDeleted, whatsappProvider: "evolution" } });

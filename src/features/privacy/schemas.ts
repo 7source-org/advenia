@@ -226,6 +226,19 @@ export const consentGivenSchema = z.object({ manageToken: z.string().nullable() 
 
 export const consentLinkSchema = z.object({ url: z.url(), expiresAt: z.date() }).meta({ id: "ConsentLink" });
 export const consentRequestsQueuedSchema = z.object({ count: z.number().int().nonnegative() }).meta({ id: "ConsentRequestsQueued" });
+/** The bulk requests: to all who have no request that works, or again to those already asked. */
+export const consentRecipientsQuery = z.object({ scope: z.enum(["all", "resend"]) });
+export type ConsentRequestScope = z.infer<typeof consentRecipientsQuery>["scope"];
+export const consentRecipientsSchema = z
+    .object({
+        count: z.number().int().nonnegative(),
+        /** Stands for exactly these people, without naming them */
+        digest: z.string(),
+    })
+    .meta({ id: "ConsentRecipients" });
+export type ConsentRecipients = z.infer<typeof consentRecipientsSchema>;
+/** The `digest` of the people shown to whoever confirmed: with any change since, nothing is sent. */
+export const consentBulkRequestSchema = z.object({ expectedRecipients: z.string().min(1).optional() });
 
 export const guardianSchema = z
     .object({ name: z.string(), phone: z.string().nullable(), email: z.email().nullable() })

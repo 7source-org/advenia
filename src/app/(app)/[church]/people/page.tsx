@@ -164,6 +164,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
             <PersonDialog
                 person={person && toPersonView(person)}
                 tab={tab}
+                self={person !== null && person.id === context.link?.personId}
                 churchId={church.id}
                 churchName={church.name}
                 country={church.country}

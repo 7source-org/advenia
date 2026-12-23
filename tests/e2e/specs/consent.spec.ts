@@ -157,6 +157,60 @@ test("Copies keep the e-mailed token working; sending to all pending queues e-ma
     await administrator.context.close();
 });
 
+test("Sending to all pending says how many people it messages, and sends nothing when they changed meanwhile", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const register = async (name: string) => {
+        const email = `${name.toLowerCase()}-${unique()}@example.com`;
+        expect((await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name, email } })).status()).toBe(201);
+        return email;
+    };
+    const requireConsent = async (value: boolean) =>
+        expect((await api.patch(`/api/v1/churches/${church.id}`, { data: { requireConsent: value } })).status()).toBe(200);
+    // Registered while Consent is not required: nobody asks them by itself
+    await requireConsent(false);
+    const first = await register("First");
+    await requireConsent(true);
+    const bulk = `/api/v1/churches/${church.id}/consent-requests`;
+    const before = await (await api.get(`${bulk}/preview?scope=all`)).json();
+    expect(before).toEqual({ count: 2, digest: expect.any(String) }); // The administrator and First.
+
+    const page = await administrator.context.newPage();
+    await page.goto(`/${church.slug}/settings`);
+    await page.getByRole("button", { name: "Send to all pending", exact: true }).click();
+    const question = page.getByRole("alertdialog");
+    await expect(question).toHaveAccessibleName("Ask 2 people for consent?");
+    await expectAccessible(page, { label: "Bulk Consent request, confirmation" });
+
+    // Someone is registered while the question is open: nothing is sent, and it asks again with the new number
+    await requireConsent(false);
+    const second = await register("Second");
+    await requireConsent(true);
+    await question.getByRole("button", { name: "Send requests" }).click();
+    await expect(question).toHaveAccessibleName("Ask 3 people for consent?");
+    await expect(page.getByText("The people to message changed meanwhile, so nothing was sent.")).toBeVisible();
+
+    // The same through the API, for the people counted before; and what it refuses
+    expect((await api.post(bulk, { data: { expectedRecipients: before.digest } })).status()).toBe(412);
+    expect((await api.post(`${bulk}/resend`, { data: { expectedRecipients: before.digest } })).status()).toBe(412);
+    expect((await api.post(bulk, { data: { expectedRecipients: "" } })).status()).toBe(400);
+    expect((await api.get(`${bulk}/preview?scope=everyone`)).status()).toBe(400);
+    const outsider = await newUserContext(browser, baseURL!);
+    expect((await outsider.context.request.get(`${bulk}/preview?scope=all`)).status()).toBe(404);
+    expect((await (await api.get(`${bulk}/preview?scope=all`)).json()).count).toBe(3);
+
+    await question.getByRole("button", { name: "Send requests" }).click();
+    await expect(page.getByText("3 consent requests queued", { exact: true })).toBeVisible();
+    await expect(question).toHaveCount(0);
+    await waitForEmail(first, { subject: /your consent/ });
+    await waitForEmail(second, { subject: /your consent/ });
+    await Promise.all([outsider.context.close(), administrator.context.close()]);
+});
+
 test("A Ministry leader sees request dates and copy/resend actions only for people they reach", async ({ request, browser, baseURL }) => {
     const { church, administrator } = await readyChurch(request, browser, baseURL!);
     const api = administrator.context.request;

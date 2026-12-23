@@ -1,5 +1,5 @@
 "use server";
-import { previewRetention, requestAllConsent, resendPendingConsent } from "@/features/privacy/service";
+import { previewConsentRecipients, previewRetention, requestAllConsent, resendPendingConsent } from "@/features/privacy/service";
 
 import { revalidatePath } from "next/cache";
 import { getTranslations } from "next-intl/server";
@@ -13,7 +13,14 @@ import {
     updateChurchSchema,
 } from "@/features/churches/schemas";
 import { updateChurch, resolveChurchContext } from "@/features/churches/service";
-import { retentionMonthsSchema, type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
+import {
+    type ConsentRequestScope,
+    type DataProtectionContactInput,
+    consentBulkRequestSchema,
+    consentRecipientsQuery,
+    dataProtectionContactInputSchema,
+    retentionMonthsSchema,
+} from "@/features/privacy/schemas";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
@@ -60,13 +67,23 @@ export async function updateRequireConsentAction(churchId: string, requireConsen
     });
 }
 
-export async function requestAllConsentAction(churchId: string) {
-    return runAction(async () => requestAllConsent(await resolveChurchContext(await requireActor(), { id: churchId })));
+/** How many people a bulk Consent request would message now, asked before sending it. */
+export async function previewConsentRecipientsAction(churchId: string, scope: ConsentRequestScope) {
+    return runAction(async () =>
+        previewConsentRecipients(
+            await resolveChurchContext(await requireActor(), { id: churchId }),
+            consentRecipientsQuery.parse({ scope }).scope,
+        ),
+    );
 }
 
-/** A new request to everyone whose Consent is pending without a link that works. */
-export async function resendPendingConsentAction(churchId: string) {
-    return runAction(async () => resendPendingConsent(await resolveChurchContext(await requireActor(), { id: churchId })));
+/** Sends to the people shown (their `digest`), or to no one (STALE_RESOURCE) if they changed since. */
+export async function requestConsentInBulkAction(churchId: string, scope: ConsentRequestScope, digest: string) {
+    return runAction(async () => {
+        const context = await resolveChurchContext(await requireActor(), { id: churchId });
+        const send = consentRecipientsQuery.parse({ scope }).scope === "all" ? requestAllConsent : resendPendingConsent;
+        return send(context, consentBulkRequestSchema.required().parse({ expectedRecipients: digest }).expectedRecipients);
+    });
 }
 
 export async function previewRetentionAction(churchId: string, months: unknown) {

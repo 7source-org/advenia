@@ -19,6 +19,7 @@ import {
     regularLogin,
 } from "@test/db/factories";
 import {
+    previewConsentRecipients,
     requestAllConsent,
     resendPendingConsent,
     runConsentRequests,
@@ -307,6 +308,26 @@ describe("resending the pending requests", () => {
         await requestConsent(context, person.id);
         await db.link.updateMany({ where: { personId: person.id }, data: { consentNonce: null } });
         expect(await resendPendingConsent(context)).toEqual({ count: 1 });
+    });
+
+    it.each([
+        { scope: "all", send: requestAllConsent, before: 4 },
+        { scope: "resend", send: resendPendingConsent, before: 2 },
+    ] as const)("counts who $scope reaches, and sends nothing once one more person joined them", async ({ scope, send, before }) => {
+        const { context, working } = await withPendingPeople();
+        const shown = await previewConsentRecipients(context, scope);
+        expect(shown.count).toBe(before);
+        const sent = await requestedTo();
+
+        await db.link.updateMany({ where: { personId: working.id }, data: { consentNonce: null } });
+        await expect(send(context, shown.digest)).rejects.toMatchObject({ status: 412, code: "STALE_RESOURCE" });
+        expect(await queuedJobs("privacy.consent-requests")).toEqual([]);
+        expect(await requestedTo()).toEqual(sent);
+
+        // The refusal spent nothing of the hour: the new number goes out
+        const now = await previewConsentRecipients(context, scope);
+        expect(now.count).toBe(before + 1);
+        expect(await send(context, now.digest)).toEqual({ count: before + 1 });
     });
 
     it("is included in sending to all, which asks the others too", async () => {

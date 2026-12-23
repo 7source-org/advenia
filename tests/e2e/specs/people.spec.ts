@@ -195,6 +195,10 @@ test.describe("People (UI)", () => {
         await expect(person.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
         await expect(person).toContainText("Last used the Church");
         await person.getByRole("button", { name: "Make Church administrator" }).click();
+        await page
+            .getByRole("alertdialog", { name: `Make ${name} a Church administrator?` })
+            .getByRole("button", { name: "Make Church administrator" })
+            .click();
         await expect(page.getByText(`${name} is now a Church administrator`)).toBeVisible();
         await expect(person.getByRole("button", { name: "Remove Church administrator" })).toBeVisible();
         const memberPage = await member.context.newPage();
@@ -235,6 +239,9 @@ test.describe("People (UI)", () => {
             `/${church.slug}/people?person=${(await (await administrator.context.request.get("/api/v1/me")).json()).personId}&tab=access`,
         );
         await page.getByRole("dialog").getByRole("button", { name: "Remove Church administrator" }).click();
+        const own = page.getByRole("alertdialog", { name: `Remove ${administrator.user.name} as Church administrator?` });
+        await expect(own).toContainText("This is you.");
+        await own.getByRole("button", { name: "Remove Church administrator" }).click();
         await expect(page.getByText("The Church needs at least one active administrator")).toBeVisible();
         await Promise.all([administrator.context.close(), member.context.close()]);
     });

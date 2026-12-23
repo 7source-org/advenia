@@ -4,6 +4,7 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { addMinistryPersonAction, removeMinistryPersonAction } from "../ministries/actions";
 import { MinistryChip } from "../ministries/ministry-appearance";
@@ -41,7 +42,11 @@ type MinistriesTabProps = {
  */
 export function MinistriesTab({ churchId, person, manageable }: MinistriesTabProps) {
     const t = useTranslations("People");
+    const tMinistries = useTranslations("Ministries");
     const [adding, setAdding] = useState(false);
+    const confirm = useConfirmDialog();
+    // Kept while the dialog closes: by then the Ministry has left the Person's list
+    const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
     const manages = new Set(manageable.map(({ id }) => id));
     const serving = new Set(person.ministries.filter((ministry) => ministry.serving).map(({ id }) => id));
     const addable = person.active ? manageable.filter(({ id }) => !serving.has(id)) : [];
@@ -78,9 +83,12 @@ export function MinistriesTab({ churchId, person, manageable }: MinistriesTabPro
                                     manages.has(ministry.id) && (
                                         <button
                                             type="button"
-                                            onClick={() => remove(ministry)}
+                                            onClick={() => {
+                                                setRemoving(ministry);
+                                                confirm.show();
+                                            }}
                                             aria-label={t("removeFromMinistry", { name: person.name, ministry: ministry.name })}
-                                            className="-mr-1 rounded-full p-0.5 outline-none hover:bg-background/40 focus-visible:ring-2 focus-visible:ring-ring">
+                                            className="-my-0.5 -mr-1.5 grid size-6 place-items-center rounded-full outline-none hover:bg-background/40 focus-visible:ring-2 focus-visible:ring-ring">
                                             <XIcon className="size-3" aria-hidden />
                                         </button>
                                     )
@@ -89,6 +97,17 @@ export function MinistriesTab({ churchId, person, manageable }: MinistriesTabPro
                         </li>
                     ))}
                 </ul>
+            )}
+            {removing && (
+                <ConfirmDialog
+                    open={confirm.open}
+                    onOpenChange={confirm.onOpenChange}
+                    title={tMinistries("removePersonTitle", { name: person.name, ministry: removing.name })}
+                    description={tMinistries("removePersonDescription")}
+                    confirmLabel={tMinistries("removePersonConfirm")}
+                    destructive
+                    onConfirm={() => remove(removing)}
+                />
             )}
             {addable.length > 0 && (
                 <Select

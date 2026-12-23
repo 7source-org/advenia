@@ -88,6 +88,8 @@ type PersonDialogProps = {
     /** The Person open (`?person=`); null: closed */
     person: PersonView | null;
     tab: PersonTab;
+    /** The open Person is the viewer */
+    self: boolean;
     churchId: string;
     churchName: string;
     country: string;
@@ -111,6 +113,7 @@ type PersonDialogProps = {
 export function PersonDialog({
     person,
     tab,
+    self,
     churchId,
     churchName,
     country,
@@ -199,6 +202,7 @@ export function PersonDialog({
                                     <AccessTab
                                         churchId={churchId}
                                         person={person}
+                                        self={self}
                                         canNameAdministrators={canNameAdministrators}
                                         canInvite={canManage}
                                     />

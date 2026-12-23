@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ConfirmDialog } from "@/components/confirm-dialog";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -145,6 +145,8 @@ function RemoveData({ churchId, person, onDeactivateInstead }: StandingProps & {
 }
 
 type AccessTabProps = StandingProps & {
+    /** The Person is the viewer: taking the role is giving it up */
+    self: boolean;
     /** Whether the viewer names and removes the Church's administrators */
     canNameAdministrators: boolean;
     /** Whether the viewer invites to a login (the Church's administrators) */
@@ -155,16 +157,19 @@ type AccessTabProps = StandingProps & {
  * The Access tab: of a Person with a login, when the login last used the Church and, for who may, the Church
  * administrator role; of a Person without one, their Invitation to a login.
  */
-export function AccessTab({ canNameAdministrators, canInvite, ...props }: AccessTabProps) {
+export function AccessTab({ canNameAdministrators, canInvite, self, ...props }: AccessTabProps) {
     if (!props.person.hasLogin) return <InvitationSection {...props} canInvite={canInvite} />;
-    return <LoginSection {...props} canNameAdministrators={canNameAdministrators} />;
+    return <LoginSection {...props} self={self} canNameAdministrators={canNameAdministrators} />;
 }
 
-function LoginSection({ canNameAdministrators, ...props }: StandingProps & { canNameAdministrators: boolean }) {
+function LoginSection({ canNameAdministrators, self, ...props }: StandingProps & { canNameAdministrators: boolean; self: boolean }) {
     const t = useTranslations("People");
     const format = useFormatter();
     const { person } = props;
-    const { pending, run, startTransition } = useStanding(props);
+    const { run } = useStanding(props);
+    const confirm = useConfirmDialog();
+    // What was asked, kept while the dialog closes: by then the role has changed, and the question would turn around
+    const [giving, setGiving] = useState(false);
 
     return (
         <section className="flex max-w-prose flex-col items-start gap-3">
@@ -179,26 +184,38 @@ function LoginSection({ canNameAdministrators, ...props }: StandingProps & { can
                 <dt className="text-muted-foreground">{t("role")}</dt>
                 <dd>{person.churchAdministrator ? t("badgeChurchAdministrator") : t("noRole")}</dd>
             </dl>
-            {canNameAdministrators &&
-                person.active &&
-                (person.churchAdministrator ? (
+            {canNameAdministrators && person.active && (
+                <>
                     <Button
-                        variant="outline"
-                        disabled={pending}
-                        onClick={() =>
-                            startTransition(() => run({ churchAdministrator: false }, t("administratorRemoved", { name: person.name })))
-                        }>
-                        {t("removeAdministrator")}
+                        variant={person.churchAdministrator ? "outline" : "default"}
+                        onClick={() => {
+                            setGiving(!person.churchAdministrator);
+                            confirm.show();
+                        }}>
+                        {person.churchAdministrator ? t("removeAdministrator") : t("makeAdministrator")}
                     </Button>
-                ) : (
-                    <Button
-                        disabled={pending}
-                        onClick={() =>
-                            startTransition(() => run({ churchAdministrator: true }, t("administratorAdded", { name: person.name })))
-                        }>
-                        {t("makeAdministrator")}
-                    </Button>
-                ))}
+                    <ConfirmDialog
+                        open={confirm.open}
+                        onOpenChange={confirm.onOpenChange}
+                        title={t(giving ? "makeAdministratorTitle" : "removeAdministratorTitle", { name: person.name })}
+                        description={t(
+                            giving
+                                ? "makeAdministratorDescription"
+                                : self
+                                  ? "removeOwnAdministratorDescription"
+                                  : "removeAdministratorDescription",
+                        )}
+                        confirmLabel={giving ? t("makeAdministrator") : t("removeAdministrator")}
+                        destructive={!giving}
+                        onConfirm={() =>
+                            run(
+                                { churchAdministrator: giving },
+                                t(giving ? "administratorAdded" : "administratorRemoved", { name: person.name }),
+                            )
+                        }
+                    />
+                </>
+            )}
             {!person.active && <p className="text-muted-foreground">{t("inactiveNoRole")}</p>}
         </section>
     );

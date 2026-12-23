@@ -28,6 +28,14 @@ paths:
   `ConfirmDialog`; lists = `DataTable` (`serverPagination` + `serverSort` for service-paginated lists, as in
   `/users`); files = `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn
   blocks.
+- Ask before (`ConfirmDialog`) what deletes data, notifies other people with no way back, or gives or takes power. The
+  question names who is affected and the consequence; a bulk message says how many people it reaches, and sends to exactly
+  those (`expectedRecipients`: when they changed meanwhile, nothing is sent and it asks again with the new number).
+    - **Ask**: withdrawing or refusing a Swap, removing someone from a Ministry, removing an Assignment, giving or taking an
+      administrator role, bulk Consent requests, removing a photo.
+    - **Do not ask**: accepting a Swap, signing out a device, anything redone with one click.
+    - What the question names is kept in state from the click, not read from the page: the action's own refresh would
+      change it while the dialog closes.
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.

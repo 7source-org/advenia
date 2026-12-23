@@ -5,13 +5,14 @@ import { RetentionSetting } from "./retention-setting";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { updateRequireConsentAction, requestAllConsentAction, resendPendingConsentAction } from "./actions";
+import { previewConsentRecipientsAction, requestConsentInBulkAction, updateRequireConsentAction } from "./actions";
 import { useTranslations } from "next-intl";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import type { DataProtectionContact } from "@/features/privacy/schemas";
+import type { ConsentRecipients, ConsentRequestScope, DataProtectionContact } from "@/features/privacy/schemas";
 import { formatPhone } from "@/lib/phone";
 import { type ContactFormProps, DataProtectionContactForm } from "../data-protection-contact-form";
 
@@ -117,36 +118,61 @@ function RequireConsentSetting({
 
 /**
  * The Church's two bulk requests: to whoever has no request that works, while it requires Consent, and again only to
- * those asked before, who wait for a link that works either way.
+ * those asked before, who wait for a link that works either way. Each asks first, saying how many people it messages,
+ * and reaches exactly those: when they changed meanwhile, nothing is sent and it asks again with the new number.
  */
 function AllConsentRequests({ churchId, requireConsent }: { churchId: string; requireConsent: boolean }) {
     const t = useTranslations("Consent");
+    const confirm = useConfirmDialog();
+    const [asked, setAsked] = useState<ConsentRecipients & { scope: ConsentRequestScope }>({ scope: "all", count: 0, digest: "" });
     const [pending, start] = useTransition();
-    const queue = (action: typeof requestAllConsentAction) =>
+
+    /** Reads who would be messaged now; false when there is nothing to ask, told by a toast. */
+    const prepare = async (scope: ConsentRequestScope) => {
+        const result = await previewConsentRecipientsAction(churchId, scope);
+        if (!result.ok) toast.error(result.error);
+        else if (result.data.count === 0) toast.success(t("allQueued", { count: 0 }));
+        else {
+            setAsked({ scope, ...result.data });
+            return true;
+        }
+        return false;
+    };
+    const ask = (scope: ConsentRequestScope) =>
         start(async () => {
-            const result = await action(churchId);
-            if (!result.ok) toast.error(result.error);
-            else toast.success(t("allQueued", { count: result.data.count }));
+            if (await prepare(scope)) confirm.show();
         });
+    const send = async () => {
+        const result = await requestConsentInBulkAction(churchId, asked.scope, asked.digest);
+        if (result.ok) return void toast.success(t("allQueued", { count: result.data.count }));
+        if (result.code !== "STALE_RESOURCE") return void toast.error(result.error);
+        toast.error(t("recipientsChanged"));
+        if (await prepare(asked.scope)) return false;
+    };
+
     return (
         <div className="flex flex-col gap-2">
             <div className="flex flex-wrap gap-2">
                 {requireConsent && (
-                    <Button variant="outline" disabled={pending} onClick={() => queue(requestAllConsentAction)}>
+                    <Button variant="outline" disabled={pending} onClick={() => ask("all")}>
                         {t("sendAll")}
                     </Button>
                 )}
-                <Button
-                    variant="outline"
-                    disabled={pending}
-                    aria-describedby="resend-pending-hint"
-                    onClick={() => queue(resendPendingConsentAction)}>
+                <Button variant="outline" disabled={pending} aria-describedby="resend-pending-hint" onClick={() => ask("resend")}>
                     {t("resendPending")}
                 </Button>
             </div>
             <p id="resend-pending-hint" className="text-sm text-muted-foreground">
                 {t("resendPendingHint")}
             </p>
+            <ConfirmDialog
+                open={confirm.open}
+                onOpenChange={confirm.onOpenChange}
+                title={t(asked.scope === "all" ? "sendAllTitle" : "resendPendingTitle", { count: asked.count })}
+                description={t("bulkDescription")}
+                confirmLabel={t("bulkConfirm")}
+                onConfirm={send}
+            />
         </div>
     );
 }

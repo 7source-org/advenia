@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
+    consentBulkRequestSchema,
     consentLinkSchema,
+    consentRecipientsQuery,
+    consentRecipientsSchema,
     consentRequestsQueuedSchema,
     consentSchema,
     consentPageSchema,
@@ -77,16 +80,35 @@ registry.registerPath({
     request: { params: z.object({ id: z.string(), personId: z.string() }) },
     responses: { 200: json("Private link for the current request", consentLinkSchema), ...errors },
 });
+const bulkRequest = {
+    params: z.object({ id: z.string() }),
+    body: { required: false, content: { "application/json": { schema: consentBulkRequestSchema } } },
+};
+const bulkErrors = {
+    ...errors,
+    412: json("STALE_RESOURCE: who would be messaged is no longer expectedRecipients; nothing was sent", ErrorResponseSchema),
+};
+registry.registerPath({
+    method: "get",
+    path: "/api/v1/churches/{id}/consent-requests/preview",
+    tags: ["Privacy"],
+    summary: "Count who a bulk Consent request would message",
+    description:
+        "Church administrators, from a session (403 SESSION_REQUIRED for an API key). `scope=all` counts for sending to all pending people, `scope=resend` for resending. Sends nothing and spends nothing of the hour. Show the count before sending, then send its digest as expectedRecipients.",
+    security: authenticated,
+    request: { params: z.object({ id: z.string() }), query: consentRecipientsQuery },
+    responses: { 200: json("How many people, and a digest that stands for exactly them", consentRecipientsSchema), ...errors },
+});
 registry.registerPath({
     method: "post",
     path: "/api/v1/churches/{id}/consent-requests",
     tags: ["Privacy"],
     summary: "Send Consent requests to all pending people",
     description:
-        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail, or (adults, when the Church uses EvolutionAPI) a phone that can receive WhatsApp. One bulk operation per Church per hour, unless it found no one; pending consents with a link that works and given ones are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started.",
+        "Church administrators, including API keys. Queues active Links whose state is not requested or expired and whose recipient has an e-mail, or (adults, when the Church uses EvolutionAPI) a phone that can receive WhatsApp. One bulk operation per Church per hour, unless it found no one; pending consents with a link that works and given ones are untouched. Requires a published notice. Each request and its e-mail job commit together, so retries skip requests already started. Send the preview's digest as expectedRecipients to reach only the people it counted.",
     security: authenticated,
-    request: { params: z.object({ id: z.string() }) },
-    responses: { 202: json("Number of eligible requests queued", consentRequestsQueuedSchema), ...errors },
+    request: bulkRequest,
+    responses: { 202: json("Number of eligible requests queued", consentRequestsQueuedSchema), ...bulkErrors },
 });
 registry.registerPath({
     method: "post",
@@ -94,8 +116,8 @@ registry.registerPath({
     tags: ["Privacy"],
     summary: "Resend the pending Consent requests whose link no longer works",
     description:
-        "Church administrators, from a session (403 SESSION_REQUIRED for an API key). Queues a new request to every active Link whose consent is pending without a link that works: it expired, or it stayed at the Instance the Church was imported from. People never asked are left out. One resend per Church per hour, unless it found no one. Requires a published notice. Recipients as for sending to all.",
+        "Church administrators, from a session (403 SESSION_REQUIRED for an API key). Queues a new request to every active Link whose consent is pending without a link that works: it expired, or it stayed at the Instance the Church was imported from. People never asked are left out. One resend per Church per hour, unless it found no one. Requires a published notice. Recipients and expectedRecipients as for sending to all.",
     security: authenticated,
-    request: { params: z.object({ id: z.string() }) },
-    responses: { 202: json("Number of requests queued", consentRequestsQueuedSchema), ...errors },
+    request: bulkRequest,
+    responses: { 202: json("Number of requests queued", consentRequestsQueuedSchema), ...bulkErrors },
 });

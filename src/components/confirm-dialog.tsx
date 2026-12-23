@@ -21,8 +21,8 @@ type ConfirmDialogProps = {
     confirmLabel?: string;
     /** Red confirm button (deletions, irreversible actions) */
     destructive?: boolean;
-    /** May be async: the button shows a loading state until it resolves */
-    onConfirm: () => void | Promise<void>;
+    /** May be async: the button shows a loading state until it resolves; `false` keeps the dialog open, to ask again */
+    onConfirm: () => void | false | Promise<void | false>;
 };
 
 /**
@@ -58,8 +58,7 @@ export function ConfirmDialog({
                         disabled={pending}
                         onClick={() =>
                             startTransition(async () => {
-                                await onConfirm();
-                                onOpenChange(false);
+                                if ((await onConfirm()) !== false) onOpenChange(false);
                             })
                         }>
                         {pending ? t("pleaseWait") : (confirmLabel ?? t("confirm"))}

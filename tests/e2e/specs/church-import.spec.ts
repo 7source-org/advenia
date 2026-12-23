@@ -313,6 +313,7 @@ test("activating an imported Church invites its administrators, who bring everyo
     // Who was asked before waits for a link that works, whether or not the Church still requires Consent
     await expect(own.getByRole("button", { name: "Send to all pending" })).toHaveCount(0);
     await own.getByRole("button", { name: "Resend pending requests" }).click();
+    await own.getByRole("alertdialog", { name: "Send a new link to 1 person?" }).getByRole("button", { name: "Send requests" }).click();
     await expect(own.getByText("1 consent request queued", { exact: true })).toBeVisible();
     await expect
         .poll(async () => (await waitForEmail(consentEmail, { subject: /your consent/ })).link, { timeout: 20_000 })
