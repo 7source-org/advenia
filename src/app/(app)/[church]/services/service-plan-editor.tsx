@@ -2,19 +2,24 @@
 
 import { XIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import type { FieldErrors } from "react-hook-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type {
-    SelectableServiceMinistry,
-    ServicePlanInput,
-    ServicePlanMinistry,
-    ServiceSeriesPlanMinistry,
+import {
+    type SelectableServiceMinistry,
+    type ServicePlanInput,
+    type ServicePlanMinistry,
+    type ServiceSeriesPlanMinistry,
+    coverageTargetSchema,
 } from "@/features/services/schemas";
+
+/** The form's errors for the plan: its own message, and those of each Ministry and Position by index. */
+type ServicePlanErrors = FieldErrors<{ ministries: ServicePlanInput }>["ministries"];
 
 type ExistingPlanMinistry = ServicePlanMinistry | ServiceSeriesPlanMinistry;
 
@@ -53,7 +58,8 @@ export function ServicePlanEditor({
     initialPlan,
     seriesOverrides,
     mode,
-    error,
+    errors,
+    ref,
 }: {
     id: string;
     availableMinistries: readonly SelectableServiceMinistry[];
@@ -62,13 +68,34 @@ export function ServicePlanEditor({
     initialPlan?: readonly ExistingPlanMinistry[];
     seriesOverrides?: Readonly<Record<string, number>>;
     mode: "service" | "series";
-    error?: string;
+    errors?: ServicePlanErrors;
+    /** What the form focuses when it refuses the plan: the first invalid Coverage target. */
+    ref?: Ref<{ focus: () => void }>;
 }) {
     const t = useTranslations("Services");
     const tPositions = useTranslations("Positions");
     const tValidation = useTranslations("Validation");
     const format = useFormatter();
     const [draftTargets, setDraftTargets] = useState<Record<string, string>>({});
+    const listRef = useRef<HTMLUListElement>(null);
+    const targetId = (ministryId: string, positionId: string) => `${id}-${ministryId}-${positionId}-target`;
+    const targetSchema = coverageTargetSchema(tValidation).nullish();
+    const isValidTarget = (target: number | null | undefined) => targetSchema.safeParse(target).success;
+
+    useImperativeHandle(ref, () => ({
+        // The form focuses before the errors render, so the invalid ones come from the value and the order from the page
+        focus() {
+            const invalid = new Set(
+                value.flatMap(({ ministryId, positions }) =>
+                    positions
+                        .filter(({ coverageOverride }) => !isValidTarget(coverageOverride))
+                        .map(({ positionId }) => targetId(ministryId, positionId)),
+                ),
+            );
+            const inputs = listRef.current?.querySelectorAll("input") ?? [];
+            [...inputs].find((input) => invalid.has(input.id))?.focus();
+        },
+    }));
 
     const availableById = new Map(availableMinistries.map((ministry) => [ministry.ministryId, ministry]));
     const initialById = new Map((initialPlan ?? []).map((ministry) => [ministry.ministryId, ministry]));
@@ -116,17 +143,17 @@ export function ServicePlanEditor({
         );
     }
 
-    function setCoverage(ministryId: string, positionId: string, raw: string) {
+    function setCoverage(ministryId: string, positionId: string, input: HTMLInputElement) {
         const key = `${ministryId}:${positionId}`;
-        setDraftTargets((prev) => ({ ...prev, [key]: raw }));
-        const trimmed = raw.trim();
-        const parsed = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
+        setDraftTargets((prev) => ({ ...prev, [key]: input.value }));
+        // Empty means "use the default"; text that is not a number also reads as empty, but is refused
+        const target = input.validity.badInput ? Number.NaN : input.value === "" ? null : Number(input.value);
         onChange(
             value.map((item) => {
                 if (item.ministryId !== ministryId) return item;
                 return {
                     ...item,
-                    positions: item.positions.map((pos) => (pos.positionId === positionId ? { ...pos, coverageOverride: parsed } : pos)),
+                    positions: item.positions.map((pos) => (pos.positionId === positionId ? { ...pos, coverageOverride: target } : pos)),
                 };
             }),
         );
@@ -172,8 +199,8 @@ export function ServicePlanEditor({
             {value.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("planEmpty")}</p>
             ) : (
-                <ul className="space-y-3">
-                    {value.map((entry) => {
+                <ul ref={listRef} className="space-y-3">
+                    {value.map((entry, entryIndex) => {
                         const available = availableById.get(entry.ministryId);
                         const initial = initialById.get(entry.ministryId);
                         const ministryName = available?.name ?? initial?.name ?? entry.ministryId;
@@ -214,6 +241,12 @@ export function ServicePlanEditor({
                                         const seriesCoverage = seriesOverrides?.[pos.positionId];
                                         const inheritedCoverage = seriesCoverage ?? pos.defaultCoverage;
                                         const hasOverride = selected?.coverageOverride !== null && selected?.coverageOverride !== undefined;
+                                        const usesOverride = hasOverride && isValidTarget(selected.coverageOverride);
+                                        const targetError =
+                                            errors?.[entryIndex]?.positions?.[
+                                                entry.positions.findIndex(({ positionId }) => positionId === pos.positionId)
+                                            ]?.coverageOverride;
+                                        const inputId = targetId(entry.ministryId, pos.positionId);
                                         const inputValue =
                                             key in draftTargets
                                                 ? draftTargets[key]
@@ -241,14 +274,10 @@ export function ServicePlanEditor({
                                                 {selected && (
                                                     <div className="flex items-center gap-2">
                                                         <span className="text-xs text-muted-foreground">
-                                                            {hasOverride
+                                                            {usesOverride
                                                                 ? mode === "series"
                                                                     ? t("coverageSourceSeries", {
-                                                                          count: format.number(
-                                                                              Number.isFinite(selected.coverageOverride)
-                                                                                  ? selected.coverageOverride!
-                                                                                  : inheritedCoverage,
-                                                                          ),
+                                                                          count: format.number(selected.coverageOverride!),
                                                                       })
                                                                     : t("coverageSourceService")
                                                                 : seriesCoverage !== undefined
@@ -260,14 +289,17 @@ export function ServicePlanEditor({
                                                                     })}
                                                         </span>
                                                         <Input
+                                                            id={inputId}
                                                             type="number"
                                                             min={1}
                                                             step={1}
                                                             className="h-8 w-20"
                                                             aria-label={t("coverageTarget", { position: positionLabel })}
+                                                            aria-invalid={Boolean(targetError)}
+                                                            aria-describedby={targetError ? `${inputId}-error` : undefined}
                                                             value={inputValue}
                                                             onChange={(event) =>
-                                                                setCoverage(entry.ministryId, pos.positionId, event.target.value)
+                                                                setCoverage(entry.ministryId, pos.positionId, event.target)
                                                             }
                                                         />
                                                         {hasOverride && (
@@ -281,6 +313,13 @@ export function ServicePlanEditor({
                                                         )}
                                                     </div>
                                                 )}
+                                                {selected && targetError && (
+                                                    <FieldError
+                                                        id={`${inputId}-error`}
+                                                        className="w-full text-right"
+                                                        errors={[targetError]}
+                                                    />
+                                                )}
                                             </div>
                                         );
                                     })}
@@ -293,7 +332,7 @@ export function ServicePlanEditor({
                     })}
                 </ul>
             )}
-            {error && <FieldError errors={[{ message: error }]} />}
+            {errors?.message && <FieldError errors={[{ message: errors.message }]} />}
         </fieldset>
     );
 }

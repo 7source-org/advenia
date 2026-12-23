@@ -203,14 +203,15 @@ export function ServiceSeriesDialog({
                     <Controller
                         name="ministries"
                         control={form.control}
-                        render={({ field, fieldState: { error } }) => (
+                        render={({ field }) => (
                             <ServicePlanEditor
+                                ref={field.ref}
                                 id={`${id}-plan`}
                                 availableMinistries={availableMinistries}
                                 value={field.value ?? []}
                                 onChange={field.onChange}
                                 mode="series"
-                                error={error?.message}
+                                errors={form.formState.errors.ministries}
                             />
                         )}
                     />
@@ -309,8 +310,9 @@ export function EditServiceSeriesDialog({
                     <Controller
                         name="ministries"
                         control={form.control}
-                        render={({ field, fieldState: { error } }) => (
+                        render={({ field }) => (
                             <ServicePlanEditor
+                                ref={field.ref}
                                 id={`${id}-plan`}
                                 availableMinistries={availableMinistries}
                                 value={field.value}
@@ -318,7 +320,7 @@ export function EditServiceSeriesDialog({
                                 key={editingPattern.effectiveDate}
                                 initialPlan={editingPattern.ministries}
                                 mode="series"
-                                error={error?.message}
+                                errors={form.formState.errors.ministries}
                             />
                         )}
                     />

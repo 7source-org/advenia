@@ -663,6 +663,56 @@ test("a manager previews a Ministry month, refreshes a stale selection and publi
     }
 });
 
+test("Publish month publishes nothing when the Ministry chosen after a preview cannot be read", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    try {
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const welcome = await (await api.post(`${base}/ministries`, { data: { name: "Welcome" } })).json();
+        const pat = await (await api.post(`${base}/persons`, { data: { name: "Pat Player", email: "pat@example.com" } })).json();
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: "Sabbath worship",
+                    localDate: "2028-11-04",
+                    startTime: "09:00",
+                    endTime: "10:30",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: music.id, positions: [{ positionId: `implicit:${music.id}` }] }],
+                },
+            })
+        ).json();
+        const assigned = await api.post(`${base}/schedules/${service.id}/${music.id}/assignments`, {
+            data: { personId: pat.id, positionId: `implicit:${music.id}` },
+        });
+        expect(assigned.status()).toBe(201);
+
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/schedules?month=2028-11&ministryId=${music.id}`);
+        await page.getByRole("button", { name: "Publish month" }).click();
+        const dialog = page.getByRole("dialog");
+        await expect(dialog.getByRole("region", { name: "Music" })).toContainText("Sabbath worship");
+
+        // Another administrator deletes Welcome meanwhile, so its preview is refused
+        expect((await api.delete(`${base}/ministries/${welcome.id}`, { data: { name: "Welcome" } })).ok()).toBe(true);
+        await dialog.getByLabel("Ministry").selectOption("Welcome");
+        await expect(dialog.getByRole("alert")).toBeVisible();
+        await expect(dialog.getByText("Sabbath worship")).toBeHidden();
+        await expect(dialog.getByRole("button", { name: /^Publish \d+ Schedule/ })).toBeDisabled();
+        await expectAccessible(page, { label: "Publish month, preview refused" });
+        expect(await (await api.get(`${base}/schedules/${service.id}/${music.id}`)).json()).toMatchObject({ status: "draft" });
+
+        await dialog.getByLabel("Ministry").selectOption("Music");
+        await dialog.getByRole("button", { name: "Publish 1 Schedule" }).click();
+        await expect(dialog).toBeHidden();
+        expect(await (await api.get(`${base}/schedules/${service.id}/${music.id}`)).json()).toMatchObject({ status: "published" });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});
+
 test("a Person sees upcoming published Assignments on Home, responds with consent pending, and declining frees the place immediately", async ({
     request,
     browser,

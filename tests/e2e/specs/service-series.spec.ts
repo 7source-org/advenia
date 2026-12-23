@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 
@@ -610,5 +611,60 @@ test("administrators plan Ministries, Positions and coverage targets on a series
         await request.delete(base, { data: { name: church.name } });
         await request.delete(`/api/v1/churches/${other.church.id}`, { data: { name: other.church.name } });
         await Promise.all([administrator.context.close(), other.administrator.context.close()]);
+    }
+});
+
+test("an invalid Coverage target is marked and focused, and an empty one goes back to the default", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const base = `/api/v1/churches/${church.id}`;
+    const page = await administrator.context.newPage();
+    try {
+        const ministries = [];
+        for (const [name, position] of [
+            ["Sound", "Projection"],
+            ["Welcome", "Door"],
+        ]) {
+            const { id } = await (await api.post(`${base}/ministries`, { data: { name } })).json();
+            const created = await api.post(`${base}/ministries/${id}/positions`, { data: { name: position, defaultCoverage: 2 } });
+            ministries.push({ ministryId: id, positions: [{ positionId: (await created.json()).id, coverageOverride: 4 }] });
+        }
+        const service = { name: "Vespers", localDate: "2028-01-07", startTime: "18:00", endTime: "19:00", endsNextDay: false, ministries };
+        expect((await api.post(`${base}/services`, { data: service })).status()).toBe(201);
+        expect((await api.post(`${base}/service-series`, { data: { ...pattern, ministries } })).status()).toBe(201);
+
+        await page.goto(`/${church.slug}/services?month=2028-01`);
+        const vespers = page.getByRole("region", { name: "Services this month" }).getByRole("listitem").filter({ hasText: "Vespers" });
+        const series = page.getByRole("region", { name: "Weekly Service series" }).getByRole("listitem").filter({ hasText: pattern.name });
+        for (const [item, name] of [
+            [vespers, "Vespers"],
+            [series, pattern.name],
+        ] as const) {
+            await item.getByRole("button", { name: "Edit", exact: true }).click();
+            const dialog = page.getByRole("dialog", { name: `Edit ${name}` });
+            const projection = dialog.getByLabel("Coverage target for Projection");
+            const door = dialog.getByLabel("Coverage target for Door");
+            await door.fill("0");
+            await projection.fill("1.5");
+            await dialog.getByRole("button", { name: "Save changes" }).click();
+            await expect(projection).toBeFocused();
+            await expect(projection).toHaveAccessibleDescription("Enter a positive whole number");
+            await expect(door).toHaveAccessibleDescription("Enter a positive whole number");
+            await expectAccessible(page, { label: `Refused Coverage targets of ${name}` });
+
+            await projection.fill("");
+            await door.fill("3");
+            await dialog.getByRole("button", { name: "Save changes" }).click();
+            await expect(dialog).toBeHidden();
+            await expect(item).toContainText("Projection (2)");
+            await expect(item).toContainText("Door (3)");
+        }
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
     }
 });

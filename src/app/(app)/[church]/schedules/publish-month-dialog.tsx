@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -31,29 +31,47 @@ export function PublishMonthDialog({
     const common = useTranslations("Common");
     const format = useFormatter();
     const selectId = useId();
+    const ministryHeadingId = useId();
 
     const defaultMinistryId =
         ministries.find(({ ministryId }) => ministryId === selectedMinistryId)?.ministryId ?? ministries[0]?.ministryId ?? "";
 
     const [open, setOpen] = useState(false);
-    const [pending, startTransition] = useTransition();
+    const [reading, startReading] = useTransition();
+    const [publishing, startPublishing] = useTransition();
     const [ministryId, setMinistryId] = useState(defaultMinistryId);
     const [preview, setPreview] = useState<MonthPublishPreview | null>(null);
+    const [readError, setReadError] = useState<string | null>(null);
     const [staleNotice, setStaleNotice] = useState(false);
+    const latestRead = useRef(0);
+    const previewRef = useRef<HTMLDivElement>(null);
 
+    // Publishing notifies people: what is on screen is always the chosen Ministry's preview, or none. Only the answer to
+    // the latest read counts; closing the dialog drops the one on its way.
     function loadPreview(targetMinistryId: string) {
+        const read = ++latestRead.current;
         setMinistryId(targetMinistryId);
+        setPreview(null);
+        setReadError(null);
         setStaleNotice(false);
-        startTransition(async () => {
+        startReading(async () => {
             const result = await previewMonthlyPublicationAction(churchId, month, targetMinistryId);
+            if (read !== latestRead.current) return;
             if (result.ok) setPreview(result.data);
-            else toast.error(result.error);
+            else setReadError(result.error);
         });
+    }
+
+    function changeOpen(next: boolean) {
+        if (publishing) return;
+        setOpen(next);
+        if (!next) latestRead.current++;
+        else if (defaultMinistryId) loadPreview(defaultMinistryId);
     }
 
     function confirmPublish() {
         if (!preview || !preview.ready.length) return;
-        startTransition(async () => {
+        startPublishing(async () => {
             const result = await publishMonthSchedulesAction(churchId, {
                 month: preview.month,
                 ministryId: preview.ministry.ministryId,
@@ -84,16 +102,7 @@ export function PublishMonthDialog({
     const monthLabel = format.dateTime(localDateOf(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" });
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                if (pending) return;
-                setOpen(next);
-                if (next && defaultMinistryId) {
-                    setPreview(null);
-                    loadPreview(defaultMinistryId);
-                }
-            }}>
+        <Dialog open={open} onOpenChange={changeOpen}>
             <DialogTrigger render={<Button variant="default" />}>{t("publishMonth")}</DialogTrigger>
             <DialogContent className="max-w-lg">
                 <DialogHeader>
@@ -107,7 +116,7 @@ export function PublishMonthDialog({
                         <select
                             id={selectId}
                             value={ministryId}
-                            disabled={pending}
+                            disabled={publishing}
                             onChange={(event) => loadPreview(event.target.value)}
                             className="h-9 rounded-md border bg-background px-2 text-sm">
                             {ministries.map(({ ministryId: id, name }) => (
@@ -123,13 +132,20 @@ export function PublishMonthDialog({
                         {t("previewStaleNotice")}
                     </p>
                 )}
-                <div className="max-h-80 space-y-4 overflow-y-auto" aria-busy={pending}>
+                <div
+                    ref={previewRef}
+                    tabIndex={-1}
+                    className="max-h-80 space-y-4 overflow-y-auto outline-none"
+                    aria-busy={reading || publishing}>
                     {preview ? (
-                        <>
+                        <section aria-labelledby={ministryHeadingId} className="space-y-4">
+                            <h3 id={ministryHeadingId} className="font-semibold">
+                                {preview.ministry.name}
+                            </h3>
                             <section aria-labelledby="ready-drafts" className="space-y-2">
-                                <h3 id="ready-drafts" className="text-sm font-semibold">
+                                <h4 id="ready-drafts" className="text-sm font-semibold">
                                     {t("readyToPublish", { count: preview.ready.length })}
-                                </h3>
+                                </h4>
                                 {preview.ready.length > 0 ? (
                                     <ul className="divide-y rounded-md border">
                                         {preview.ready.map(
@@ -192,9 +208,9 @@ export function PublishMonthDialog({
                             </section>
                             {preview.blocked.length > 0 && (
                                 <section aria-labelledby="blocked-drafts" className="space-y-2">
-                                    <h3 id="blocked-drafts" className="text-sm font-semibold">
+                                    <h4 id="blocked-drafts" className="text-sm font-semibold">
                                         {t("blockedDrafts", { count: preview.blocked.length })}
-                                    </h3>
+                                    </h4>
                                     <ul className="divide-y rounded-md border">
                                         {preview.blocked.map(({ scheduleId, service, blockers }) => (
                                             <li key={scheduleId} className="space-y-1 p-3 text-sm">
@@ -217,16 +233,33 @@ export function PublishMonthDialog({
                                     </ul>
                                 </section>
                             )}
-                        </>
+                        </section>
+                    ) : readError ? (
+                        <div className="space-y-2">
+                            <p role="alert" className="text-sm text-destructive">
+                                {readError}
+                            </p>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => {
+                                    // This button goes away while it reads
+                                    previewRef.current?.focus();
+                                    loadPreview(ministryId);
+                                }}>
+                                {common("tryAgain")}
+                            </Button>
+                        </div>
                     ) : (
                         <p className="text-sm text-muted-foreground">{common("pleaseWait")}</p>
                     )}
                 </div>
                 <DialogFooter>
-                    <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+                    <Button type="button" variant="outline" disabled={publishing} onClick={() => changeOpen(false)}>
                         {common("cancel")}
                     </Button>
-                    <Button type="button" disabled={pending || !preview?.ready.length} onClick={confirmPublish}>
+                    <Button type="button" disabled={publishing || !preview?.ready.length} onClick={confirmPublish}>
                         {t("confirmPublishMonth", { count: preview?.ready.length ?? 0 })}
                     </Button>
                 </DialogFooter>

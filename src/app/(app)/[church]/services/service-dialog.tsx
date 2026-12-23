@@ -139,8 +139,9 @@ export function ServiceDialog({
                     <Controller
                         name="ministries"
                         control={form.control}
-                        render={({ field, fieldState: { error } }) => (
+                        render={({ field }) => (
                             <ServicePlanEditor
+                                ref={field.ref}
                                 id={`${id}-plan`}
                                 availableMinistries={availableMinistries}
                                 value={field.value ?? []}
@@ -148,7 +149,7 @@ export function ServiceDialog({
                                 initialPlan={service?.ministries}
                                 seriesOverrides={service?.seriesOverrides}
                                 mode="service"
-                                error={error?.message}
+                                errors={form.formState.errors.ministries}
                             />
                         )}
                     />

@@ -5,37 +5,37 @@
     },
     "routes": {
         "/": {
-            "size": 370387
+            "size": 370388
         },
         "/[church]": {
-            "size": 429892
+            "size": 429894
         },
         "/[church]/assistant": {
-            "size": 440253
+            "size": 440254
         },
         "/[church]/assistant/usage": {
-            "size": 371319
+            "size": 371320
         },
         "/[church]/audit-log": {
-            "size": 383550
+            "size": 383551
         },
         "/[church]/chat": {
-            "size": 371251
+            "size": 371252
         },
         "/[church]/delivery-log": {
-            "size": 397119
+            "size": 397118
         },
         "/[church]/knowledge": {
-            "size": 433943
+            "size": 433944
         },
         "/[church]/ministries": {
-            "size": 391755
+            "size": 391756
         },
         "/[church]/ministries/[ministryId]": {
-            "size": 471291
+            "size": 471294
         },
         "/[church]/people": {
-            "size": 465743
+            "size": 465745
         },
         "/[church]/people/[personId]/export": {
             "size": 371511
@@ -44,46 +44,46 @@
             "size": 249947
         },
         "/[church]/privacy-notice": {
-            "size": 547070
+            "size": 547072
         },
         "/[church]/reports": {
-            "size": 371427
+            "size": 371428
         },
         "/[church]/reports/frequency": {
-            "size": 385921
+            "size": 385922
         },
         "/[church]/reports/participation": {
-            "size": 385630
+            "size": 385631
         },
         "/[church]/reports/schedules": {
-            "size": 374943
+            "size": 374944
         },
         "/[church]/reports/swaps": {
-            "size": 386330
+            "size": 386331
         },
         "/[church]/schedules": {
-            "size": 388797
+            "size": 388999
         },
         "/[church]/schedules/[serviceId]": {
-            "size": 370929
+            "size": 370930
         },
         "/[church]/schedules/[serviceId]/[ministryId]": {
-            "size": 433031
+            "size": 433030
         },
         "/[church]/services": {
-            "size": 404145
+            "size": 404429
         },
         "/[church]/settings": {
-            "size": 476069
+            "size": 476075
         },
         "/[church]/swaps": {
-            "size": 389793
+            "size": 389797
         },
         "/[church]/webhooks": {
-            "size": 400222
+            "size": 400230
         },
         "/[church]/webhooks/[id]": {
-            "size": 384776
+            "size": 384782
         },
         "/_not-found": {
             "size": 220450
@@ -92,37 +92,37 @@
             "size": 222662
         },
         "/api-keys": {
-            "size": 411030
+            "size": 411031
         },
         "/audit-log": {
-            "size": 383008
+            "size": 383009
         },
         "/churches": {
-            "size": 440018
+            "size": 440020
         },
         "/churches/ai": {
-            "size": 403694
+            "size": 403697
         },
         "/churches/ai/usage": {
-            "size": 370777
+            "size": 370778
         },
         "/churches/whatsapp-settings": {
             "size": 400487
         },
         "/consent-management/[token]": {
-            "size": 297301
+            "size": 297299
         },
         "/consent-management/[token]/data": {
             "size": 250232
         },
         "/consent/[token]": {
-            "size": 291870
+            "size": 291874
         },
         "/forgot-password": {
             "size": 322736
         },
         "/history": {
-            "size": 370387
+            "size": 370388
         },
         "/invitation/[token]": {
             "size": 357767
@@ -131,22 +131,22 @@
             "size": 322857
         },
         "/respond/[token]": {
-            "size": 303570
+            "size": 303569
         },
         "/settings": {
-            "size": 467596
+            "size": 467599
         },
         "/settings/assistant": {
-            "size": 401063
+            "size": 401064
         },
         "/settings/churches": {
-            "size": 382581
+            "size": 382582
         },
         "/settings/churches/[churchId]": {
-            "size": 372936
+            "size": 372940
         },
         "/settings/export": {
-            "size": 370461
+            "size": 370462
         },
         "/sign-in": {
             "size": 323272
@@ -161,13 +161,13 @@
             "size": 273649
         },
         "/users": {
-            "size": 411379
+            "size": 411383
         },
         "/whatsapp-action/[token]": {
             "size": 253328
         },
         "/whatsapp-opt-out/[token]": {
-            "size": 251066
+            "size": 251064
         }
     }
 }

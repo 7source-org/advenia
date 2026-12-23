@@ -25,7 +25,9 @@ paths:
   it).
 - Test-first (`tdd` skill): the seam for business rules is the feature's service function, tested through its exported
   interface with expected values taken from the spec. E2E tests (UI and API) come after the behaviour works, as
-  acceptance tests, never as the first red test.
+  acceptance tests, never as the first red test, with one exception: the first failing test of a bug in
+  the interface is a component test when that shows it, and a Playwright test when only a real browser does (layout,
+  navigation, focus between dialogs).
 - E2E (Playwright) in `tests/e2e/specs/`, English browser, UTC:
     - tests start signed in as the seeded **admin** (`ADMIN` in `tests/e2e/setup/accounts.ts`; run
       `npm run db:seed` first); `E2E_USER` is a shared regular user; signed-out tests use
