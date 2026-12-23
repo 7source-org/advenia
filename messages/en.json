@@ -3314,6 +3314,8 @@
         "failed": "Couldn't reach {name}. Try again in a moment.",
         "record": "Record a voice note",
         "stopRecording": "Stop recording",
+        "recordingStarted": "Recording started. It stops by itself after {limit}.",
+        "recording": "Recording: {elapsed} of {limit}",
         "transcribing": "Transcribing your voice note…",
         "reviewTranscript": "Review the transcript and edit it if needed, then send it.",
         "microphoneDenied": "Allow the microphone to record a voice note, or type your request.",

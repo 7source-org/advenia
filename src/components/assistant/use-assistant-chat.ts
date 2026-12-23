@@ -33,6 +33,10 @@ export type ChatLink = {
 /** Hears a reply end: `settled` when it was answered or the Person stopped it, false when it was interrupted or failed. */
 type ReplyEnd = (settled: boolean) => void;
 
+/** Where the reply to a first message is kept while its conversation is created. */
+const unsaved = "";
+const none: ChatMessage[] = [];
+
 /** How often confirmations are checked again while the chat is open: a change elsewhere can invalidate one. */
 const confirmationsEvery = 15_000;
 /** Whether a confirmation still asks something of the Person: approval, or a look at what changed. */
@@ -48,8 +52,18 @@ export function useAssistantChat(link: ChatLink) {
     const [conversations, setConversations] = useState<Conversation[] | null>(null);
     const [query, setQuery] = useState("");
     const [activeId, setActiveId] = useState<string | null>(null);
-    const [messages, setMessages] = useState<ChatMessage[]>([]);
-    const [streaming, setStreaming] = useState<{ replyId: string | null } | null>(null);
+    /** The conversation on screen, for what is answered after the Person chose another one */
+    const shown = useRef<string | null>(null);
+    /** How many times it was chosen, the same one again included */
+    const choices = useRef(0);
+    // Messages and the reply in progress belong to a conversation, not to the screen: the Person can change
+    // conversation, and write there, while a reply arrives.
+    const [logs, setLogs] = useState<Record<string, ChatMessage[]>>({});
+    const [replies, setReplies] = useState<Record<string, { replyId: string | null }>>({});
+    const edit = useCallback(
+        (id: string, change: (list: ChatMessage[]) => ChatMessage[]) => setLogs((all) => ({ ...all, [id]: change(all[id] ?? none) })),
+        [],
+    );
     const [context, setContext] = useState<AttachedContext | null>(null);
     const [announcement, setAnnouncement] = useState("");
     const [blockedUntil, setBlockedUntil] = useState(link.blockedUntil);
@@ -61,17 +75,28 @@ export function useAssistantChat(link: ChatLink) {
     }
     /** Seconds to wait after the Link's limit per minute, while the wait lasts */
     const [wait, setWait] = useState<number | null>(null);
-    const controller = useRef<AbortController | null>(null);
+    /** The request of each conversation's reply in progress */
+    const controllers = useRef(new Map<string, AbortController>());
+    /** How many replies began in each conversation, to tell what was read before one of them */
+    const turns = useRef(new Map<string, number>());
     const listeners = useRef(new Set<ReplyEnd>());
-    /** Tells when the reply in progress ends, as the next message can go. Returns how to stop listening. */
+    /** Tells when the reply on screen ends, as the next message can go. Returns how to stop listening. */
     const onReplyEnd = useCallback((listener: ReplyEnd) => {
         listeners.current.add(listener);
         return () => void listeners.current.delete(listener);
     }, []);
-    const release = (settled: boolean) => {
-        setStreaming(null);
-        controller.current = null;
-        for (const listener of [...listeners.current]) listener(settled);
+    const begin = (id: string, abort: AbortController) => {
+        controllers.current.set(id, abort);
+        turns.current.set(id, (turns.current.get(id) ?? 0) + 1);
+        setReplies((all) => ({ ...all, [id]: { replyId: null } }));
+    };
+    const forget = (id: string) => {
+        controllers.current.delete(id);
+        setReplies(({ [id]: _, ...rest }) => rest);
+    };
+    const release = (id: string, settled: boolean) => {
+        forget(id);
+        if (id === (shown.current ?? unsaved)) for (const listener of [...listeners.current]) listener(settled);
     };
     const [confirmations, setConfirmations] = useState<Confirmation[]>([]);
     /** What is announced at once (`aria-live="assertive"`): a confirmation invalidated */
@@ -188,13 +213,37 @@ export function useAssistantChat(link: ChatLink) {
         }
     }
 
+    const show = useCallback((id: string | null) => {
+        shown.current = id;
+        choices.current++;
+        setActiveId(id);
+        // What was announced belongs to the conversation left behind.
+        setAnnouncement("");
+    }, []);
+    /** Reads a conversation's messages. What a reply brought here meanwhile is ahead of what the server had saved. */
+    const load = useCallback(
+        async (id: string) => {
+            const turn = turns.current.get(id);
+            const saved = await api.messages(id);
+            const ahead = controllers.current.has(id) || turns.current.get(id) !== turn;
+            edit(id, (list) => {
+                if (!ahead) return saved;
+                const here = new Map(list.map((m) => [m.id, m]));
+                const rows = saved.map((m) => here.get(m.id) ?? m);
+                return [...rows, ...list.filter((m) => !saved.some((row) => row.id === m.id))];
+            });
+        },
+        [api, edit],
+    );
     const select = useCallback(
         async (id: string | null) => {
-            setActiveId(id);
-            setMessages([]);
-            if (id) await api.messages(id).then(setMessages).catch(fail);
+            show(id);
+            if (!id) return;
+            // Only a reply in progress is worth more than a fresh read, which may bring less than before.
+            if (!controllers.current.has(id)) edit(id, () => none);
+            await load(id).catch(fail);
         },
-        [api, fail],
+        [show, edit, load, fail],
     );
     // The most recent conversation opens the first time the list arrives.
     const opened = useRef(false);
@@ -209,7 +258,8 @@ export function useAssistantChat(link: ChatLink) {
                     const requested = z.uuid().safeParse(new URLSearchParams(window.location.search).get("assistantConversation")).data;
                     const first = requested ? (list.find((item) => item.id === requested) ?? (await api.conversation(requested))) : list[0];
                     if (first && !list.includes(first)) setConversations([first, ...list]);
-                    if (first) void select(first.id);
+                    // Unless the Person already chose or began another one
+                    if (first && !shown.current && !controllers.current.has(unsaved)) void select(first.id);
                 })
                 .catch((error: unknown) => {
                     setConversations([]);
@@ -222,18 +272,20 @@ export function useAssistantChat(link: ChatLink) {
         return () => clearTimeout(timer);
     }, [query, refresh]);
 
+    /** Creates a conversation and shows it, unless the Person chose another one meanwhile. */
     async function create() {
+        const choice = choices.current;
         const conversation = await api.create().catch(fail);
         if (!conversation) return null;
         setConversations((list) => [conversation, ...(list ?? [])]);
-        await select(conversation.id);
+        if (choices.current === choice) show(conversation.id);
         return conversation.id;
     }
 
     /**
-     * Shows a reply as it streams. It is over at its `end` event, when the next message can go: the server may hold the
-     * stream open for a while longer, and its closing no longer changes anything here. False when the request was
-     * refused before the server kept anything of it (a pause or the limit per minute).
+     * Writes a reply in its conversation as it streams, on screen or not. It is over at its `end` event, when the next
+     * message can go: the server may hold the stream open for a while longer, and its closing no longer changes anything
+     * here. False when the request was refused before the server kept anything of it (a pause or the limit per minute).
      */
     async function follow(id: string, events: AsyncGenerator<StreamEvent>, placeholder?: ChatMessage) {
         let reply: ChatMessage | null = null;
@@ -241,7 +293,7 @@ export function useAssistantChat(link: ChatLink) {
         let settled = false;
         const finish = () => {
             over = true;
-            release(settled);
+            release(id, settled);
             void refresh();
             void refreshConfirmations();
             // A counted request may have started a pause.
@@ -255,17 +307,17 @@ export function useAssistantChat(link: ChatLink) {
                 if (event.type === "start") {
                     reply = event.reply;
                     const created = [event.request, event.reply].filter((m): m is ChatMessage => !!m);
-                    setStreaming({ replyId: event.reply.id });
-                    setMessages((list) => [...list.filter((m) => m !== placeholder), ...created]);
+                    setReplies((all) => ({ ...all, [id]: { replyId: event.reply.id } }));
+                    edit(id, (list) => [...list.filter((m) => m !== placeholder && !created.some((c) => c.id === m.id)), ...created]);
                 } else if (event.type === "delta") {
                     const replyId = reply?.id;
-                    setMessages((list) => list.map((m) => (m.id === replyId ? { ...m, content: m.content + event.text } : m)));
+                    edit(id, (list) => list.map((m) => (m.id === replyId ? { ...m, content: m.content + event.text } : m)));
                 } else if (event.type === "block") {
                     const replyId = reply?.id;
-                    setMessages((list) => list.map((m) => (m.id === replyId ? { ...m, blocks: [...m.blocks, event.block] } : m)));
+                    edit(id, (list) => list.map((m) => (m.id === replyId ? { ...m, blocks: [...m.blocks, event.block] } : m)));
                 } else if (event.type === "end") {
-                    setMessages((list) => list.map((m) => (m.id === event.reply.id ? event.reply : m)));
-                    if (event.reply.status === "complete") setAnnouncement(event.reply.content);
+                    edit(id, (list) => list.map((m) => (m.id === event.reply.id ? event.reply : m)));
+                    if (id === shown.current && event.reply.status === "complete") setAnnouncement(event.reply.content);
                     settled = event.reply.status !== "interrupted";
                     finish();
                 } else throw new ChatApiError(500, event.error.code);
@@ -279,7 +331,7 @@ export function useAssistantChat(link: ChatLink) {
             // What the server kept (an interrupted reply to retry, or nothing for a refused request) is the truth.
             await api
                 .messages(id)
-                .then(setMessages)
+                .then((saved) => edit(id, () => saved))
                 .catch(() => undefined);
             return !(error instanceof ChatApiError && ["AI_BLOCKED", "AI_RATE_LIMITED"].includes(error.code));
         } finally {
@@ -299,13 +351,16 @@ export function useAssistantChat(link: ChatLink) {
     /** Sends a message and follows its reply. False when nothing was sent, so the composer can give the text back. */
     async function send(content: string, background?: boolean) {
         const abort = new AbortController();
-        controller.current = abort;
         // From here on, so a message sent while the conversation is created waits instead of creating another.
-        setStreaming({ replyId: null });
+        begin(activeId ?? unsaved, abort);
         const id = activeId ?? (await create());
         if (!id) {
-            release(false);
+            release(unsaved, false);
             return false;
+        }
+        if (!activeId) {
+            forget(unsaved);
+            begin(id, abort);
         }
         const now = new Date().toISOString();
         const placeholder: ChatMessage = {
@@ -319,7 +374,7 @@ export function useAssistantChat(link: ChatLink) {
             createdAt: now,
             updatedAt: now,
         };
-        setMessages((list) => [...list, placeholder]);
+        edit(id, (list) => [...list, placeholder]);
         const page = context ? { serviceId: context.serviceId, ministryId: context.ministryId } : undefined;
         const kept = await follow(id, api.send(id, content, page, abort.signal, background), placeholder);
         void refreshTasks();
@@ -329,23 +384,23 @@ export function useAssistantChat(link: ChatLink) {
     async function retry(messageId: string) {
         if (!activeId) return;
         const abort = new AbortController();
-        controller.current = abort;
-        setStreaming({ replyId: null });
+        begin(activeId, abort);
         await follow(activeId, api.retry(activeId, messageId, abort.signal));
     }
 
     async function stop() {
-        const replyId = streaming?.replyId;
+        const id = activeId ?? unsaved;
+        const replyId = replies[id]?.replyId;
         // The reply may end while its stop is answered, and the next one begin: only the stopped one is aborted.
-        const current = controller.current;
-        if (activeId && replyId) await api.stop(activeId, replyId).catch(() => undefined);
+        const current = controllers.current.get(id);
+        if (replyId) await api.stop(id, replyId).catch(() => undefined);
         current?.abort();
     }
 
     async function rate(message: ChatMessage, rating: 1 | -1) {
         if (!activeId) return;
         const updated = await api.rate(activeId, message, message.rating === rating ? null : rating).catch(fail);
-        if (updated) setMessages((list) => list.map((m) => (m.id === updated.id ? updated : m)));
+        if (updated) edit(activeId, (list) => list.map((m) => (m.id === updated.id ? updated : m)));
     }
 
     async function update(conversation: Conversation, change: { title?: string; pinned?: boolean }) {
@@ -356,9 +411,11 @@ export function useAssistantChat(link: ChatLink) {
     async function remove(id: string, keep?: boolean) {
         try {
             await api.remove(id, keep);
+            // Its reply in progress goes with it.
+            controllers.current.get(id)?.abort();
             await refreshTasks();
             toast.success(t("deleted"));
-            if (id === activeId) await select(null);
+            if (id === shown.current) show(null);
             await refresh();
             return true;
         } catch (error) {
@@ -384,11 +441,7 @@ export function useAssistantChat(link: ChatLink) {
             return null;
         } finally {
             await refreshConfirmations();
-            if (activeId)
-                await api
-                    .messages(activeId)
-                    .then(setMessages)
-                    .catch(() => undefined);
+            if (activeId) await load(activeId).catch(() => undefined);
         }
     }
 
@@ -405,8 +458,9 @@ export function useAssistantChat(link: ChatLink) {
         query,
         setQuery,
         active,
-        messages,
-        streaming,
+        messages: logs[activeId ?? unsaved] ?? none,
+        /** The reply in progress in the conversation on screen */
+        streaming: replies[activeId ?? unsaved] ?? null,
         onReplyEnd,
         context,
         setContext,

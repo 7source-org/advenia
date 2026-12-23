@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +8,7 @@ import type { ChatMessage, StreamEvent } from "./chat-api";
 import { useAssistantChat } from "./use-assistant-chat";
 
 const conversationId = "0b8f0f5e-8f0e-4a53-9c56-0d7f3a1f4b11";
+const otherId = "5c1d2f7a-3b64-4a0e-8a52-6f0f5a9f7c22";
 const at = "2028-12-09T10:00:00.000Z";
 const message = (id: string, role: ChatMessage["role"], content: string, status: ChatMessage["status"] = "complete"): ChatMessage => ({
     id,
@@ -27,26 +28,36 @@ type Reply = {
     /** What the Person sent (undefined for a retry) */
     content?: string;
     aborted: () => boolean;
+    /** Sends a `start` event that was held (`holdStart`) */
+    start: () => Promise<void>;
     say: (text: string) => Promise<void>;
     /** Ends the reply from inside the server, where `act` is already running */
     finish: (status?: ChatMessage["status"]) => void;
     end: (status?: ChatMessage["status"]) => Promise<void>;
     close: () => Promise<void>;
+    /** The connection drops: the server keeps the reply as interrupted */
+    fail: () => Promise<void>;
 };
 let replies: Reply[] = [];
-/** The messages the server keeps, oldest first */
-let kept: ChatMessage[] = [];
+/** The messages the server keeps in each conversation, oldest first */
+let kept: Record<string, ChatMessage[]> = {};
+/** Holds the `start` event of the next replies, as while the server screens a message */
+let holdStart = false;
 /** Answers the next message with an error instead of a reply */
 let refusal: { status: number; error: { code: string; details?: object } } | null = null;
 const conversation = { id: conversationId, title: "Sabbath", pinned: false, createdAt: at, updatedAt: at };
+const other = { ...conversation, id: otherId, title: "Youth" };
 let conversations: (typeof conversation)[] = [];
 /** Settles when the server may answer the creation of a conversation */
 let creation: Promise<void> = Promise.resolve();
+/** The length in seconds of each recording sent to be transcribed */
+let uploads: number[] = [];
 /** What happens on the server before it answers a stop */
 let onStop = () => {};
 
 function openReply(path: string, content: string | undefined, signal: AbortSignal) {
     const id = `reply-${replies.length + 1}`;
+    const inside = path.split("/")[2]!;
     const request = content === undefined ? undefined : message(`request-${replies.length + 1}`, "user", content);
     let said = "";
     let stream!: ReadableStreamDefaultController<Uint8Array>;
@@ -54,17 +65,19 @@ function openReply(path: string, content: string | undefined, signal: AbortSigna
     const emit = (event: StreamEvent) =>
         stream.enqueue(new TextEncoder().encode(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`));
     signal.addEventListener("abort", () => stream.error(new DOMException("Aborted", "AbortError")));
-    kept = [...kept, ...(request ? [request] : []), message(id, "assistant", "", "streaming")];
-    emit({ type: "start", ...(request && { request }), reply: message(id, "assistant", "", "streaming") });
+    kept[inside] = [...kept[inside]!, ...(request ? [request] : []), message(id, "assistant", "", "streaming")];
+    const start = () => emit({ type: "start", ...(request && { request }), reply: message(id, "assistant", "", "streaming") });
+    if (!holdStart) start();
     const finish = (status: ChatMessage["status"] = "complete") => {
         const reply = message(id, "assistant", said, status);
-        kept = kept.map((m) => (m.id === id ? reply : m));
+        kept[inside] = kept[inside]!.map((m) => (m.id === id ? reply : m));
         emit({ type: "end", reply });
     };
     replies.push({
         path,
         content,
         aborted: () => signal.aborted,
+        start: () => act(async () => start()),
         say: (text) =>
             act(async () => {
                 said += text;
@@ -73,6 +86,11 @@ function openReply(path: string, content: string | undefined, signal: AbortSigna
         finish,
         end: (status) => act(async () => finish(status)),
         close: () => act(async () => stream.close()),
+        fail: () =>
+            act(async () => {
+                kept[inside] = kept[inside]!.map((m) => (m.id === id ? message(id, "assistant", said, "interrupted") : m));
+                stream.error(new TypeError("network error"));
+            }),
     });
     return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
 }
@@ -81,9 +99,14 @@ const page = (data: unknown[]) => Response.json({ data, pagination: { page: 1, p
 
 async function server(url: string, init: RequestInit = {}) {
     const path = url.split("?")[0]!.replace("/api/v1/me/assistant/link", "");
+    if (path === "/transcriptions") {
+        uploads.push(Number(new URL(url, "http://localhost").searchParams.get("seconds")));
+        return Response.json({ text: "Who plays the piano?" });
+    }
     if (path === "/conversations" && init.method === "POST") {
         await creation;
         conversations = [...conversations, conversation];
+        kept[conversationId] = [];
         return Response.json(conversation, { status: 201 });
     }
     if (path === "/conversations") return page(conversations);
@@ -91,36 +114,43 @@ async function server(url: string, init: RequestInit = {}) {
         onStop();
         // Late enough for the chat to read that end first
         await new Promise((resolve) => setTimeout(resolve, 50));
-        return Response.json(kept.find((m) => m.status === "stopped"));
+        const [, , inside, , id] = path.split("/");
+        const row = kept[inside!]!.find((m) => m.id === id);
+        if (!row) return Response.json({ error: { code: "AI_MESSAGE_NOT_FOUND" } }, { status: 404 });
+        if (row.status === "streaming") kept[inside!] = kept[inside!]!.map((m) => (m === row ? { ...m, status: "stopped" } : m));
+        return Response.json(kept[inside!]!.find((m) => m.id === id));
     }
     if (init.method === "POST") {
         if (refusal) return Response.json({ error: refusal.error }, { status: refusal.status });
         return openReply(path, (JSON.parse(init.body as string) as { content?: string }).content, init.signal!);
     }
-    if (path.endsWith("/messages")) return page(kept.toReversed());
+    if (path.endsWith("/messages")) return page(kept[path.split("/")[2]!]!.toReversed());
     if (path === "") return Response.json({ blockedUntil: null });
     return page([]);
 }
 
-function Chat() {
+function Chat({ voice = false }: { voice?: boolean }) {
+    const [closed, setClosed] = useState(false);
     const composerRef = useRef<HTMLTextAreaElement | null>(null);
     const chat = useAssistantChat({
         linkId: "link",
         name: "Daniel",
         support: "",
-        voice: false,
-        caps: { maxCharacters: 4000 } as Parameters<typeof useAssistantChat>[0]["caps"],
+        voice,
+        caps: { maxCharacters: 4000, maxAudioSeconds: 90 } as Parameters<typeof useAssistantChat>[0]["caps"],
         blockedUntil: null,
     });
-    return <AssistantWorkspace chat={chat} name="Daniel" churchName="Central" composerRef={composerRef} />;
+    if (closed) return null;
+    const close = <button type="button" aria-label="Close" onClick={() => setClosed(true)} />;
+    return <AssistantWorkspace chat={chat} name="Daniel" churchName="Central" composerRef={composerRef} controls={close} />;
 }
 
 const composer = () => screen.getByRole("textbox", { name: "Message to Daniel" });
 const log = () => within(screen.getByRole("log"));
 const send = (text: string) => userEvent.type(composer(), text + "{Enter}");
 /** Opens the chat on a conversation whose latest reply was interrupted, so it can be retried or written after. */
-async function open() {
-    renderWithIntl(<Chat />);
+async function open(props?: { voice?: boolean }) {
+    renderWithIntl(<Chat {...props} />);
     await screen.findByText("Half an answer");
 }
 /** The nth reply the server was asked for, once it was. */
@@ -134,8 +164,13 @@ beforeEach(() => {
     refusal = null;
     onStop = () => {};
     creation = Promise.resolve();
-    conversations = [conversation];
-    kept = [message("first", "user", "Who preaches?"), message("half", "assistant", "Half an answer", "interrupted")];
+    holdStart = false;
+    uploads = [];
+    conversations = [conversation, other];
+    kept = {
+        [conversationId]: [message("first", "user", "Who preaches?"), message("half", "assistant", "Half an answer", "interrupted")],
+        [otherId]: [message("camp", "user", "When is the camp?"), message("july", "assistant", "In July.")],
+    };
     vi.stubGlobal("fetch", vi.fn(server));
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -259,7 +294,6 @@ describe("sending a message as the previous reply finishes", () => {
 
     it("creates one conversation when a second message is sent while the first one opens it", async () => {
         conversations = [];
-        kept = [];
         renderWithIntl(<Chat />);
         await screen.findByText(/^Ask Daniel about/);
         let created = () => {};
@@ -273,5 +307,236 @@ describe("sending a message as the previous reply finishes", () => {
         await first.end();
         expect((await reply(2)).content).toBe("At what time?");
         expect(conversations).toHaveLength(1);
+    });
+});
+
+/** Chooses a conversation in the list. */
+async function choose(title: string) {
+    await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
+    await userEvent.click(screen.getByRole("button", { name: title }));
+}
+
+describe("changing conversation during a reply", () => {
+    it("shows and writes in the other conversation alone, and has every piece on the way back", async () => {
+        await open();
+        await send("And the youth?");
+        const first = await reply(1);
+        await first.say("They meet");
+        await choose("Youth");
+        expect(await screen.findByText("In July.")).toBeVisible();
+        await first.say(" on Fridays");
+        expect(log().queryByText(/They meet/)).not.toBeInTheDocument();
+        expect(log().queryByText("And the youth?")).not.toBeInTheDocument();
+        expect(screen.queryByText("Daniel is writing…")).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Stop reply" })).not.toBeInTheDocument();
+
+        // Written in while the first reply still arrives
+        await send("Who leads it?");
+        const second = await reply(2);
+        expect(second.path).toBe(`/conversations/${otherId}/messages`);
+        await second.say("Ana leads it.");
+        await second.end();
+        expect(log().getByText("Ana leads it.")).toBeVisible();
+
+        await choose("Sabbath");
+        expect(await log().findByText("They meet on Fridays")).toBeVisible();
+        expect(log().getAllByText("And the youth?")).toHaveLength(1);
+        expect(log().queryByText("Ana leads it.")).not.toBeInTheDocument();
+        await first.say(" at seven.");
+        await first.end();
+        expect(log().getByText("They meet on Fridays at seven.")).toBeVisible();
+        expect(screen.queryByRole("button", { name: "Stop reply" })).not.toBeInTheDocument();
+    });
+
+    it("keeps an interrupted reply and its announcement out of the other conversation", async () => {
+        await open();
+        await send("And the youth?");
+        const first = await reply(1);
+        await first.say("They meet");
+        await choose("Youth");
+        await screen.findByText("In July.");
+        await first.end("complete");
+        await first.close();
+        expect(screen.queryByText("They meet")).not.toBeInTheDocument();
+
+        await send("Who leads it?");
+        const second = await reply(2);
+        await choose("Sabbath");
+        await second.fail();
+        await waitFor(() => expect(log().getByText("They meet")).toBeVisible());
+        expect(log().queryByText("When is the camp?")).not.toBeInTheDocument();
+        expect(log().queryByText("Who leads it?")).not.toBeInTheDocument();
+    });
+
+    it("stops the reply of the conversation shown, and marks it stopped", async () => {
+        await open();
+        await send("And the youth?");
+        const first = await reply(1);
+        await first.say("They meet");
+        await choose("Youth");
+        await screen.findByText("In July.");
+        await send("Who leads it?");
+        const second = await reply(2);
+        await choose("Sabbath");
+        await userEvent.click(await screen.findByRole("button", { name: "Stop reply" }));
+        expect(await screen.findByText("You stopped this reply.")).toBeVisible();
+        await waitFor(() => expect(first.aborted()).toBe(true));
+        expect(second.aborted()).toBe(false);
+    });
+
+    it("adds nothing to the other conversation when the reply starts late", async () => {
+        await open();
+        holdStart = true;
+        await send("And the youth?");
+        const first = await reply(1);
+        await choose("Youth");
+        await screen.findByText("In July.");
+        await first.start();
+        await first.say("They meet on Fridays.");
+        expect(log().getAllByRole("article")).toHaveLength(2);
+        await choose("Sabbath");
+        expect(await log().findByText("They meet on Fridays.")).toBeVisible();
+        expect(log().getAllByText("And the youth?")).toHaveLength(1);
+    });
+
+    it("stays in the conversation chosen while a new one is created", async () => {
+        conversations = [other];
+        renderWithIntl(<Chat />);
+        await screen.findByText("In July.");
+        await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
+        let created = () => {};
+        creation = new Promise((resolve) => (created = resolve));
+        await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
+        await userEvent.click(screen.getByRole("button", { name: "Youth" }));
+        await act(async () => created());
+        expect(log().getByText("In July.")).toBeVisible();
+    });
+});
+
+/** A microphone as browsers have it: a recorder whose tracks end gives what it recorded and stops, by itself. */
+function plugMicrophone() {
+    let allow!: () => void;
+    const allowed = new Promise<void>((resolve) => (allow = resolve));
+    const recorders: Recorder[] = [];
+    const track = { live: true, stop: () => {} };
+    class Recorder {
+        static isTypeSupported = () => true;
+        state = "inactive";
+        mimeType = "audio/webm";
+        ondataavailable: ((event: { data: Blob }) => void) | null = null;
+        onstop: (() => void) | null = null;
+        constructor(readonly stream: MediaStream) {
+            recorders.push(this);
+        }
+        start() {
+            this.state = "recording";
+            track.stop = () => {
+                track.live = false;
+                this.stop();
+            };
+        }
+        stop() {
+            if (this.state === "inactive") return;
+            this.state = "inactive";
+            setTimeout(() => {
+                this.ondataavailable?.({ data: new Blob(["sound"]) });
+                this.onstop?.();
+            }, 20);
+        }
+    }
+    track.stop = () => void (track.live = false);
+    const getUserMedia = vi.fn(async () => {
+        await allowed;
+        return { getTracks: () => [track] };
+    });
+    vi.stubGlobal("MediaRecorder", Recorder);
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as object, { mediaDevices: { getUserMedia } }));
+    return { allow: () => act(async () => allow()), recorders, track, getUserMedia };
+}
+
+describe("recording a voice note", () => {
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+    beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => void vi.useRealTimers());
+    const microphone = async () => {
+        const plugged = plugMicrophone();
+        await open({ voice: true });
+        await user.click(screen.getByRole("button", { name: "Record a voice note" }));
+        return plugged;
+    };
+
+    it("starts nothing and releases the microphone when it is allowed after the chat closed", async () => {
+        const { allow, recorders, track } = await microphone();
+        await user.click(screen.getByRole("button", { name: "Close" }));
+        await allow();
+        expect(track.live).toBe(false);
+        expect(recorders).toHaveLength(0);
+        expect(uploads).toEqual([]);
+    });
+
+    it.each([
+        ["the chat closes", () => screen.getByRole("button", { name: "Close" })],
+        ["Tasks opens", () => screen.getByRole("tab", { name: /^Tasks/ })],
+        ["the conversations open", () => screen.getByRole("button", { name: "Conversations" })],
+    ])("discards the recording when %s", async (_, control) => {
+        const { allow, track } = await microphone();
+        await allow();
+        await pass(3);
+        await user.click(control());
+        await pass(120);
+        expect(track.live).toBe(false);
+        expect(uploads).toEqual([]);
+    });
+
+    it("asks for the microphone once, however many times the button is pressed", async () => {
+        const { allow, recorders, getUserMedia } = await microphone();
+        await user.click(screen.getByRole("button", { name: "Record a voice note" }));
+        await allow();
+        expect(getUserMedia).toHaveBeenCalledTimes(1);
+        expect(recorders).toHaveLength(1);
+    });
+
+    it("shows the time against the limit, announces the start and stays during a reply", async () => {
+        const { allow, track } = await microphone();
+        expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+        await allow();
+        expect(screen.getByText("Recording started. It stops by itself after 90 seconds.")).toBeInTheDocument();
+        expect(screen.getByRole("timer")).toHaveTextContent("Recording: 0:00 of 1:30");
+        await pass(62);
+        expect(screen.getByRole("timer")).toHaveTextContent("Recording: 1:02 of 1:30");
+
+        await user.type(composer(), "And the youth?{Enter}");
+        const first = await reply(1);
+        await first.say("They meet on Fridays.");
+        expect(track.live).toBe(true);
+        expect(uploads).toEqual([]);
+        await user.click(screen.getByRole("button", { name: "Stop recording" }));
+        await waitFor(() => expect(composer()).toHaveValue("Who plays the piano?"));
+        expect(track.live).toBe(false);
+        expect(uploads).toHaveLength(1);
+        expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+    });
+
+    it("stops by itself at the limit, with a length the server accepts", async () => {
+        const { allow } = await microphone();
+        await allow();
+        await pass(91);
+        await waitFor(() => expect(composer()).toHaveValue("Who plays the piano?"));
+        expect(uploads).toEqual([90]);
+    });
+
+    it("leaves a transcript that joins a waiting message to be reviewed", async () => {
+        const { allow } = await microphone();
+        await allow();
+        await user.type(composer(), "And the youth?{Enter}");
+        const first = await reply(1);
+        await user.type(composer(), "At what time?{Enter}");
+        await user.click(screen.getByRole("button", { name: "Stop recording" }));
+        await waitFor(() => expect(composer()).toHaveValue("At what time? Who plays the piano?"));
+        await first.say("They meet on Fridays.");
+        await first.end();
+        expect(composer()).toHaveValue("At what time? Who plays the piano?");
+        expect(replies).toHaveLength(1);
     });
 });

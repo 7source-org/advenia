@@ -330,6 +330,25 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(popup.getByRole("log").getByText("And what follows?")).toHaveCount(1);
         });
 
+        await test.step("a reply goes on in its conversation while the Person writes in another", async () => {
+            ai.plays.push({ chunks: ["The deacons ", "open ", "the doors."], pauseMs: 4000 }, { chunks: ["Ana sings."] });
+            await send("Who opens the church?");
+            const log = popup.getByRole("log");
+            await expect(log.getByText("The deacons")).toBeVisible();
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await popup.getByRole("button", { name: "New conversation" }).click();
+            await expect(log.getByText("Ask Daniel about")).toBeVisible();
+            await expect(popup.getByRole("button", { name: "Stop reply" })).toHaveCount(0);
+            await send("Who sings the solo?");
+            await expect(log.getByText("Ana sings.")).toBeVisible();
+            await expect(log.getByText("The deacons")).toHaveCount(0);
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await popup.getByRole("button", { name: "What is on Sabbath?", exact: true }).click();
+            await expect(log.getByText("The deacons open the doors.")).toBeVisible();
+            await expect(log.getByText("Who opens the church?")).toHaveCount(1);
+            await expect(log.getByText("Ana sings.")).toHaveCount(0);
+        });
+
         await test.step("conversations are managed in the slide-over, and Esc closes the subview before the popup", async () => {
             const trigger = popup.getByRole("button", { name: "Conversations" });
             await trigger.click();
@@ -1088,6 +1107,32 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
             await composer.press("Enter");
             await expect(log.getByText("Ana plays it.")).toBeVisible();
             expect(ai.turns().at(-1)!.messages!.at(-1)!.content).toBe("Who plays the piano on Sabbath morning?");
+        });
+
+        await test.step("a recording shows its time against the limit, and leaving the chat discards it", async () => {
+            const uploads: string[] = [];
+            page.on("request", (sent) => void (sent.url().includes("/transcriptions") && uploads.push(sent.url())));
+            const timer = popup.getByRole("timer");
+            const record = async () => {
+                await popup.getByRole("button", { name: "Record a voice note" }).click();
+                await expect(timer).toHaveText(/^Recording: 0:0[1-9] of 5:00$/);
+            };
+            await record();
+            await expectAccessible(page, { label: "assistant recording", colorSchemes: ["light", "dark"] });
+            await popup.getByRole("tab", { name: /^Tasks/ }).click();
+            await popup.getByRole("tab", { name: "Chat" }).click();
+            await expect(timer).toHaveCount(0);
+            await record();
+            await popup.getByRole("button", { name: "Close", exact: true }).click();
+            await expect(popup).toBeHidden();
+            await launcher.click();
+            // A note sent now is the only one that ever left: the discarded ones would have gone before it.
+            ai.transcripts.push("Only this one");
+            await record();
+            await popup.getByRole("button", { name: "Stop recording" }).click();
+            await expect(composer).toHaveValue("Only this one");
+            expect(uploads).toHaveLength(1);
+            await composer.fill("");
         });
 
         await test.step("oversized and unsupported inputs are refused before any model call", async () => {

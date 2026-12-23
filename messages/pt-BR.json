@@ -3314,6 +3314,8 @@
         "failed": "Não foi possível falar com {name}. Tente de novo em instantes.",
         "record": "Gravar áudio",
         "stopRecording": "Parar gravação",
+        "recordingStarted": "Gravação iniciada. Ela para sozinha depois de {limit}.",
+        "recording": "Gravando: {elapsed} de {limit}",
         "transcribing": "Transcrevendo seu áudio…",
         "reviewTranscript": "Revise a transcrição, ajuste se precisar e depois envie.",
         "microphoneDenied": "Permita o microfone para gravar um áudio, ou digite o pedido.",

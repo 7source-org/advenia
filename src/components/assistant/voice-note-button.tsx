@@ -1,6 +1,6 @@
 "use client";
 import * as React from "react";
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { LoaderCircleIcon, MicIcon, SquareIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -9,74 +9,141 @@ import type { AssistantChat } from "./use-assistant-chat";
 /** The formats transcription models are checked with, in the order browsers record them best. */
 const formats = ["audio/webm", "audio/ogg", "audio/mp4"];
 
+/** Minutes and seconds, as in "1:05" */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+
 /**
  * Records a voice note up to the Link's longest one and hands its transcript to the composer for review: nothing is
- * sent until the Person sends the text.
+ * sent until the Person sends the text. A recording ends with the composer that shows it: leaving releases the
+ * microphone and discards what was recorded.
  */
-export function VoiceNoteButton({
-    chat,
-    disabled,
-    onTranscript,
-}: {
-    chat: AssistantChat;
-    disabled: boolean;
-    onTranscript: (text: string) => void;
-}) {
+export function useVoiceNote(chat: AssistantChat, onTranscript: (text: string) => void) {
     const t = useTranslations("AssistantChat");
+    const limit = chat.caps.maxAudioSeconds;
     const [state, setState] = React.useState<"idle" | "recording" | "transcribing">("idle");
-    const recorder = React.useRef<MediaRecorder | null>(null);
-    // Leaving the screen mid-recording releases the microphone.
-    React.useEffect(() => () => recorder.current?.stream.getTracks().forEach((track) => track.stop()), []);
+    const [elapsed, setElapsed] = React.useState(0);
+    /** The composer is on screen */
+    const present = React.useRef(false);
+    /** The browser is asking the Person for the microphone */
+    const asking = React.useRef(false);
+    const current = React.useRef<{ stop: () => void; discard: () => void } | null>(null);
+    React.useEffect(() => {
+        present.current = true;
+        return () => {
+            present.current = false;
+            current.current?.discard();
+        };
+    }, []);
 
     async function start() {
-        let stream: MediaStream;
+        if (asking.current) return;
+        asking.current = true;
+        let stream: MediaStream | undefined;
+        const release = () => stream?.getTracks().forEach((track) => track.stop());
         try {
             stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+            // Allowed too late: the Person already left.
+            if (present.current) record(stream, release);
+            else release();
         } catch {
-            toast.error(t("microphoneDenied"));
-            return;
+            release();
+            if (present.current) toast.error(t("microphoneDenied"));
+        } finally {
+            asking.current = false;
         }
+    }
+
+    function record(stream: MediaStream, release: () => void) {
         const mimeType = formats.find((format) => MediaRecorder.isTypeSupported(format));
         const recording = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
         const chunks: Blob[] = [];
+        recording.start();
         const started = Date.now();
-        const limit = setTimeout(() => recording.state === "recording" && recording.stop(), chat.caps.maxAudioSeconds * 1000);
+        const seconds = () => Math.min(limit, (Date.now() - started) / 1000);
+        const stop = () => {
+            if (recording.state === "recording") recording.stop();
+        };
+        const clockTimer = setInterval(() => setElapsed(Math.floor(seconds())), 250);
+        const limitTimer = setTimeout(stop, limit * 1000);
+        const end = () => {
+            clearInterval(clockTimer);
+            clearTimeout(limitTimer);
+            current.current = null;
+            release();
+        };
         recording.ondataavailable = (event) => chunks.push(event.data);
         recording.onstop = async () => {
-            clearTimeout(limit);
-            stream.getTracks().forEach((track) => track.stop());
-            recorder.current = null;
+            const length = seconds();
+            end();
             setState("transcribing");
-            const text = await chat.transcribe(new Blob(chunks, { type: recording.mimeType }), (Date.now() - started) / 1000);
+            const text = await chat.transcribe(new Blob(chunks, { type: recording.mimeType }), length);
             setState("idle");
-            if (text) onTranscript(text);
+            if (text && present.current) onTranscript(text);
         };
-        recorder.current = recording;
-        recording.start();
+        current.current = {
+            stop,
+            discard: () => {
+                // The recorder stops when its tracks end, and must have nothing left to hand over.
+                recording.ondataavailable = null;
+                recording.onstop = null;
+                stop();
+                end();
+            },
+        };
+        setElapsed(0);
         setState("recording");
     }
 
-    if (state === "recording")
-        return (
-            <Button
-                type="button"
-                variant="destructive"
-                size="icon"
-                aria-label={t("stopRecording")}
-                onClick={() => recorder.current?.stop()}>
-                <SquareIcon aria-hidden="true" />
-            </Button>
-        );
+    return { state, elapsed, limit, start, stop: () => current.current?.stop() };
+}
+type VoiceNote = ReturnType<typeof useVoiceNote>;
+
+/** The time of the recording against its limit, and the announcement of its start and its transcription. */
+export function VoiceNoteStatus({ note: { state, elapsed, limit } }: { note: VoiceNote }) {
+    const t = useTranslations("AssistantChat");
+    const format = useFormatter();
+    const minutes = limit % 60 === 0;
+    const length = format.number(minutes ? limit / 60 : limit, {
+        style: "unit",
+        unit: minutes ? "minute" : "second",
+        unitDisplay: "long",
+    });
+    return (
+        <>
+            {state === "recording" && (
+                <p role="timer" className="mb-2 text-xs text-muted-foreground tabular-nums">
+                    {t("recording", { elapsed: clock(elapsed), limit: clock(limit) })}
+                </p>
+            )}
+            {/* Always present, so its changes are announced */}
+            <p role="status" className="sr-only">
+                {state === "recording" ? t("recordingStarted", { limit: length }) : state === "transcribing" && t("transcribing")}
+            </p>
+        </>
+    );
+}
+
+/** One button in every state, so the focus stays on it from the start of a recording to its end. */
+export function VoiceNoteButton({ note: { state, start, stop }, disabled }: { note: VoiceNote; disabled: boolean }) {
+    const t = useTranslations("AssistantChat");
+    const recording = state === "recording";
+    const transcribing = state === "transcribing";
     return (
         <Button
             type="button"
-            variant="outline"
+            variant={recording ? "destructive" : "outline"}
             size="icon"
-            aria-label={state === "transcribing" ? t("transcribing") : t("record")}
-            aria-busy={state === "transcribing"}
-            disabled={disabled || state === "transcribing"}
-            onClick={() => void start()}>
-            {state === "transcribing" ? <LoaderCircleIcon aria-hidden="true" className="animate-spin" /> : <MicIcon aria-hidden="true" />}
+            aria-label={recording ? t("stopRecording") : transcribing ? t("transcribing") : t("record")}
+            aria-busy={transcribing}
+            disabled={transcribing || (disabled && !recording)}
+            onClick={() => (recording ? stop() : void start())}>
+            {recording ? (
+                <SquareIcon aria-hidden="true" />
+            ) : transcribing ? (
+                <LoaderCircleIcon aria-hidden="true" className="animate-spin motion-reduce:animate-none" />
+            ) : (
+                <MicIcon aria-hidden="true" />
+            )}
         </Button>
     );
 }

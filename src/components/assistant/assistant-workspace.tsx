@@ -43,7 +43,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, Conversation } from "./chat-api";
 import type { AssistantChat } from "./use-assistant-chat";
-import { VoiceNoteButton } from "./voice-note-button";
+import { useVoiceNote, VoiceNoteButton, VoiceNoteStatus } from "./voice-note-button";
 
 /** The assistant's symbol: AI sparkles on the brand's secondary surface. */
 export function AssistantSymbol({ className }: { className?: string }) {
@@ -569,6 +569,13 @@ function Composer({
     React.useEffect(() => {
         if (waiting) return onReplyEnd((settled) => proceed(settled));
     }, [waiting, onReplyEnd]);
+    const note = useVoiceNote(chat, (transcript) => {
+        setText((current) => (current.trim() ? current.trimEnd() + " " + transcript : transcript));
+        setReviewing(true);
+        // A waiting message it joins changed: the Person reviews it before it goes.
+        setWaiting(false);
+        composerRef.current?.focus();
+    });
     const subject = chat.context ? t("about", { subject: t(subjectKeys[chat.context.subject]) }) : null;
     return (
         <form
@@ -600,6 +607,7 @@ function Composer({
                     {t("waiting", { name })}
                 </p>
             )}
+            {chat.voice && <VoiceNoteStatus note={note} />}
             {subject && (
                 <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary px-2.5 py-1 text-xs text-secondary-foreground">
                     <span>{subject}</span>
@@ -643,17 +651,8 @@ function Composer({
                     placeholder={t("placeholder", { name })}
                     className="max-h-40 min-h-10 resize-none bg-background text-sm"
                 />
-                {chat.voice && !chat.streaming && (
-                    <VoiceNoteButton
-                        chat={chat}
-                        disabled={paused}
-                        onTranscript={(transcript) => {
-                            setText((current) => (current.trim() ? current.trimEnd() + " " + transcript : transcript));
-                            setReviewing(true);
-                            composerRef.current?.focus();
-                        }}
-                    />
-                )}
+                {/* It stays during a reply, so a recording under way can always be stopped. */}
+                {chat.voice && <VoiceNoteButton note={note} disabled={paused} />}
                 {chat.streaming ? (
                     <Button type="button" variant="destructive" size="icon" aria-label={t("stop")} onClick={() => void chat.stop()}>
                         <SquareIcon aria-hidden="true" />
