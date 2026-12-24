@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
+import { focusSectionTitle } from "@/lib/focus-section-title";
 
 /** Where Base UI puts dialogs and menus. A small thing opened from a row is still about that row. */
 const PORTAL = "[data-base-ui-portal]";
@@ -7,23 +8,6 @@ const PORTAL = "[data-base-ui-portal]";
 function portalOf(element: Element | null, table: Element | null) {
     const portal = element?.closest(PORTAL);
     return portal && !portal.contains(table) ? portal : null;
-}
-
-/** The title of what holds the table: of the `<section aria-labelledby>` around it, or else of the page. */
-function titleOf(table: Element) {
-    const id = table.closest("section[aria-labelledby]")?.getAttribute("aria-labelledby");
-    return (id && document.getElementById(id)) || document.querySelector("h1");
-}
-
-function focusTitle(table: Element) {
-    const title = titleOf(table);
-    if (!title) return;
-    // A title takes the focus only from here, never with Tab or a click
-    if (!title.hasAttribute("tabindex")) {
-        title.setAttribute("tabindex", "-1");
-        title.addEventListener("blur", () => title.removeAttribute("tabindex"), { once: true });
-    }
-    title.focus();
 }
 
 /**
@@ -61,7 +45,7 @@ export function useLostRowFocus(container: RefObject<HTMLElement | null>, rows: 
 
         const settle = () => {
             const portal = portalOf(document.activeElement, table);
-            if (!portal) return focusTitle(table);
+            if (!portal) return focusSectionTitle(table);
             const observer = new MutationObserver(() => {
                 if (portal.isConnected) return;
                 observer.disconnect();

@@ -43,10 +43,17 @@ export async function readQueue(context: ChurchContext, address: QueueAddress) {
         const scope = scopeOf(context, address.scope, known ? null : await requested);
         const ministries = scope === "mine" ? null : await oversight;
         const ministryId = ministries?.find((ministry) => ministry.ministryId === address.ministryId)?.ministryId;
-        const query = listSwapsQuery
+        const asked = listSwapsQuery
             .catch(listSwapsQuery.parse({ scope: scopeOf(context, undefined, null) }))
             .parse({ status: address.status, page: address.page, scope, ministryId });
-        const list = await listSwaps(context, query);
+        let query = asked;
+        let list = await listSwaps(context, query);
+        // Past the end, as after answering the last request of the last page: the last page there is
+        const lastPage = Math.max(1, Math.ceil(list.pagination.total / list.pagination.pageSize));
+        if (query.page > lastPage) {
+            query = { ...asked, page: lastPage };
+            list = await listSwaps(context, query);
+        }
         // A request asked for and not readable is reported as such: opening another in its place would mislead
         const first = address.request ? undefined : list.data.at(0);
         return { query, list, first: first ? await readableSwap(context, first.id) : null };
@@ -62,7 +69,8 @@ export async function readQueue(context: ChurchContext, address: QueueAddress) {
         filters: { scope: query.scope, ministryId: query.ministryId, status: query.status, page: query.page },
         list,
         selected: requestedDetail ?? first,
-        requestUnavailable: Boolean(address.request) && !requestedDetail,
+        /** The address names a request: without one, `selected` is the first of the list, which a phone does not open */
+        requested: Boolean(address.request),
         canPropose: initiable.length > 0,
     };
 }

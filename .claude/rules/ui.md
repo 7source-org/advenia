@@ -114,9 +114,13 @@ paths:
   in the description of `GET /api/v1/welcome-phrases`, which a new screen updates too.
 - A list with nothing to show says which of three things happened (`src/components/empty-state.tsx`), never one in place of another:
     - `NothingYet`: it was read and is empty; `hint` says how to start.
-    - `NothingInFilter`: the filters of the address leave nothing; `clearHref` is the same list without them ("Clear filters").
+    - `NothingInFilter`: the filters of the address leave nothing; `clearHref` is the same list without them ("Clear filters"). The
+      link moves the focus to the title of the `<section aria-labelledby>` around the list, so the list sits in one.
     - `LoadFailed`: it could not be read; it shows the refusal, with its remedy, and "Try again". No toast too. `onRetry` first moves the
       focus to the list's title or group, since the button goes away while the list is read.
+- A list with its open record beside it (`swaps/swap-queue.tsx`): below `lg` only one of the two shows, chosen by the id in the
+  address with classes, never by measuring the window. Without an id a wide screen may show the first record, without
+  `aria-current`, which a phone would read too. What acts on the record takes its id as `key`.
 - The submit button of a form stays enabled until the work starts. Sent with something missing, the form says what at that field or
   step and moves the focus there (`swap-composer.tsx`). Typed confirmations are the exception.
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of

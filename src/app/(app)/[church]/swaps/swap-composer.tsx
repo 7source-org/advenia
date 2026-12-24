@@ -241,8 +241,10 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                         )}
                     </Field>
 
-                    <div className="space-y-2">
-                        <p className="text-sm font-medium">{t("stepKind")}</p>
+                    <div role="group" aria-labelledby={`${id}-kind`} className="space-y-2">
+                        <p id={`${id}-kind`} className="text-sm font-medium">
+                            {t("stepKind")}
+                        </p>
                         <div className="grid grid-cols-2 gap-2">
                             {KINDS.map(({ kind: option, Icon }) => (
                                 <Button
@@ -277,7 +279,7 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                         {!source ? (
                             <PickerNotice id={noticeId}>{t("chooseAssignmentFirst")}</PickerNotice>
                         ) : missingId ? (
-                            <p id={noticeId} className="py-4 text-sm text-muted-foreground">
+                            <p id={noticeId} role="status" className="py-4 text-sm text-muted-foreground">
                                 {t("loadingOptions")}
                             </p>
                         ) : read?.failure ? (

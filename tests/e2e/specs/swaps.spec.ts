@@ -22,7 +22,7 @@ async function createKey(page: Page, access: "Read only" | "Read and write" = "R
     return key;
 }
 
-async function setupSwapChurch(request: APIRequestContext, browser: Browser, baseURL: string) {
+async function setupSwapChurch(request: APIRequestContext, browser: Browser, baseURL: string, firstService = "Sabbath week 1") {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL);
     const api = administrator.context.request;
     const base = `/api/v1/churches/${church.id}`;
@@ -71,7 +71,7 @@ async function setupSwapChurch(request: APIRequestContext, browser: Browser, bas
         return { service: svc, schedule: pub };
     };
 
-    const s1 = await createAndPublish("Sabbath week 1", "2029-06-02", [{ personId: aliceId, positionId: operator.id }]);
+    const s1 = await createAndPublish(firstService, "2029-06-02", [{ personId: aliceId, positionId: operator.id }]);
     const s2 = await createAndPublish("Sabbath week 2", "2029-06-09", [{ personId: bobId, positionId: projection.id }]);
     const s3 = await createAndPublish("Sabbath week 3", "2029-06-16", [{ personId: aliceId, positionId: operator.id }]);
 
@@ -605,6 +605,159 @@ for (const { device, viewport } of [
         }
     });
 }
+
+test("on a phone, a link opens its request alone, and the list opens nothing", async ({ request, browser, baseURL }) => {
+    const longName = "Youth Sabbath with the guests of the whole district and a shared lunch after the worship";
+    const f = await setupSwapChurch(request, browser, baseURL!, longName);
+    try {
+        const address = `https://example.org/${"a".repeat(140)}`;
+        const created = await f.alice.context.request.post(`${f.base}/swaps`, {
+            data: {
+                kind: "handover",
+                requesterAssignmentId: f.aliceAssign1.id,
+                requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+                recipientPersonId: f.carolId,
+                reason: `I will be away: ${address}`,
+            },
+        });
+        expect(created.status()).toBe(201);
+        const { id } = await created.json();
+        const swaps = `/${f.church.slug}/swaps`;
+
+        const page = await f.carol.context.newPage();
+        await page.setViewportSize({ width: 390, height: 844 });
+        const requests = page.getByRole("region", { name: "Requests" });
+        const detail = page.getByRole("region", { name: "Alice Swap → Carol Swap" });
+        const back = page.getByRole("link", { name: "Back to requests" });
+        const fits = async () => expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+
+        // As from an e-mail: the request, with nothing of the list above it
+        await page.goto(`${swaps}?request=${id}`);
+        await expect(detail).toBeInViewport();
+        await expect(detail.getByText(address)).toBeVisible();
+        await expect(detail.getByText(longName).first()).toBeVisible();
+        await expect(requests).toBeHidden();
+        await expect(page.getByRole("button", { name: "Accept handover" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Swaps and handovers" })).toHaveCount(1);
+        await expect(page.getByText("Propose a Swap or Handover directly")).toBeHidden();
+        await fits();
+        await expectAccessible(page, { label: "a request on a phone", colorSchemes: ["light", "dark"] });
+
+        // The list, with nothing chosen
+        await back.click();
+        await expect(page).toHaveURL(swaps);
+        const item = requests.getByRole("link", { name: /Alice Swap → Carol Swap/ });
+        await expect(item).toBeVisible();
+        await expect(item).not.toHaveAttribute("aria-current");
+        await expect(requests.getByText("Selected:")).toBeHidden();
+        await expect(detail).toBeHidden();
+        await expect(back).toHaveCount(0);
+        await fits();
+        await page.mouse.move(0, 0);
+        await expectAccessible(page, { label: "the requests on a phone", colorSchemes: ["light", "dark"] });
+
+        // From the list and back, also with the browser
+        await item.click();
+        await expect(detail).toBeInViewport();
+        await expect(requests).toBeHidden();
+        await page.goBack();
+        await expect(item).toBeVisible();
+        await expect(detail).toBeHidden();
+
+        // One that may not be read says so, with the way back
+        await page.goto(`${swaps}?request=not-an-id`);
+        await expect(page.getByText("This request is not available to you.")).toBeVisible();
+        await expect(requests).toBeHidden();
+        await expect(back).toBeVisible();
+
+        // The filter in use, a page past the end, and the focus once the filters are cleared
+        await page.goto(`${swaps}?status=pending&page=99`);
+        await expect(item).toBeVisible();
+        await page.goto(`${swaps}?status=accepted`);
+        const filters = page.getByRole("group", { name: "Filter by status" });
+        await expect(filters.getByRole("link", { name: "Accepted" })).toHaveAttribute("aria-current", "true");
+        await page.getByRole("link", { name: "Clear filters" }).press("Enter");
+        await expect(page).toHaveURL(swaps);
+        await expect(item).toBeVisible();
+        await expect(page.getByRole("heading", { level: 2, name: "Requests" })).toBeFocused();
+
+        // The other side of it
+        const alicePage = await f.alice.context.newPage();
+        await alicePage.setViewportSize({ width: 390, height: 844 });
+        await alicePage.goto(`${swaps}?request=${id}`);
+        await expect(alicePage.getByRole("button", { name: "Withdraw request" })).toBeVisible();
+        expect(await alicePage.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    } finally {
+        await f.close();
+    }
+});
+
+test("an answer belongs to its request, which stays open after it", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        // The latest first: week 3, week 2 and week 1
+        for (const { from, assignment, schedule } of [
+            { from: f.alice, assignment: f.aliceAssign1, schedule: f.s1.schedule },
+            { from: f.bob, assignment: f.bobAssign2, schedule: f.s2.schedule },
+            { from: f.alice, assignment: f.aliceAssign3, schedule: f.s3.schedule },
+        ]) {
+            const response = await from.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: assignment.id,
+                    requesterSchedulePublishedAt: schedule.publishedAt,
+                    recipientPersonId: f.carolId,
+                },
+            });
+            expect(response.status()).toBe(201);
+        }
+        const pending = `/${f.church.slug}/swaps?status=pending`;
+        const page = await f.carol.context.newPage();
+        const requests = page.getByRole("region", { name: "Requests" });
+        const detail = page.getByRole("region", { name: /→ Carol Swap/ });
+        const accept = detail.getByRole("button", { name: "Accept handover" });
+        const toast = page.getByText("Request accepted. The Schedule has been updated.");
+
+        // While the answer to week 3 is on its way, week 1 opens with its own buttons, free
+        let send!: () => void;
+        const held = new Promise<void>((resolve) => (send = resolve));
+        await page.route(
+            (url) => url.pathname === `/${f.church.slug}/swaps`,
+            async (route) => {
+                if (route.request().method() === "POST") await held;
+                await route.continue();
+            },
+        );
+        await page.goto(pending);
+        await expect(detail.getByText(/Sabbath week 3/).first()).toBeVisible();
+        await accept.click();
+        await expect(detail.getByRole("button", { name: "Accepting..." })).toBeVisible();
+        await requests.getByRole("link", { name: /Sabbath week 1/ }).click();
+        await expect(detail.getByText(/Sabbath week 1/).first()).toBeVisible();
+        await expect(accept).toBeEnabled();
+        await expect(detail.getByRole("button", { name: "Refuse" })).toBeEnabled();
+        send();
+        await expect(toast).toBeVisible();
+        await expect(requests.getByRole("link", { name: /Sabbath week 3/ })).toHaveCount(0);
+        await expect(detail.getByText(/Sabbath week 1/).first()).toBeVisible();
+        await expect(accept).toBeEnabled();
+
+        // Answered without having been chosen: it stays open, and the next one does not take its place
+        await page.goto(pending);
+        await expect(detail.getByText(/Sabbath week 2/).first()).toBeVisible();
+        const answer = page.waitForRequest((sent) => sent.method() === "POST" && sent.url().includes("/swaps"));
+        await accept.click();
+        expect(new URL((await answer).url()).searchParams.get("request")).toBeTruthy();
+        await expect(toast).toBeVisible();
+        await expect(requests.getByRole("link", { name: /Sabbath week 2/ })).toHaveCount(0);
+        await expect(requests.getByRole("link", { name: /Sabbath week 1/ })).toBeVisible();
+        await expect(detail.getByText(/Sabbath week 2/).first()).toBeVisible();
+        await expect(detail.getByText("Accepted", { exact: true })).toBeVisible();
+        await expect(page).toHaveURL(/\?status=pending&request=/);
+    } finally {
+        await f.close();
+    }
+});
 
 test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ request, browser, baseURL }) => {
     const f = await setupSwapChurch(request, browser, baseURL!);

@@ -16,7 +16,7 @@ const STATUS_BADGES: Record<SwapStatus, "default" | "secondary" | "destructive" 
 };
 
 /** One request in full. Only its answer buttons run in the browser, and they receive ids and permissions alone. */
-export function SwapDetail({ churchId, request }: { churchId: string; request: SwapRequestDetail }) {
+export function SwapDetail({ churchId, request, openHref }: { churchId: string; request: SwapRequestDetail; openHref?: string }) {
     const t = useTranslations("Swaps");
     const format = useFormatter();
     const partyName = usePartyName();
@@ -27,7 +27,7 @@ export function SwapDetail({ churchId, request }: { churchId: string; request: S
     const KindIcon = request.kind === "swap" ? ArrowLeftRightIcon : ForwardIcon;
 
     return (
-        <div className="space-y-6">
+        <section aria-labelledby="swap-title" className="space-y-6">
             <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
                     <Badge variant="outline">
@@ -38,7 +38,9 @@ export function SwapDetail({ churchId, request }: { churchId: string; request: S
                     {pending && request.role === "recipient" && <Badge variant="default">{t("awaitingYourAnswer")}</Badge>}
                     {request.role === null && <Badge variant="outline">{t("readOnlyLeadership")}</Badge>}
                 </div>
-                <h2 className="text-lg font-semibold">{t("partiesPair", { requester: requesterName, recipient: recipientName })}</h2>
+                <h2 id="swap-title" className="text-lg font-semibold">
+                    {t("partiesPair", { requester: requesterName, recipient: recipientName })}
+                </h2>
                 <p className="text-sm text-muted-foreground">{request.ministry.name}</p>
             </div>
 
@@ -94,6 +96,7 @@ export function SwapDetail({ churchId, request }: { churchId: string; request: S
 
             {pending && request.role && (
                 <SwapAnswerActions
+                    key={request.id}
                     churchId={churchId}
                     swapId={request.id}
                     kind={request.kind}
@@ -101,8 +104,9 @@ export function SwapDetail({ churchId, request }: { churchId: string; request: S
                     canAccept={request.canAccept}
                     canRefuse={request.canRefuse}
                     canWithdraw={request.canWithdraw}
+                    openHref={openHref}
                 />
             )}
-        </div>
+        </section>
     );
 }

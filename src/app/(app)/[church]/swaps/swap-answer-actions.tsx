@@ -13,7 +13,10 @@ import { acceptSwapAction, refuseSwapAction, withdrawSwapAction } from "./action
 
 type Answer = "accept" | "refuse" | "withdraw";
 
-/** What the viewer can do with a Pending request: accept or refuse one received, withdraw one sent. */
+/**
+ * What the viewer can do with a Pending request: accept or refuse one received, withdraw one sent. Give it a `key` with the
+ * request's id: an answer on its way belongs to its own request.
+ */
 export function SwapAnswerActions({
     churchId,
     swapId,
@@ -22,6 +25,7 @@ export function SwapAnswerActions({
     canAccept,
     canRefuse,
     canWithdraw,
+    openHref,
 }: {
     churchId: string;
     swapId: string;
@@ -30,6 +34,8 @@ export function SwapAnswerActions({
     canAccept: boolean;
     canRefuse: boolean;
     canWithdraw: boolean;
+    /** The address of this request, when it is open without being in the address */
+    openHref?: string;
 }) {
     const t = useTranslations("Swaps");
     const router = useRouter();
@@ -38,6 +44,9 @@ export function SwapAnswerActions({
 
     async function answer(chosen: Answer) {
         setPending(chosen);
+        // The page the action brings back would otherwise open the next request, with the same buttons in the same place.
+        // The browser's own call, which Next.js follows: it reads nothing, so it works without a connection
+        if (openHref) window.history.replaceState(null, "", openHref);
         const result =
             chosen === "accept"
                 ? await call(acceptSwapAction, churchId, swapId)

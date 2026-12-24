@@ -1,7 +1,9 @@
-import { PlusIcon } from "lucide-react";
+import { ArrowLeftIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { NothingInFilter, NothingYet } from "@/components/empty-state";
+import { NavigationLink } from "@/components/layout/link-pending";
+import { AddressPager } from "@/components/pager";
 import { buttonVariants } from "@/components/ui/button";
 import type { SwapRequest } from "@/features/swaps/schemas";
 import { cn } from "@/lib/utils";
@@ -11,22 +13,27 @@ import { SwapDetail } from "./swap-detail";
 import { type QueueFilters, queueHref } from "./swaps-address";
 import { useAssignmentLine, usePartyName } from "./swap-text";
 
-function QueueItem({ request, href, selected }: { request: SwapRequest; href: string; selected: boolean }) {
+/** `open`: the address names this request. `first`: none was asked for, so a wide screen shows this one beside the list. */
+function QueueItem({ request, href, shown }: { request: SwapRequest; href: string; shown: "open" | "first" | null }) {
     const t = useTranslations("Swaps");
     const line = useAssignmentLine();
     const partyName = usePartyName();
     return (
         <li>
-            <Link
+            <NavigationLink
                 href={href}
                 prefetch={false}
-                aria-current={selected ? "true" : undefined}
+                aria-current={shown === "open" ? "true" : undefined}
                 className={cn(
                     "block rounded-lg border p-3 text-left transition",
-                    selected ? "border-primary bg-secondary/50 ring-1 ring-primary" : "hover:bg-muted/40",
+                    shown === "open" && "border-primary bg-secondary/50 ring-1 ring-primary",
+                    shown === "first" && "max-lg:hover:bg-muted/40 lg:border-primary lg:bg-secondary/50 lg:ring-1 lg:ring-primary",
+                    !shown && "hover:bg-muted/40",
                 )}>
+                {/* Not `aria-current`, which a phone would read too, with nothing open there */}
+                {shown === "first" && <span className="sr-only max-lg:hidden">{t("shownFirst")}</span>}
                 <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex min-w-0 items-center gap-1.5">
                         {request.status === "pending" && request.role === "recipient" && (
                             <>
                                 <span
@@ -37,13 +44,13 @@ function QueueItem({ request, href, selected }: { request: SwapRequest; href: st
                                 <span className="sr-only">{t("awaitingYourAnswer")}</span>
                             </>
                         )}
-                        <span className="text-xs font-semibold">
+                        <span className="min-w-0 text-xs font-semibold break-words">
                             {t(`kind.${request.kind}`)}
                             {" · "}
                             {request.ministry.name}
                         </span>
                     </div>
-                    <span className="text-xs text-muted-foreground">{t(`status.${request.status}`)}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{t(`status.${request.status}`)}</span>
                 </div>
                 <p className="mt-1 truncate text-sm font-medium">
                     {t("partiesPair", {
@@ -52,7 +59,7 @@ function QueueItem({ request, href, selected }: { request: SwapRequest; href: st
                     })}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{line(request.requesterAssignment)}</p>
-            </Link>
+            </NavigationLink>
         </li>
     );
 }
@@ -96,6 +103,8 @@ function ScopeFilters({
                         <Link
                             key={key}
                             href={href}
+                            replace
+                            scroll={false}
                             prefetch={false}
                             aria-current={active ? "page" : undefined}
                             className={buttonVariants({
@@ -124,12 +133,47 @@ function ScopeFilters({
     );
 }
 
-/** The requests of the address, and the one open beside them. */
+/** The status in the address. One with no button of its own, as Accepted, joins them while it is in use. */
+function StatusFilter({ churchSlug, filters }: { churchSlug: string; filters: QueueFilters }) {
+    const t = useTranslations("Swaps");
+    const { status } = filters;
+    const options: { key: QueueFilters["status"]; label: string }[] = [
+        { key: "all", label: t("filterAll") },
+        { key: "pending", label: t("filterPending") },
+        { key: "history", label: t("filterHistory") },
+    ];
+    if (status !== "all" && status !== "pending" && status !== "history") options.push({ key: status, label: t(`status.${status}`) });
+    return (
+        <div className="flex flex-wrap gap-1" role="group" aria-label={t("statusFilterLabel")}>
+            {options.map(({ key, label }) => (
+                <Link
+                    key={key}
+                    href={queueHref(churchSlug, { ...filters, status: key, page: 1 })}
+                    replace
+                    scroll={false}
+                    prefetch={false}
+                    aria-current={key === status ? "true" : undefined}
+                    className={buttonVariants({
+                        size: "sm",
+                        variant: key === status ? "secondary" : "ghost",
+                        className: "h-7 px-2.5 text-xs",
+                    })}>
+                    {label}
+                </Link>
+            ))}
+        </div>
+    );
+}
+
+/**
+ * The requests of the address, and the one open beside them. Below `lg` there is room for one of the two: the request when
+ * the address names one, with the way back to the list, and otherwise the list.
+ */
 export function SwapQueue({
     church,
     hasLink,
     canSeeChurchScope,
-    data: { filters, list, selected, requestUnavailable, canPropose },
+    data: { filters, list, selected, requested, canPropose },
 }: {
     church: { id: string; slug: string };
     hasLink: boolean;
@@ -137,28 +181,34 @@ export function SwapQueue({
     data: SwapQueueData;
 }) {
     const t = useTranslations("Swaps");
-    const { page, status } = filters;
-    const activeStatus = status === "pending" || status === "history" ? status : "all";
-    const totalPages = Math.max(1, Math.ceil(list.pagination.total / list.pagination.pageSize));
-    const pageLink = buttonVariants({ size: "sm", variant: "outline" });
+    const empty = list.data.length === 0;
 
     return (
-        <section className="space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-6">
+            {/* A phone goes straight to the request; the title stays for screen readers */}
+            <div className={cn("flex flex-wrap items-start justify-between gap-4", requested && "max-lg:sr-only")}>
                 <div className="space-y-1">
                     <h1 className="type-title">{t("title")}</h1>
-                    <p className="text-sm text-muted-foreground">{t("description")}</p>
+                    <p className={cn("text-sm text-muted-foreground", requested && "max-lg:hidden")}>{t("description")}</p>
                 </div>
                 {canPropose && (
-                    <Link href={`/${church.slug}/swaps?new=1`} prefetch={false} className={buttonVariants()}>
+                    <Link
+                        href={`/${church.slug}/swaps?new=1`}
+                        prefetch={false}
+                        className={cn(buttonVariants(), requested && "max-lg:hidden")}>
                         <PlusIcon className="mr-1.5 size-4" aria-hidden="true" />
                         {t("newRequest")}
                     </Link>
                 )}
             </div>
 
-            <div className="grid gap-4 lg:grid-cols-[340px_1fr]">
-                <aside className="flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground">
+            <div className={cn("grid grid-cols-1 gap-4", (requested || !empty) && "lg:grid-cols-[340px_minmax(0,1fr)]")}>
+                <section
+                    aria-labelledby="swap-requests"
+                    className={cn("flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground", requested && "max-lg:hidden")}>
+                    <h2 id="swap-requests" className="px-1 text-sm font-semibold">
+                        {t("queueTitle")}
+                    </h2>
                     <ScopeFilters
                         churchSlug={church.slug}
                         hasLink={hasLink}
@@ -166,78 +216,57 @@ export function SwapQueue({
                         filters={filters}
                         ministries={list.oversightMinistries}
                     />
+                    <StatusFilter churchSlug={church.slug} filters={filters} />
 
-                    <div className="flex flex-wrap gap-1" role="group" aria-label={t("title")}>
-                        {(
-                            [
-                                ["all", t("filterAll")],
-                                ["pending", t("filterPending")],
-                                ["history", t("filterHistory")],
-                            ] as const
-                        ).map(([key, label]) => (
-                            <Link
-                                key={key}
-                                href={queueHref(church.slug, { ...filters, status: key, page: 1 })}
-                                prefetch={false}
-                                className={buttonVariants({
-                                    size: "sm",
-                                    variant: activeStatus === key ? "secondary" : "ghost",
-                                    className: "h-7 px-2.5 text-xs",
-                                })}>
-                                {label}
-                            </Link>
-                        ))}
-                    </div>
-
-                    {list.data.length === 0 ? (
-                        status !== "all" || filters.ministryId ? (
-                            <NothingInFilter clearHref={queueHref(church.slug, { scope: filters.scope, status: "all", page: 1 })}>
-                                {t("noneInFilter")}
-                            </NothingInFilter>
-                        ) : (
-                            <NothingYet hint={canPropose && filters.scope === "mine" && t("emptyListHint")}>{t("emptyList")}</NothingYet>
-                        )
-                    ) : (
+                    {!empty ? (
                         <ul className="space-y-1.5">
                             {list.data.map((request) => (
                                 <QueueItem
                                     key={request.id}
                                     request={request}
                                     href={queueHref(church.slug, filters, request.id)}
-                                    selected={selected?.id === request.id}
+                                    shown={selected?.id !== request.id ? null : requested ? "open" : "first"}
                                 />
                             ))}
                         </ul>
-                    )}
-
-                    {totalPages > 1 && (
-                        <nav className="flex items-center justify-between gap-2 pt-2" aria-label={t("pagination")}>
-                            {page > 1 ? (
-                                <Link href={queueHref(church.slug, { ...filters, page: page - 1 })} prefetch={false} className={pageLink}>
-                                    {t("previousPage")}
-                                </Link>
-                            ) : (
-                                <span />
-                            )}
-                            {page < totalPages && (
-                                <Link href={queueHref(church.slug, { ...filters, page: page + 1 })} prefetch={false} className={pageLink}>
-                                    {t("nextPage")}
-                                </Link>
-                            )}
-                        </nav>
-                    )}
-                </aside>
-
-                <div className="rounded-xl border bg-card p-6 text-card-foreground">
-                    {selected ? (
-                        <SwapDetail churchId={church.id} request={selected} />
+                    ) : filters.status !== "all" || filters.ministryId ? (
+                        <NothingInFilter clearHref={queueHref(church.slug, { scope: filters.scope, status: "all", page: 1 })}>
+                            {t("noneInFilter")}
+                        </NothingInFilter>
                     ) : (
-                        <p className="py-12 text-center text-sm text-muted-foreground">
-                            {requestUnavailable ? t("requestUnavailable") : t("selectRequest")}
-                        </p>
+                        <NothingYet hint={canPropose && filters.scope === "mine" && t("emptyListHint")}>{t("emptyList")}</NothingYet>
                     )}
-                </div>
+
+                    <AddressPager pagination={list.pagination} />
+                </section>
+
+                {(requested || !empty) && (
+                    <div className={cn("min-w-0 space-y-4", !requested && "max-lg:hidden")}>
+                        {requested && (
+                            <NavigationLink
+                                href={queueHref(church.slug, filters)}
+                                prefetch={false}
+                                className={buttonVariants({ variant: "outline", className: "lg:hidden" })}>
+                                <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
+                                {t("backToList")}
+                            </NavigationLink>
+                        )}
+                        <div className="rounded-xl border bg-card p-4 break-words text-card-foreground sm:p-6">
+                            {selected ? (
+                                <SwapDetail
+                                    churchId={church.id}
+                                    request={selected}
+                                    openHref={requested ? undefined : queueHref(church.slug, filters, selected.id)}
+                                />
+                            ) : (
+                                <p className="py-12 text-center text-sm text-muted-foreground">
+                                    {requested ? t("requestUnavailable") : t("selectRequest")}
+                                </p>
+                            )}
+                        </div>
+                    </div>
+                )}
             </div>
-        </section>
+        </div>
     );
 }

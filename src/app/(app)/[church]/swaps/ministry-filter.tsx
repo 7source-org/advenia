@@ -1,7 +1,7 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useListAddress } from "@/components/layout/link-pending";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 const ALL_MINISTRIES = "__all__";
@@ -17,7 +17,7 @@ export function MinistryFilter({
     ministries: readonly { ministryId: string; name: string; href: string }[];
 }) {
     const t = useTranslations("Swaps");
-    const router = useRouter();
+    const { replace } = useListAddress();
     return (
         <Select
             items={Object.fromEntries([
@@ -25,7 +25,7 @@ export function MinistryFilter({
                 ...ministries.map(({ ministryId, name }) => [ministryId, name]),
             ])}
             value={selected ?? ALL_MINISTRIES}
-            onValueChange={(value) => router.push(ministries.find(({ ministryId }) => ministryId === value)?.href ?? allHref)}>
+            onValueChange={(value) => replace(ministries.find(({ ministryId }) => ministryId === value)?.href ?? allHref)}>
             <SelectTrigger size="sm" className="w-full text-xs" aria-label={t("ministryFilterLabel")}>
                 <SelectValue />
             </SelectTrigger>

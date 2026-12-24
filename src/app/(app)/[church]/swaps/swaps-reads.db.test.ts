@@ -98,13 +98,32 @@ it("starts the independent reads of the queue at once and leaves the composer's 
 
 it("opens the first request, or the one asked for, and says when that one may not be read", async () => {
     const f = await churchWithHandovers(["2028-06-03", "2028-06-10"], 2);
-    expect(await readQueue(f.carol.context, queue())).toMatchObject({ selected: { id: f.swapIds[1] }, requestUnavailable: false });
+    expect(await readQueue(f.carol.context, queue())).toMatchObject({ selected: { id: f.swapIds[1] }, requested: false });
     expect(await readQueue(f.carol.context, queue({ request: f.swapIds[0]! }))).toMatchObject({ selected: { id: f.swapIds[0] } });
     expect(await readQueue(f.dan.context, queue({ request: f.swapIds[0]! }))).toMatchObject({
         selected: null,
-        requestUnavailable: true,
+        requested: true,
         list: { data: [] },
     });
+});
+
+it("opens the last page past the end, also when the answer just given emptied the page", async () => {
+    // One more than a page holds
+    const sabbaths = Array.from({ length: 21 }, (_, week) => new Date(Date.UTC(2028, 5, 3 + 7 * week)).toISOString().slice(0, 10));
+    const f = await churchWithHandovers(sabbaths, 21);
+    const [oldest] = f.swapIds;
+    const last = { filters: { status: "pending", page: 2 }, list: { data: [{ id: oldest }], pagination: { page: 2, total: 21 } } };
+    expect(await readQueue(f.carol.context, queue({ status: "pending", page: "99" }))).toMatchObject({ ...last, selected: { id: oldest } });
+
+    const open = queue({ status: "pending", page: "2", request: oldest! });
+    expect(await readQueue(f.carol.context, open)).toMatchObject(last);
+    await swaps.refuseSwap(f.carol.context, oldest!);
+    const answered = await readQueue(f.carol.context, open);
+    expect(answered).toMatchObject({ filters: { status: "pending", page: 1 }, selected: { id: oldest, status: "refused" } });
+    expect(answered.list.data.map(({ id }) => id)).toEqual(f.swapIds.slice(1).toReversed());
+
+    // A list with nothing has one page
+    expect(await readQueue(f.dan.context, queue({ page: "99" }))).toMatchObject({ filters: { page: 1 }, list: { data: [] } });
 });
 
 it("keeps the scope and the Ministry of the address within what the viewer may open", async () => {

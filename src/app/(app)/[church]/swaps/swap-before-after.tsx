@@ -9,7 +9,7 @@ function Side({ name, confirmed = false, children }: { name: string; confirmed?:
     return (
         <div className="border-t pt-2 first:border-t-0 first:pt-0">
             <div className="flex flex-wrap items-center gap-1.5">
-                <p className="font-medium">{name}</p>
+                <p className="min-w-0 font-medium">{name}</p>
                 {confirmed && (
                     <Badge variant="secondary" className="text-xs">
                         {t("becomesConfirmed")}
@@ -37,7 +37,7 @@ export function SwapBeforeAfter({
     const line = useAssignmentLine();
     return (
         <div className="@container">
-            <div className="grid gap-3 @md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 break-words @md:grid-cols-2">
                 <div className="space-y-2 rounded-lg border bg-muted/30 p-4 text-sm">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("before")}</p>
                     <Side name={requesterName}>{line(requesterAssignment)}</Side>

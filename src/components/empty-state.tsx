@@ -1,8 +1,8 @@
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { ActionFailure } from "@/components/action-failure";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { ClearFiltersLink } from "@/components/clear-filters-link";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 // Where a list would be, why there is none and what to do about it. The three never stand in for each other: a list that
@@ -32,15 +32,12 @@ export function NothingYet({ hint, children, ...props }: EmptyStateProps & { hin
     );
 }
 
-/** Nothing with the filters of the address; `clearHref` is the same list without them. */
+/** Nothing with the filters of the address; `clearHref` is the same list without them. Its link moves the focus to the list's title. */
 export function NothingInFilter({ clearHref, children, ...props }: EmptyStateProps & { clearHref: string }) {
-    const t = useTranslations("Common");
     return (
         <EmptyState {...props}>
             <p className="font-medium text-foreground">{children}</p>
-            <Link href={clearHref} replace prefetch={false} className={buttonVariants({ variant: "outline", size: "sm" })}>
-                {t("clearFilters")}
-            </Link>
+            <ClearFiltersLink href={clearHref} />
         </EmptyState>
     );
 }
