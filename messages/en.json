@@ -1390,6 +1390,7 @@
         "badgeChurchAdministrator": "Church administrator",
         "ofTheChurch": "Of the Church",
         "tabData": "Data",
+        "personUnavailable": "This Person is not available to you.",
         "personTabs": "About {name}",
         "contacts": "Contacts",
         "noContact": "No contact",

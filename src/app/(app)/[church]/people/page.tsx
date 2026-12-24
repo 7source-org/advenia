@@ -2,23 +2,18 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import { type Person, listPersonsQuery } from "@/features/persons/schemas";
+import { listPersonsQuery } from "@/features/persons/schemas";
 import { countUnsentInvitations } from "@/features/persons/unsent-invitations";
-import { getPerson } from "@/features/persons/service";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { listMinistries } from "@/features/ministries/service";
-import { listChurchUnavailabilities, mayRecordUnavailability } from "@/features/unavailability/service";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
-import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
-import type { ChurchContext } from "@/features/churches/service";
 import { InviteUnsent } from "./invite-unsent";
+import { readPerson, toOpenPerson } from "./open-person";
 import { PeopleList } from "./people-list";
 import { readPeoplePage } from "./people-page";
 import { PersonDialog } from "./person-dialog";
-import type { PersonUnavailabilities } from "./person-unavailability";
-import { PERSON_TABS, type PersonTab, toPersonView } from "./person-view";
 import { RegisterPersonDialog } from "./person-form-dialog";
 
 type PeoplePageProps = {
@@ -36,39 +31,11 @@ const addressQuery = listPersonsQuery.omit({ search: true });
 
 const single = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 
-/** The Person of `?person=`: an unknown one (or another Church's) just leaves the dialog closed. */
-async function openPerson(context: ChurchContext, personId: string | undefined): Promise<Person | null> {
-    if (!personId) return null;
-    try {
-        return await getPerson(context, personId);
-    } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
-        throw error;
-    }
-}
-
-/** The open Person's Unavailabilities and whether the viewer records them; null when the viewer may not see them. */
-async function openUnavailabilities(context: ChurchContext, person: Person | null): Promise<PersonUnavailabilities | null> {
-    if (!person || !can(context, "church:unavailability")) return null;
-    try {
-        const [list, canRecord] = await Promise.all([
-            // Past ones are erased daily and a person has a handful: the first page is all of them
-            listChurchUnavailabilities(context, person.id, { page: 1, pageSize: MAX_PAGE_SIZE }),
-            mayRecordUnavailability(context, person.id),
-        ]);
-        return { items: list.data, canRecord };
-    } catch (error) {
-        // A Ministry leader outside the person's Ministries and Schedules
-        if (error instanceof ApiError && error.status === 403) return null;
-        throw error;
-    }
-}
-
 /**
  * The Church's people, with or without a login, in one table: its administrators register them; its Ministry leaders
  * see everyone by name and the contacts of their Ministries' people, and register newcomers into them; the Instance
  * administrator reads them. Filters and the open Person (`?person=&tab=`) live in the URL, mirroring the query of
- * `GET /api/v1/churches/{id}/persons`; the search stays out of it (`PeopleList`).
+ * `GET /api/v1/churches/{id}/persons`; the search stays out of it (`PeopleList`), and the tab is read by the dialog alone.
  */
 export default async function PeoplePage({ params, searchParams }: PeoplePageProps) {
     const context = await currentChurch((await params).church);
@@ -78,14 +45,13 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
     const raw = await searchParams;
     // Invalid params fall back to the defaults (the active people, page 1)
     const query = addressQuery.catch(addressQuery.parse({})).parse(raw);
-    const tab: PersonTab = PERSON_TABS.find((value) => value === single(raw.tab)) ?? "data";
+    const personId = single(raw.person);
     const [list, person, ministryPage, unsent] = await Promise.all([
         readPeoplePage(context, query),
-        openPerson(context, single(raw.person)),
+        personId ? readPerson(context, personId) : null,
         listMinistries(context, listMinistriesQuery.parse({ pageSize: MAX_PAGE_SIZE })),
         can(context, "church:manage-people") ? countUnsentInvitations(context) : { count: 0 },
     ]);
-    const unavailabilities = await openUnavailabilities(context, person);
     const ministries = ministryPage.data.map(({ id, name, color }) => ({ id, name, color }));
     // Where the viewer adds people and registers them: the Ministries they may manage who serves in
     const manageableMinistries = ministryPage.data
@@ -122,19 +88,9 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
             {unsent.count > 0 && <InviteUnsent churchId={church.id} count={unsent.count} />}
             <PeopleList churchId={church.id} list={list} query={query} ministries={ministries} />
             <PersonDialog
-                person={person && toPersonView(person)}
-                tab={tab}
-                self={person !== null && person.id === context.link?.personId}
+                opened={personId ? toOpenPerson(context, personId, person, manageableMinistries) : null}
                 churchId={church.id}
-                churchName={church.name}
                 country={church.country}
-                unavailabilities={unavailabilities}
-                canManage={can(context, "church:manage-people")}
-                canRequestConsent={can(context, "church:register-people")}
-                canWriteNotes={can(context, "church:people-notes")}
-                // The Instance administrator's view stays read-only: they act on a Church by naming themselves first
-                canNameAdministrators={can(context, "church:manage-people") && can(context, "church:administrators")}
-                manageableMinistries={manageableMinistries}
             />
             <WelcomePhrase subject="people" />
         </>

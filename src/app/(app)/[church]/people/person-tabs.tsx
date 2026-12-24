@@ -1,16 +1,18 @@
 "use client";
 
 import { MailIcon, PhoneIcon } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
+import { useEffect, useRef } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { localeNames } from "@/i18n/config";
 import { formatPhone } from "@/lib/phone";
+import { LoginAccess } from "./login-access";
 import { PersonConsent } from "./person-consent";
+import { InvitationAccess } from "./person-invitation";
 import { MinistriesTab } from "./person-ministries";
-import { AccessTab, PrivacyTab } from "./person-standing";
-import { type PersonUnavailabilities, UnavailabilityTab } from "./person-unavailability";
-import { type MinistryOption, type PersonTab, type PersonView, peopleHref } from "./person-view";
+import { UnavailabilityTab } from "./person-unavailability";
+import type { PersonTab, PersonTabContents, PersonView } from "./person-view";
+import { PrivacyTab } from "./privacy-tab";
 
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
     return (
@@ -79,94 +81,76 @@ function DataTab({ person, country }: { person: PersonView; country: string }) {
     );
 }
 
-export type PersonTabsProps = {
+type PersonTabsProps = {
     person: PersonView;
+    /** The tab of the address */
     tab: PersonTab;
-    /** The open Person is the viewer */
-    self: boolean;
+    /** The other tabs, as the page composed them */
+    tabs: PersonTabContents;
     churchId: string;
-    churchName: string;
     country: string;
-    /** The Person's Unavailabilities; null: the viewer may not see them (no tab) */
-    unavailabilities: PersonUnavailabilities | null;
-    /** Whether the viewer edits the Person (the Church's administrators) */
-    canManage: boolean;
-    canRequestConsent: boolean;
-    /** Whether the viewer names and removes the Church's administrators */
-    canNameAdministrators: boolean;
-    /** The Ministries the viewer adds people to and removes them from */
-    manageableMinistries: MinistryOption[];
+    onTabChange: (tab: string) => void;
 };
 
-/** The tabs of the open Person (`?tab=`), loaded when there is one (`loadPersonTabs`). */
-export function PersonTabs({
-    person,
-    tab,
-    self,
-    churchId,
-    churchName,
-    country,
-    unavailabilities,
-    canManage,
-    canRequestConsent,
-    canNameAdministrators,
-    manageableMinistries,
-}: PersonTabsProps) {
+/** The tabs of the open Person, loaded when there is one (`loadPersonTabs`). */
+export function PersonTabs({ person, tab, tabs, churchId, country, onTabChange }: PersonTabsProps) {
     const t = useTranslations("People");
-    const router = useRouter();
-    const pathname = usePathname();
-    const searchParams = useSearchParams();
-    // Privacy: who deactivates; Access: who reads whether there is a login (a login's standing, or the Invitation)
-    const tabs = {
-        data: true,
-        ministries: true,
-        unavailability: unavailabilities !== null,
-        privacy: person.consent !== undefined,
-        access: person.hasLogin !== undefined,
-    } satisfies Record<PersonTab, boolean>;
+    const list = useRef<HTMLDivElement>(null);
+    const { ministries, unavailability, privacy, access } = tabs;
     // A tab the viewer may not see is absent: its link opens the Data tab
-    const shown = tabs[tab] ? tab : "data";
+    const shown = tab === "data" || tabs[tab] ? tab : "data";
+
+    // On a phone the tabs scroll: the one a link opened, or half in sight when tapped, comes into view
+    useEffect(() => {
+        list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }, [shown]);
 
     return (
-        <Tabs
-            value={shown}
-            onValueChange={(value) => router.replace(peopleHref(pathname, searchParams, { tab: String(value) }), { scroll: false })}>
-            <TabsList aria-label={t("personTabs", { name: person.name })}>
+        <Tabs value={shown} onValueChange={(value) => onTabChange(String(value))}>
+            <TabsList ref={list} aria-label={t("personTabs", { name: person.name })}>
                 <TabsTrigger value="data">{t("tabData")}</TabsTrigger>
                 <TabsTrigger value="ministries">{t("tabMinistries")}</TabsTrigger>
-                {unavailabilities && <TabsTrigger value="unavailability">{t("tabUnavailability")}</TabsTrigger>}
-                {tabs.privacy && <TabsTrigger value="privacy">{t("tabPrivacy")}</TabsTrigger>}
-                {tabs.access && <TabsTrigger value="access">{t("tabAccess")}</TabsTrigger>}
+                {unavailability && <TabsTrigger value="unavailability">{t("tabUnavailability")}</TabsTrigger>}
+                {privacy && <TabsTrigger value="privacy">{t("tabPrivacy")}</TabsTrigger>}
+                {access && <TabsTrigger value="access">{t("tabAccess")}</TabsTrigger>}
             </TabsList>
             <TabsContent value="data" className="pt-4">
                 <DataTab person={person} country={country} />
             </TabsContent>
             <TabsContent value="ministries" className="pt-4">
-                <MinistriesTab churchId={churchId} person={person} manageable={manageableMinistries} />
+                <MinistriesTab churchId={churchId} person={person} manageable={ministries.manageable} />
             </TabsContent>
-            {unavailabilities && (
+            {unavailability && (
                 <TabsContent value="unavailability" className="pt-4">
-                    <UnavailabilityTab churchId={churchId} churchName={churchName} person={person} unavailabilities={unavailabilities} />
+                    <UnavailabilityTab
+                        churchId={churchId}
+                        churchName={unavailability.churchName}
+                        person={person}
+                        unavailabilities={unavailability}
+                    />
                 </TabsContent>
             )}
-            {tabs.privacy && (
+            {privacy && (
                 <TabsContent value="privacy" className="pt-4">
-                    {canManage ? (
-                        <PrivacyTab churchId={churchId} person={person} />
+                    {privacy.view === "manage" ? (
+                        <PrivacyTab churchId={churchId} person={person} authorization={privacy.authorization} />
                     ) : (
-                        <PersonConsent churchId={churchId} person={person} canRequest={canRequestConsent} />
+                        <PersonConsent churchId={churchId} person={person} canRequest={privacy.canRequest} />
                     )}
                 </TabsContent>
             )}
-            {tabs.access && (
+            {access && (
                 <TabsContent value="access" className="pt-4">
-                    <AccessTab
-                        churchId={churchId}
-                        person={person}
-                        self={self}
-                        canNameAdministrators={canNameAdministrators}
-                        canInvite={canManage}
-                    />
+                    {access.view === "login" ? (
+                        <LoginAccess
+                            churchId={churchId}
+                            person={person}
+                            self={access.self}
+                            canNameAdministrators={access.canNameAdministrators}
+                        />
+                    ) : (
+                        <InvitationAccess churchId={churchId} person={person} canInvite={access.canInvite} />
+                    )}
                 </TabsContent>
             )}
         </Tabs>

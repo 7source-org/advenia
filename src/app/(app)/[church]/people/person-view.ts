@@ -1,5 +1,7 @@
 import type { MinistryColor } from "@/features/ministries/schemas";
 import type { InvitationState, Person, PersonCounts, PersonMinistry } from "@/features/persons/schemas";
+import type { PersonWhatsAppAuthorization } from "@/features/privacy/schemas";
+import type { Unavailability } from "@/features/unavailability/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { hrefWith } from "@/lib/href";
 
@@ -63,6 +65,49 @@ export type PersonRow = Pick<PersonView, "id" | "name" | "photo" | "churchOffice
 
 /** One page of the People list, with how many people each filter shows. */
 export type PeoplePage = { rows: PersonRow[]; pagination: Paginated<PersonRow>["pagination"]; counts: PersonCounts };
+
+/** What the open Person's Unavailability tab shows. */
+export type PersonUnavailabilities = {
+    /** Every one the viewer may see that holds for the Person here: the Church's, and the person's own read-only */
+    items: Unavailability[];
+    /** Whether the viewer records the Church's for this Person now (an active Link) */
+    canRecord: boolean;
+};
+
+/**
+ * The tabs of the open Person besides Data, each with what it shows. The page composes them (`composePersonTabs`): one the
+ * viewer may not see is absent.
+ */
+export type PersonTabContents = {
+    ministries: {
+        /** The Ministries the viewer adds people to and removes them from */
+        manageable: MinistryOption[];
+    };
+    unavailability?: PersonUnavailabilities & { churchName: string };
+    /** `manage`: the Church's administrators; `consent`: who reads where it stands, and may ask for it */
+    privacy?: { view: "manage"; authorization: PersonWhatsAppAuthorization } | { view: "consent"; canRequest: boolean };
+    access?:
+        | {
+              view: "login";
+              /** The Person is the viewer: taking the role is giving it up */
+              self: boolean;
+              canNameAdministrators: boolean;
+          }
+        | { view: "invitation"; canInvite: boolean };
+};
+
+/** The Person the address names (`?person=`), as the page read them. */
+export type OpenPerson = {
+    /** The id in the address */
+    id: string;
+    /** null: no such Person in this Church, or not for this viewer, and never which */
+    record: {
+        person: PersonView;
+        tabs: PersonTabContents;
+        /** null: the viewer does not edit the Person */
+        edit: { canWriteNotes: boolean } | null;
+    } | null;
+};
 
 const toConsentView = ({ date, ...consent }: NonNullable<Person["consent"]>): ConsentView => ({
     ...consent,

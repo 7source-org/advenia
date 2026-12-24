@@ -3,23 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
 import { setPersonStandingAction } from "./actions";
-import { AccessTab } from "./person-standing";
+import { LoginAccess } from "./login-access";
 import type { PersonView } from "./person-view";
 
 vi.mock("next/navigation", () => ({
-    useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-    usePathname: () => "/central/people",
-    useSearchParams: () => new URLSearchParams(),
+    useRouter: () => ({ refresh: vi.fn() }),
 }));
 vi.mock("./actions", () => ({
-    cancelInvitationAction: vi.fn(),
-    removePersonAction: vi.fn(),
-    sendInvitationAction: vi.fn(),
     setPersonStandingAction: vi.fn(),
 }));
-vi.mock("./person-export", () => ({ PersonExport: () => null }));
-vi.mock("./person-consent", () => ({ PersonConsent: () => null }));
-vi.mock("./person-whatsapp-authorization", () => ({ PersonWhatsAppAuthorization: () => null }));
 
 const VERSION = "2028-01-01T10:00:00.000Z";
 const change = vi.mocked(setPersonStandingAction);
@@ -28,7 +20,7 @@ beforeEach(() => change.mockReset().mockResolvedValue({ ok: true, data: { id: "p
 async function ask(churchAdministrator: boolean, self = false) {
     const user = userEvent.setup();
     const person = { id: "p1", name: "Davi", active: true, hasLogin: true, churchAdministrator, updatedAt: VERSION } as PersonView;
-    renderWithIntl(<AccessTab churchId="c1" person={person} self={self} canNameAdministrators canInvite />);
+    renderWithIntl(<LoginAccess churchId="c1" person={person} self={self} canNameAdministrators />);
     await user.click(
         screen.getByRole("button", { name: churchAdministrator ? "Remove Church administrator" : "Make Church administrator" }),
     );

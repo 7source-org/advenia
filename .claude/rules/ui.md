@@ -131,7 +131,8 @@ paths:
     - Opening a record, a page or a month adds to the history, so Back undoes it. Filters, order and tabs replace the address.
     - The tabs of a page are `AddressTabs` (`src/components/address-tabs.tsx`, `?tab=`, none for the first). A `TabsContent` with a
       form is `keepMounted`: another tab loses nothing typed. The address changes with `router.replace`, never with
-      `history.replaceState`, after which Next.js can load the whole page again when a Server Action ends.
+      `history.replaceState`, after which Next.js can load the whole page again when a Server Action ends. The one exception is the
+      Person over the People list (below), whose tests hold a save back while the tab changes and the dialog closes.
 - A name or e-mail typed to find someone never goes into an address: the text stays in client state and a Server Action
   answers with only the fields shown (`PeopleList`, `src/app/(app)/[church]/people/people-list.tsx`). Pages leave `search`
   out of the query they read. Rows sent to a table name each field (`people-page.ts`), never spread a record, and a
@@ -170,6 +171,10 @@ paths:
 - A list with its open record beside it (`swaps/swap-queue.tsx`): below `lg` only one of the two shows, chosen by the id in the
   address with classes, never by measuring the window. Without an id a wide screen may show the first record, without
   `aria-current`, which a phone would read too. What acts on the record takes its id as `key`.
+- A record that opens over its list from the address (`?person=`, `people/person-dialog.tsx`): its link is a `NavigationLink`, since the
+  server must read it. What the page already sent, another tab or the list behind it, changes the address with
+  `window.history` (`usePersonAddress`) and is read there with `useSearchParams`, so it answers at once: closing uses `pushState`, tabs
+  `replaceState`. The page sends the id it read beside the record: a null record says "not available" in the dialog, over the list.
 - The submit button of a form stays enabled until the work starts. Sent with something missing, the form says what at that field or
   step and moves the focus there (`swap-composer.tsx`). Typed confirmations are the exception.
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of

@@ -2,46 +2,40 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
-import { ActionFailure, toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { AuthorizationState, showsWhatsAppAuthorization, useDestinationLabel } from "@/components/privacy/whatsapp-authorization-form";
-import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
-    type PersonWhatsAppAuthorization,
+    type PersonWhatsAppAuthorization as WhatsAppAuthorization,
     type RecordWhatsAppAuthorization,
     recordWhatsAppAuthorizationSchema,
 } from "@/features/privacy/schemas";
 import { isoDateOf } from "@/features/unavailability/intervals";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { PersonView } from "./person-view";
-import { readPersonWhatsAppAuthorizationAction, recordWhatsAppAuthorizationAction } from "./actions";
+import { recordWhatsAppAuthorizationAction } from "./actions";
 
 /**
  * The Person's WhatsApp authorization for this Church: each number's state and, when Require consent is off, a form to
  * record one the Church obtained outside Advenia (the day and how, kept as proof).
  */
-export function PersonWhatsAppAuthorization({ churchId, person }: { churchId: string; person: PersonView }) {
+export function PersonWhatsAppAuthorization({
+    churchId,
+    person,
+    authorization,
+}: {
+    churchId: string;
+    person: PersonView;
+    authorization: WhatsAppAuthorization;
+}) {
     const t = useTranslations("WhatsAppAuthorization");
-    const call = useServerAction();
     const label = useDestinationLabel(person.name, person.minor);
-    const [authorization, setAuthorization] = useState<PersonWhatsAppAuthorization | null>(null);
-    useEffect(() => {
-        let current = true;
-        void call(readPersonWhatsAppAuthorizationAction, churchId, person.id).then((result) => {
-            if (!current) return;
-            if (result.ok) setAuthorization(result.data);
-            else toastFailure(result);
-        });
-        return () => {
-            current = false;
-        };
-    }, [call, churchId, person.id]);
-    if (!authorization || !showsWhatsAppAuthorization(authorization)) return null;
+    if (!showsWhatsAppAuthorization(authorization)) return null;
     const recordable = authorization.recordable
         ? authorization.destinations.filter((destination) => destination.numberEnding && !destination.authorized)
         : [];
@@ -66,7 +60,6 @@ export function PersonWhatsAppAuthorization({ churchId, person }: { churchId: st
                     personId={person.id}
                     recipient={destination.recipient}
                     label={label(destination)}
-                    onRecorded={setAuthorization}
                 />
             ))}
         </section>
@@ -78,13 +71,11 @@ function RecordForm({
     personId,
     recipient,
     label,
-    onRecorded,
 }: {
     churchId: string;
     personId: string;
     recipient: RecordWhatsAppAuthorization["recipient"];
     label: string;
-    onRecorded: (authorization: PersonWhatsAppAuthorization) => void;
 }) {
     const t = useTranslations("WhatsAppAuthorization");
     const validation = useTranslations("Validation");
@@ -96,7 +87,6 @@ function RecordForm({
     const onSubmit = async (values: RecordWhatsAppAuthorization) => {
         const result = await call(recordWhatsAppAuthorizationAction, churchId, personId, values);
         if (!result.ok) return applyRefusal(form, result);
-        onRecorded(result.data);
         toast.success(t("recorded"));
     };
     const id = `whatsapp-authorization-${recipient}`;
@@ -138,9 +128,9 @@ function RecordForm({
                 )}
             />
             <ActionFailure failure={failureOf(form)} />
-            <Button type="submit" className="self-start" disabled={form.formState.isSubmitting}>
+            <PendingButton type="submit" className="self-start" pending={form.formState.isSubmitting}>
                 {t("record")}
-            </Button>
+            </PendingButton>
         </form>
     );
 }

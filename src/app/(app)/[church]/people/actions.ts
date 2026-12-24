@@ -17,14 +17,7 @@ import {
 import { cancelInvitation, getMyPerson, registerPerson, sendInvitation, updatePerson } from "@/features/persons/service";
 import { sendUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { type RemovePersonInput, recordWhatsAppAuthorizationSchema, removePersonSchema } from "@/features/privacy/schemas";
-import {
-    copyConsentLink,
-    exportPersonData,
-    getPersonWhatsAppAuthorization,
-    recordWhatsAppAuthorization,
-    removePerson,
-    requestConsent,
-} from "@/features/privacy/service";
+import { copyConsentLink, exportPersonData, recordWhatsAppAuthorization, removePerson, requestConsent } from "@/features/privacy/service";
 import { type UnavailabilityFormOutput, createUnavailabilitySchema, updateUnavailabilitySchema } from "@/features/unavailability/schemas";
 import { createChurchUnavailability, deleteChurchUnavailability, updateChurchUnavailability } from "@/features/unavailability/service";
 import { runAction } from "@/lib/action";
@@ -149,22 +142,16 @@ export async function copyConsentLinkAction(churchId: string, personId: string) 
     );
 }
 
-export async function readPersonWhatsAppAuthorizationAction(churchId: string, personId: string) {
-    return runAction(
-        async () => getPersonWhatsAppAuthorization(await resolveChurchContext(await requireActor(), { id: churchId }), personId),
-        { rateLimit: false },
-    );
-}
-
 /** Records a WhatsApp authorization the Church obtained outside Advenia (Require consent off). */
 export async function recordWhatsAppAuthorizationAction(churchId: string, personId: string, input: unknown) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
-        return recordWhatsAppAuthorization(
+        await recordWhatsAppAuthorization(
             context,
             personId,
             recordWhatsAppAuthorizationSchema(await getTranslations("Validation")).parse(input),
         );
+        revalidatePath(`/${context.church.slug}/people`);
     });
 }
 

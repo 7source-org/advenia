@@ -10,14 +10,7 @@ import { Button } from "@/components/ui/button";
 import type { Unavailability, UnavailabilityFormOutput } from "@/features/unavailability/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { createChurchUnavailabilityAction, deleteChurchUnavailabilityAction, updateChurchUnavailabilityAction } from "./actions";
-import type { PersonView } from "./person-view";
-
-export type PersonUnavailabilities = {
-    /** Every one the viewer may see that holds for the Person here: the Church's, and the person's own read-only */
-    items: Unavailability[];
-    /** Whether the viewer records the Church's for this Person now (an active Link) */
-    canRecord: boolean;
-};
+import type { PersonUnavailabilities, PersonView } from "./person-view";
 
 type UnavailabilityTabProps = { churchId: string; churchName: string; person: PersonView; unavailabilities: PersonUnavailabilities };
 

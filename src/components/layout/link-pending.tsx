@@ -6,7 +6,12 @@ import { useTranslations } from "next-intl";
 import { createContext, use, useState, useTransition } from "react";
 import { Spinner } from "@/components/ui/spinner";
 
-type Navigation = { pendingHref: string | null; open: (href: string) => void; replace: (href: string) => void };
+type Navigation = {
+    pendingHref: string | null;
+    /** `scroll: false` stays where the page is, as on a `Link` */
+    open: (href: string, options?: { scroll: false }) => void;
+    replace: (href: string) => void;
+};
 
 const NavigationContext = createContext<Navigation | null>(null);
 const LinkPendingContext = createContext(false);
@@ -23,7 +28,8 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
         setHref(target);
         startNavigation(navigate);
     };
-    const open = (target: string) => start(target, () => router.push(target));
+    const open: Navigation["open"] = (target, options) =>
+        start(target, () => (options ? router.push(target, options) : router.push(target)));
     const replace = (target: string) => start(target, () => router.replace(target, { scroll: false }));
     return <NavigationContext value={{ pendingHref: pending ? href : null, open, replace }}>{children}</NavigationContext>;
 }
@@ -49,17 +55,18 @@ type NavigationLinkProps = Omit<React.ComponentProps<typeof Link>, "href" | "onN
 };
 
 /** A link of the menus, or to a page of a list, that shows it is working, in `NavigationStatus` and in the `LinkPendingIcon` inside it. */
-export function NavigationLink({ href, onNavigate, children, ...props }: NavigationLinkProps) {
+export function NavigationLink({ href, onNavigate, scroll, children, ...props }: NavigationLinkProps) {
     const navigation = use(NavigationContext);
     return (
         <Link
             {...props}
             href={href}
+            scroll={scroll}
             onNavigate={(event) => {
                 onNavigate?.();
                 if (!navigation) return;
                 event.preventDefault();
-                navigation.open(href);
+                navigation.open(href, scroll === false ? { scroll } : undefined);
             }}>
             <LinkPendingContext value={navigation?.pendingHref === href}>{children}</LinkPendingContext>
         </Link>

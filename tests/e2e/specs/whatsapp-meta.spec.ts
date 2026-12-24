@@ -389,6 +389,8 @@ test("People authorize Meta WhatsApp by Link and number; staff record it only wh
             await form.getByLabel("How it was obtained").fill(record.source);
             await form.getByRole("button", { name: "Record authorization" }).click();
             await expect(page.getByText("WhatsApp authorization recorded", { exact: true })).toBeVisible();
+            await expect(form).toHaveCount(0);
+            await expect(page.getByRole("dialog").getByText("Recorded by the Church on January 15, 2026")).toBeVisible();
             await page.reload();
             await expect(page.getByRole("dialog").getByText("Recorded by the Church on January 15, 2026")).toBeVisible();
             await expectAccessible(page, { colorSchemes: ["light", "dark"] });
