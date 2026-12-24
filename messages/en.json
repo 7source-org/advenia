@@ -3341,6 +3341,8 @@
         "interrupted": "This reply was interrupted before it finished.",
         "retry": "Try again",
         "empty": "Ask {name} about Services, Schedules, Ministries or how to use Advenia.",
+        "conversationGone": "This conversation is not available to you. Write a message to start another.",
+        "listFailed": "Your conversations could not be loaded. Advenia keeps trying.",
         "writing": "{name} is writing…",
         "waiting": "Your message will be sent when {name} finishes. Edit it to hold it.",
         "unsent": "This message was not sent:",

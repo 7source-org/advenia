@@ -5,7 +5,7 @@ import { MicIcon, SquareIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import type { AssistantChat } from "./use-assistant-chat";
+import type { ChatAccess } from "./use-access";
 
 /** The formats transcription models are checked with, in the order browsers record them best. */
 const formats = ["audio/webm", "audio/ogg", "audio/mp4"];
@@ -18,9 +18,9 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
  * sent until the Person sends the text. A recording ends with the composer that shows it: leaving releases the
  * microphone and discards what was recorded.
  */
-export function useVoiceNote(chat: AssistantChat, onTranscript: (text: string) => void) {
+export function useVoiceNote(access: ChatAccess, onTranscript: (text: string) => void) {
     const t = useTranslations("AssistantChat");
-    const limit = chat.caps.maxAudioSeconds;
+    const limit = access.caps.maxAudioSeconds;
     const [state, setState] = React.useState<"idle" | "recording" | "transcribing">("idle");
     const [elapsed, setElapsed] = React.useState(0);
     /** The composer is on screen */
@@ -77,7 +77,7 @@ export function useVoiceNote(chat: AssistantChat, onTranscript: (text: string) =
             const length = seconds();
             end();
             setState("transcribing");
-            const text = await chat.transcribe(new Blob(chunks, { type: recording.mimeType }), length);
+            const text = await access.actions.transcribe(new Blob(chunks, { type: recording.mimeType }), length);
             setState("idle");
             if (text && present.current) onTranscript(text);
         };

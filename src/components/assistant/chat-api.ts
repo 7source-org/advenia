@@ -1,5 +1,5 @@
-// Client for the assistant's conversation API (/api/v1/me/assistant/{link}/conversations): the web chat uses the same
-// endpoints as any other session client.
+// Client for the assistant's API (/api/v1/me/assistant/{link}): the web chat uses the same endpoints as any other session
+// client. What it shows is read through `usePrivateRead`, at `chatPaths`; the rest, and the replies, are here.
 import type {
     Task,
     TaskControl,
@@ -16,6 +16,8 @@ export type ChatMessage = MessageJson;
 export type Conversation = ConversationJson;
 export type Confirmation = ConfirmationJson;
 export type { PageContext };
+/** What the chat shows about the screen it was opened from: ids for the server, a label for the person. */
+export type AttachedContext = PageContext & { subject: "service" | "ministry" | "schedule" };
 export type StreamEvent =
     | { type: "start"; request?: ChatMessage; reply: ChatMessage }
     | { type: "delta"; text: string }
@@ -38,6 +40,21 @@ export class ChatApiError extends Error {
 async function failure(response: Response) {
     const { status, code, details } = await readFailure(response);
     return new ChatApiError(status, code, details as ChatApiError["details"]);
+}
+
+/** The addresses of what the chat reads again and again, each a key of the person's cache. */
+export function chatPaths(linkId: string) {
+    const base = `/api/v1/me/assistant/${linkId}`;
+    return {
+        conversations: (search = "") => `${base}/conversations?pageSize=100${search ? "&q=" + encodeURIComponent(search) : ""}`,
+        conversation: (id: string) => `${base}/conversations/${id}`,
+        /** The latest ones, newest first */
+        messages: (id: string) => `${base}/conversations/${id}/messages?pageSize=100`,
+        tasks: (page: number, active = false) => `${base}/tasks?pageSize=50&page=${page}&active=${active}`,
+        task: (id: string) => `${base}/tasks/${id}`,
+        recentConfirmations: `${base}/confirmations?status=all&pageSize=50`,
+        openConfirmations: (page: number) => `${base}/confirmations?status=open&pageSize=50&page=${page}`,
+    };
 }
 
 export function chatApi(linkId: string) {
@@ -109,39 +126,16 @@ export function chatApi(linkId: string) {
     }
     return {
         access,
-        conversation: (id: string) => call<Conversation>("/" + id),
-        task: (id: string) => resourceRequest<Task>("/" + id, "GET", undefined, "tasks"),
-        tasks: (page = 1, active = false) =>
-            resourceRequest<{ data: Task[]; pagination: { total: number } }>(
-                `?pageSize=50&page=${page}&active=${active}`,
-                "GET",
-                undefined,
-                "tasks",
-            ),
         control: (id: string, input: TaskControl) => resourceRequest<Task>("/" + id, "POST", input, "tasks"),
         transcribe,
-        async confirmations() {
-            type Page = { data: Confirmation[]; pagination: { total: number } };
-            const recent = await resourceRequest<Page>("?status=all&pageSize=50");
-            if (recent.pagination.total <= 50) return recent.data;
-            const rows = new Map(recent.data.map((row) => [row.id, row]));
-            for (let page = 1; ; page++) {
-                const open = await resourceRequest<Page>(`?status=open&pageSize=50&page=${page}`);
-                for (const row of open.data) rows.set(row.id, row);
-                if (page * 50 >= open.pagination.total || !open.data.length) break;
-            }
-            return [...rows.values()];
-        },
         approve: (id: string) => resourceRequest<Confirmation>(`/${id}/approve`, "POST"),
         approveSecurely: (id: string, secrets: Record<string, string>, acknowledged?: boolean) =>
             resourceRequest<Confirmation>(`/${id}/approve-authenticated`, "POST", { secrets, acknowledged }),
         reject: (id: string) => resourceRequest<Confirmation>(`/${id}/reject`, "POST"),
-        list: (q: string) => call<{ data: Conversation[] }>(`?pageSize=100${q ? "&q=" + encodeURIComponent(q) : ""}`).then((r) => r.data),
         create: () => call<Conversation>("", { method: "POST", body: "{}" }),
         update: (c: Conversation, change: { title?: string; pinned?: boolean }) =>
             call<Conversation>(`/${c.id}`, { method: "PATCH", version: c.updatedAt, body: JSON.stringify(change) }),
         remove: (id: string, keep?: boolean) => call<void>(`/${id}${keep === undefined ? "" : "?keepTasks=" + keep}`, { method: "DELETE" }),
-        messages: (id: string) => call<{ data: ChatMessage[] }>(`/${id}/messages?pageSize=100`).then((r) => r.data.toReversed()),
         send: (id: string, content: string, context: PageContext | undefined, signal: AbortSignal, background?: boolean) =>
             events(`/${id}/messages`, { content, context, background }, signal),
         retry: (id: string, messageId: string, signal: AbortSignal) => events(`/${id}/messages/${messageId}/retry`, null, signal),
@@ -154,3 +148,4 @@ export function chatApi(linkId: string) {
             }),
     };
 }
+export type ChatApi = ReturnType<typeof chatApi>;

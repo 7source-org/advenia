@@ -3341,6 +3341,8 @@
         "interrupted": "Esta respuesta se interrumpió antes de terminar.",
         "retry": "Intentar de nuevo",
         "empty": "Pregunta a {name} sobre cultos, escalas, ministerios o cómo usar Advenia.",
+        "conversationGone": "Esta conversación no está disponible para ti. Escribe un mensaje para empezar otra.",
+        "listFailed": "No se pudieron cargar tus conversaciones. Advenia sigue intentando.",
         "writing": "{name} está escribiendo…",
         "waiting": "Tu mensaje se enviará cuando {name} termine. Edítalo para no enviarlo todavía.",
         "unsent": "Este mensaje no se envió:",

@@ -11,32 +11,31 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Confirmation } from "./chat-api";
-import { isOpen, type AssistantChat } from "./use-assistant-chat";
+import { type ChatConfirmations, isOpen } from "./use-confirmations";
 
 // An action of the assistant awaiting the Person's approval: inline in the conversation it came from and grouped at the
 // top of Tasks. A `conversation` one is approved here; an `authenticated` one in a secure form outside the chat text,
 // which alone asks for the secrets the action needs. An invalidated one is an alert pointing to its refreshed request.
 
+/** The Link's confirmations, for the cards: one deep in a message renders when they change, and the message does not. */
+export const ChatConfirmationsContext = React.createContext<ChatConfirmations | null>(null);
+function useChatConfirmations() {
+    const confirmations = React.use(ChatConfirmationsContext);
+    if (!confirmations) throw new Error("A confirmation needs <ChatConfirmationsContext> above it");
+    return confirmations;
+}
+
 /** The DOM id of a confirmation's card, so a review can move focus to the refreshed one. */
 const cardId = (id: string) => `assistant-confirmation-${id}`;
 
-export function ConfirmationCard({
-    id,
-    title,
-    chat,
-    nested = false,
-}: {
-    id: string;
-    title: string;
-    chat: AssistantChat;
-    nested?: boolean;
-}) {
+export function ConfirmationCard({ id, title, nested = false }: { id: string; title: string; nested?: boolean }) {
     const t = useTranslations("AssistantConfirmations");
     const format = useFormatter();
     const [reviewing, setReviewing] = React.useState(false);
     const [secure, setSecure] = React.useState(false);
     const [busy, setBusy] = React.useState(false);
-    const confirmation = chat.confirmations.find((c) => c.id === id);
+    const { list, actions } = useChatConfirmations();
+    const confirmation = list.find((c) => c.id === id);
     const heading = `${cardId(id)}-title`;
     const act = async (run: () => Promise<unknown>) => {
         setBusy(true);
@@ -50,7 +49,7 @@ export function ConfirmationCard({
         setReviewing(true);
         requestAnimationFrame(() => document.getElementById(cardId(confirmation!.replacedById!))?.focus());
     };
-    const replacement = confirmation?.replacedById && chat.confirmations.find((c) => c.id === confirmation.replacedById);
+    const replacement = confirmation?.replacedById && list.find((c) => c.id === confirmation.replacedById);
     return (
         <section
             id={cardId(id)}
@@ -85,7 +84,7 @@ export function ConfirmationCard({
                     </p>
                     <div className="flex flex-wrap gap-2">
                         {confirmation.mode === "conversation" ? (
-                            <Button type="button" size="sm" disabled={busy} onClick={() => void act(() => chat.approve(id))}>
+                            <Button type="button" size="sm" disabled={busy} onClick={() => void act(() => actions.approve(id))}>
                                 <CheckIcon aria-hidden="true" />
                                 {t("approve")}
                             </Button>
@@ -95,7 +94,12 @@ export function ConfirmationCard({
                                 {t("approveSecurely")}
                             </Button>
                         )}
-                        <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => void act(() => chat.reject(id))}>
+                        <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={busy}
+                            onClick={() => void act(() => actions.reject(id))}>
                             <XIcon aria-hidden="true" />
                             {t("reject")}
                         </Button>
@@ -113,16 +117,17 @@ export function ConfirmationCard({
                 </div>
             )}
             {confirmation?.outcome && <p className="text-xs">{confirmation.outcome.text}</p>}
-            {replacement && reviewing && <ConfirmationCard id={replacement.id} title={replacement.title} chat={chat} nested />}
-            {confirmation && secure && <SecureForm confirmation={confirmation} chat={chat} onClose={() => setSecure(false)} />}
+            {replacement && reviewing && <ConfirmationCard id={replacement.id} title={replacement.title} nested />}
+            {confirmation && secure && <SecureForm confirmation={confirmation} onClose={() => setSecure(false)} />}
         </section>
     );
 }
 
 /** The secure form of an authenticated confirmation: in Advenia, outside the conversation, its secrets never in chat. */
-function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmation; chat: AssistantChat; onClose: () => void }) {
+function SecureForm({ confirmation, onClose }: { confirmation: Confirmation; onClose: () => void }) {
     const t = useTranslations("AssistantConfirmations");
     const id = React.useId();
+    const { actions } = useChatConfirmations();
     const exporting = confirmation.operation === "export_church";
     const [acknowledged, setAcknowledged] = React.useState(false);
     const exportText = useTranslations("ChurchExport");
@@ -138,7 +143,7 @@ function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmatio
                         const data = new FormData(event.currentTarget);
                         const secrets = Object.fromEntries(confirmation.secrets.map((name) => [name, String(data.get(name) ?? "")]));
                         setBusy(true);
-                        const decided = await chat.approveSecurely(confirmation.id, secrets, exporting ? acknowledged : undefined);
+                        const decided = await actions.approveSecurely(confirmation.id, secrets, exporting ? acknowledged : undefined);
                         setBusy(false);
                         if (decided) onClose();
                     }}>
@@ -191,9 +196,9 @@ function SecureForm({ confirmation, chat, onClose }: { confirmation: Confirmatio
 }
 
 /** The confirmations awaiting the Person, grouped at the top of Tasks. */
-export function PendingConfirmations({ chat }: { chat: AssistantChat }) {
+export function PendingConfirmations() {
     const t = useTranslations("AssistantConfirmations");
-    const open = chat.confirmations.filter((c) => isOpen(c));
+    const open = useChatConfirmations().list.filter((c) => isOpen(c));
     if (!open.length) return null;
     return (
         <section aria-labelledby="assistant-confirmations-heading" className="flex flex-col gap-2">
@@ -201,7 +206,7 @@ export function PendingConfirmations({ chat }: { chat: AssistantChat }) {
                 {t("heading", { count: open.length })}
             </h3>
             {open.map((c) => (
-                <ConfirmationCard key={c.id} id={c.id} title={c.title} chat={chat} />
+                <ConfirmationCard key={c.id} id={c.id} title={c.title} />
             ))}
         </section>
     );

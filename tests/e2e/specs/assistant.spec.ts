@@ -529,6 +529,32 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(popup.getByRole("button", { name: "Delete Youth retreat" })).toHaveCount(0);
         });
 
+        await test.step("a search leaves the open conversation alone, and a link to a deleted one says so beside the list", async () => {
+            const kept = "Who sings the solo?";
+            await popup.getByRole("button", { name: kept, exact: true }).click();
+            const log = popup.getByRole("log", { name: `Messages in ${kept}` });
+            await expect(log.getByText("Ana sings.")).toBeVisible();
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            const search = popup.getByRole("searchbox", { name: "Search conversations" });
+            await search.fill("sabbath");
+            await expect(popup.getByRole("button", { name: kept, exact: true })).toHaveCount(0);
+            await popup.getByRole("button", { name: "Back" }).click();
+            await expect(log.getByText("Ana sings.")).toBeVisible();
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await expect(search).toHaveValue("");
+            await expect(popup.getByRole("button", { name: kept, exact: true })).toBeVisible();
+
+            const { id } = await (await api.post(conversations, { data: {} })).json();
+            expect((await api.delete(`${conversations}/${id}`)).status()).toBe(204);
+            await page.goto(`/${church.slug}/chat?assistantConversation=${id}`);
+            await expect(page.getByText(/^This conversation is not available to you/)).toBeVisible();
+            await expectAccessible(page, { label: "assistant conversation not available" });
+            await page.getByRole("button", { name: "Conversations" }).click();
+            await page.getByRole("button", { name: kept, exact: true }).click();
+            await expect(page.getByRole("log").getByText("Ana sings.")).toBeVisible();
+            await expect(page.getByText(/^This conversation is not available to you/)).toHaveCount(0);
+        });
+
         await test.step("a contextual shortcut sends what is on screen, checked by the server", async () => {
             const name = "Choir " + Date.now();
             const ministry = await (await api.post(base + "/ministries", { data: { name } })).json();
@@ -610,7 +636,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expectAccessible(page, { label: "assistant page", colorSchemes: ["light", "dark"] });
         });
 
-        await test.step("changing Church, or signing out and in as another person, never shows the count or the draft from before", async () => {
+        await test.step("changing Church, or signing out and in as another person, never shows the count, the draft or the messages from before", async () => {
             /** Enables the assistant of a Church where this person has a Link, and accepts it. The Link's id. */
             const accept = async (person: APIRequestContext, slug: string) => {
                 const access = (await (await person.get("/api/v1/me/assistant")).json()).data as { id: string; churchSlug: string }[];
@@ -650,17 +676,20 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
                 await tab.getByRole("button", { name: /^Switch Church/ }).click();
                 await tab.getByRole("menuitem", { name }).click();
             };
-            /** From now on, keeps every name the launcher gets, for however short a time. A reload would lose it. */
+            /** From now on, keeps every name the launcher gets and all the log shows, for however short a time. A reload would lose it. */
             const watch = () =>
                 tab.evaluate(() => {
                     const names: string[] = [];
-                    Object.assign(window, { launcherNames: names });
+                    const logs: string[] = [];
+                    Object.assign(window, { launcherNames: names, logTexts: logs });
                     new MutationObserver(() => {
                         for (const button of document.querySelectorAll("button[aria-label]"))
                             names.push(button.getAttribute("aria-label")!);
+                        for (const log of document.querySelectorAll("[role=log]")) logs.push(log.textContent);
                     }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label"] });
                 });
             const seen = () => tab.evaluate(() => (window as unknown as { launcherNames: string[] }).launcherNames);
+            const logged = () => tab.evaluate(() => (window as unknown as { logTexts: string[] }).logTexts.join("\n"));
             const named5 = "Open the Daniel AI assistant, 5 items await you";
 
             await tab.goto("/sign-in");
@@ -668,23 +697,28 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await switchTo(church.name);
             await expect(tab.getByRole("button", { name: named5 })).toBeVisible();
             /** Opens the chat, which starts with nothing written, and leaves something written in it. */
-            const draft = async (name: string) => {
+            const draft = async (name: string, shows: RegExp) => {
                 await tab.getByRole("button", { name: new RegExp(`^Open the ${name} AI assistant`) }).click();
+                await expect(tab.getByRole("log")).toContainText(shows);
                 const field = tab.getByRole("textbox", { name: `Message to ${name}` });
                 await expect(field).toHaveValue("");
                 await field.fill("Ana asked me something private");
                 await tab.getByRole("button", { name: "Close", exact: true }).click();
             };
-            await draft("Daniel");
+            // What this person last talked about in this Church
+            const own = /Still there\?/;
+            await draft("Daniel", own);
             await watch();
             await switchTo(second.name);
             await expect(tab.getByRole("button", { name: "Open the Esther AI assistant", exact: true })).toBeVisible();
             expect((await seen()).filter((name) => name.includes("Esther") && name.includes("await"))).toEqual([]);
 
-            await draft("Esther");
+            await draft("Esther", /^Ask Esther about/);
+            expect(await logged()).toContain("Ask Esther about");
+            expect(await logged()).not.toMatch(own);
             await switchTo(church.name);
             await expect(tab.getByRole("button", { name: named5 })).toBeVisible();
-            await draft("Daniel");
+            await draft("Daniel", own);
             await tab.getByRole("button", { name: "User menu" }).click();
             await tab.getByRole("menuitem", { name: "Sign out" }).click();
             await tab.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
@@ -697,7 +731,8 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(tab.getByRole("button", { name: "Open the Daniel AI assistant, 2 items await you" })).toBeVisible();
             expect(await seen()).toContain("Open the Daniel AI assistant, 2 items await you");
             expect((await seen()).filter((name) => name.includes("5 items"))).toEqual([]);
-            await draft("Daniel");
+            await draft("Daniel", /^Ask Daniel about/);
+            expect(await logged()).not.toMatch(own);
             await context.close();
         });
     } finally {

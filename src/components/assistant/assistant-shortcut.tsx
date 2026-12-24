@@ -3,7 +3,7 @@ import { useTranslations } from "next-intl";
 import { SparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { preloadChat } from "./load-chat";
-import type { AttachedContext } from "./use-assistant-chat";
+import type { AttachedContext } from "./chat-api";
 
 /** Opens the assistant about something on screen; the launcher of the page's Church answers it. */
 export const assistantEvent = "advenia:assistant";

@@ -1,5 +1,5 @@
 import { AssistantShortcut } from "@/components/assistant/assistant-shortcut";
-import type { AttachedContext } from "@/components/assistant/use-assistant-chat";
+import type { AttachedContext } from "@/components/assistant/chat-api";
 import { getAssistantAccess } from "@/features/assistant/service";
 import type { ChurchContext } from "@/features/churches/service";
 

@@ -6,7 +6,8 @@ import { AssistantWorkspace } from "@/components/assistant/assistant-workspace";
 import { ChatSession } from "@/components/assistant/chat-session";
 import { ChatSkeleton } from "@/components/assistant/chat-skeleton";
 import { useSharedAssistantChat } from "@/components/assistant/shell-assistant";
-import { useAssistantChat, type AssistantChat, type ChatLink } from "@/components/assistant/use-assistant-chat";
+import type { ChatLink } from "@/components/assistant/chat-link";
+import { type AssistantChat, useAssistantChat } from "@/components/assistant/use-assistant-chat";
 
 type Props = ChatLink & { churchName: string };
 

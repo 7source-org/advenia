@@ -3,7 +3,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { ShellAssistant } from "@/components/assistant/shell-assistant";
-import type { ChatLink } from "@/components/assistant/use-assistant-chat";
+import type { ChatLink } from "@/components/assistant/chat-link";
 import { AppSidebar } from "./app-sidebar";
 import type { ChurchRole } from "@/lib/auth/permissions";
 import { ChurchSwitcher } from "./church-switcher";

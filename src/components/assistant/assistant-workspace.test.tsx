@@ -1,13 +1,27 @@
-import { useRef, useState } from "react";
+import { Profiler, useRef, useState } from "react";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrivateReads } from "@/hooks/use-private-read";
 import { renderWithIntl } from "@test/helpers/render";
 import en from "../../../messages/en.json";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ChatMessage, StreamEvent } from "./chat-api";
 import type { Task } from "@/features/assistant/schemas";
 import { useAssistantChat } from "./use-assistant-chat";
+
+/** How many times the content of each message was rendered: every bubble shows its blocks through this one */
+let bubbles = 0;
+vi.mock("./assistant-blocks", async (original) => {
+    const actual = await original<typeof import("./assistant-blocks")>();
+    return {
+        ...actual,
+        AssistantBlocks: (props: Parameters<typeof actual.AssistantBlocks>[0]) => {
+            bubbles++;
+            return actual.AssistantBlocks(props);
+        },
+    };
+});
 
 const conversationId = "0b8f0f5e-8f0e-4a53-9c56-0d7f3a1f4b11";
 const otherId = "5c1d2f7a-3b64-4a0e-8a52-6f0f5a9f7c22";
@@ -60,6 +74,8 @@ let creation: Promise<void> = Promise.resolve();
 let uploads: number[] = [];
 /** The tasks of the Link, and what the server was asked to do with them */
 let tasks: Task[] = [];
+/** Every address read or written, in order */
+let asked: string[] = [];
 /** What happens on the server before it answers a stop */
 let onStop = () => {};
 
@@ -110,10 +126,13 @@ function openReply(path: string, content: string | undefined, signal: AbortSigna
 }
 
 const page = (data: unknown[]) => Response.json({ data, pagination: { page: 1, pageSize: 50, total: data.length } });
+const missing = () => Response.json({ error: { code: "AI_CONVERSATION_NOT_FOUND" } }, { status: 404 });
 
 async function server(url: string, init: RequestInit = {}) {
     if (offline) throw new TypeError("Failed to fetch");
     const path = url.split("?")[0]!.replace("/api/v1/me/assistant/link", "");
+    const query = new URL(url, "http://localhost").searchParams;
+    asked.push(path);
     if (path === "/transcriptions") {
         uploads.push(Number(new URL(url, "http://localhost").searchParams.get("seconds")));
         return Response.json({ text: "Who plays the piano?" });
@@ -125,7 +144,14 @@ async function server(url: string, init: RequestInit = {}) {
         kept[conversationId] = [];
         return Response.json(conversation, { status: 201 });
     }
-    if (path === "/conversations") return page(conversations);
+    if (path === "/conversations") {
+        const words = query.get("q")?.toLowerCase() ?? "";
+        return page(conversations.filter(({ title }) => title.toLowerCase().includes(words)));
+    }
+    if (/^\/conversations\/[^/]+$/.test(path)) {
+        const found = conversations.find(({ id }) => path.endsWith(id));
+        return found ? Response.json(found) : missing();
+    }
     if (path.endsWith("/stop")) {
         onStop();
         // Late enough for the chat to read that end first
@@ -140,14 +166,34 @@ async function server(url: string, init: RequestInit = {}) {
         if (refusal) return Response.json({ error: refusal.error }, { status: refusal.status });
         return openReply(path, (JSON.parse(init.body as string) as { content?: string }).content, init.signal!);
     }
-    if (path.endsWith("/messages")) return page(kept[path.split("/")[2]!]!.toReversed());
-    if (path === "/tasks") return page(tasks);
+    if (path.endsWith("/messages")) {
+        const messages = kept[path.split("/")[2]!];
+        return messages ? page(messages.toReversed()) : missing();
+    }
+    if (path === "/tasks") {
+        const rows = query.get("active") === "true" ? tasks.filter(({ status }) => status === "running" || status === "paused") : tasks;
+        const [at, size] = [Number(query.get("page") ?? 1), Number(query.get("pageSize"))];
+        const data = rows.slice((at - 1) * size, at * size);
+        return Response.json({ data, pagination: { page: at, pageSize: size, total: rows.length } });
+    }
     if (path === "") return Response.json({ blockedUntil: null });
     return page([]);
 }
 
 const reopen = "Reopen the chat";
-function Chat({ voice = false }: { voice?: boolean }) {
+/** How many times React changed anything of the chat */
+let commits = 0;
+/** The chat as a signed-in person has it. */
+function Chat({ userId = "ana", ...props }: { voice?: boolean; userId?: string }) {
+    return (
+        <PrivateReads userId={userId}>
+            <Profiler id="chat" onRender={() => void commits++}>
+                <LinkChat key={userId} {...props} />
+            </Profiler>
+        </PrivateReads>
+    );
+}
+function LinkChat({ voice = false }: { voice?: boolean }) {
     const [closed, setClosed] = useState(false);
     const composerRef = useRef<HTMLTextAreaElement | null>(null);
     const chat = useAssistantChat({
@@ -190,6 +236,8 @@ beforeEach(() => {
     holdStart = false;
     offline = false;
     tasks = [];
+    asked = [];
+    window.history.replaceState(null, "", "/");
     uploads = [];
     conversations = [conversation, other];
     kept = {
@@ -199,6 +247,20 @@ beforeEach(() => {
     vi.stubGlobal("fetch", vi.fn(server));
 });
 afterEach(() => vi.unstubAllGlobals());
+
+const task = (id: string, title: string, status: Task["status"] = "paused", updatedAt = at) =>
+    ({
+        id,
+        title,
+        request: title,
+        status,
+        conversationId,
+        count: 1,
+        allowance: 20,
+        busy: false,
+        steps: [],
+        updatedAt,
+    }) as unknown as Task;
 
 describe("sending a message as the previous reply finishes", () => {
     it("sends once the reply ended, while the server still holds its stream open", async () => {
@@ -604,19 +666,6 @@ describe("drafts", () => {
     });
 
     it("keeps the correction of each task", async () => {
-        const task = (id: string, title: string) =>
-            ({
-                id,
-                title,
-                request: title,
-                status: "paused",
-                conversationId,
-                count: 1,
-                allowance: 20,
-                busy: false,
-                steps: [],
-                updatedAt: at,
-            }) as unknown as Task;
         tasks = [task("t1", "Fill January"), task("t2", "Fill February")];
         await open();
         await userEvent.click(screen.getByRole("tab", { name: /^Tasks/ }));
@@ -782,4 +831,128 @@ describe("recording a voice note", () => {
         expect(composer()).toHaveValue("At what time? Who plays the piano?");
         expect(replies).toHaveLength(1);
     });
+});
+
+describe("the list of conversations", () => {
+    const search = () => screen.getByRole("searchbox", { name: "Search conversations" });
+    const openList = () => userEvent.click(screen.getByRole("button", { name: "Conversations" }));
+
+    it("filters without touching the open conversation, and closing it clears the search", async () => {
+        await open();
+        await openList();
+        await userEvent.type(search(), "youth");
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Sabbath" })).not.toBeInTheDocument());
+        expect(screen.getByRole("button", { name: "Youth" })).toBeVisible();
+        await userEvent.click(screen.getByRole("button", { name: "Back" }));
+        expect(screen.getByRole("log", { name: "Messages in Sabbath" })).toBeVisible();
+        expect(log().getByText("Half an answer")).toBeVisible();
+        await openList();
+        expect(search()).toHaveValue("");
+        expect(screen.getByRole("button", { name: "Sabbath" })).toBeVisible();
+    });
+
+    it("stays when a link asks for a conversation that was deleted, and nothing else opens in its place", async () => {
+        window.history.replaceState(null, "", "/?assistantConversation=7d3e1c52-9a41-4a6d-8a7b-2f7f0c1f9d33");
+        renderWithIntl(<Chat />);
+        await userEvent.type(composer(), "abc");
+        expect(await log().findByText(/^This conversation is not available to you/)).toBeVisible();
+        expect(log().queryByText("Half an answer")).not.toBeInTheDocument();
+        expect(composer()).toHaveValue("abc");
+        await openList();
+        expect(screen.getByRole("button", { name: "Sabbath" })).toBeVisible();
+        expect(screen.getByRole("button", { name: "Youth" })).toBeVisible();
+        await userEvent.click(screen.getByRole("button", { name: "Youth" }));
+        expect(await log().findByText("In July.")).toBeVisible();
+        expect(log().queryByText(/^This conversation is not available/)).not.toBeInTheDocument();
+    });
+});
+
+describe("what is read and rendered again", () => {
+    const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+    beforeEach(() => void vi.useFakeTimers({ shouldAdvanceTime: true }));
+    afterEach(() => void vi.useRealTimers());
+    const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+    const openTasks = () => user.click(screen.getByRole("tab", { name: /^Tasks/ }));
+
+    it("asks far less than the limit of 100 a minute with three pages of tasks and one running", async () => {
+        tasks = [
+            task("t0", "Fill January", "running"),
+            ...Array.from({ length: 100 }, (_, n) => task(`t${n + 1}`, `Old ${n + 1}`, "complete")),
+        ];
+        await open();
+        await openTasks();
+        for (const shown of [100, 101]) {
+            await user.click(screen.getByText(en.AssistantTasks.more));
+            await waitFor(() => expect(screen.getAllByText(/^(Fill|Old)/, { selector: "span" })).toHaveLength(shown));
+        }
+        asked = [];
+        // The running one advances at each look
+        const steps = setInterval(() => {
+            const [first, ...rest] = tasks as [Task, ...Task[]];
+            tasks = [{ ...first, count: first.count + 1, updatedAt: new Date(Date.parse(first.updatedAt) + 1000).toISOString() }, ...rest];
+        }, 1000);
+        await pass(60);
+        clearInterval(steps);
+        expect(tasks[0]!.count).toBeGreaterThan(50);
+        expect(screen.getAllByText(/^(5|6)\d of 20 steps$/)).toHaveLength(1);
+        expect(asked.length).toBeLessThan(60);
+    });
+
+    it("tells that a task ended, and not what the Person did to it", async () => {
+        tasks = [task("t1", "Fill January", "running"), task("t2", "Fill February", "running")];
+        await open();
+        await openTasks();
+        expect(await screen.findAllByRole("article")).toHaveLength(2);
+        const later = "2028-12-09T10:05:00.000Z";
+        tasks = [task("t1", "Fill January", "paused", later), tasks[1]!];
+        await user.click(within(screen.getAllByRole("article")[0]!).getByRole("button", { name: en.AssistantTasks.pause }));
+        await pass(3);
+        await user.click(screen.getByRole("tab", { name: "Chat" }));
+        expect(screen.queryByRole("button", { name: en.AssistantTasks.view })).not.toBeInTheDocument();
+        tasks = [task("t2", "Fill February", "complete", "2028-12-09T10:06:00.000Z"), tasks[0]!];
+        await pass(3);
+        expect(screen.getByRole("button", { name: en.AssistantTasks.view })).toBeVisible();
+        expect(screen.getAllByText(/Fill February/)[0]).toBeVisible();
+    });
+
+    it("renders nothing when a poll brings nothing new", async () => {
+        tasks = [task("t1", "Fill January", "running")];
+        await open();
+        await pass(5);
+        asked = [];
+        commits = 0;
+        await pass(40);
+        expect(asked).toContain("/tasks");
+        expect(asked).toContain("/confirmations");
+        expect(commits).toBe(0);
+    });
+
+    it("renders only the message a piece belongs to, once for the pieces of a frame", async () => {
+        await open();
+        await user.type(composer(), "And the youth?{Enter}");
+        const first = await reply(1);
+        await first.say("They");
+        await pass(0.1);
+        bubbles = 0;
+        await act(async () => {
+            for (const text of [" meet", " on", " Fridays"]) void first.say(text);
+        });
+        await pass(0.1);
+        expect(log().getByText("They meet on Fridays")).toBeVisible();
+        expect(bubbles).toBe(1);
+    });
+});
+
+it("shows nothing of a person's conversation to the next one, a reply still arriving included", async () => {
+    const view = renderWithIntl(<Chat userId="ana" />);
+    await screen.findByText("Half an answer");
+    await send("And the youth?");
+    const first = await reply(1);
+    await first.say("They meet");
+    conversations = [];
+    view.rerender(<Chat userId="ben" />);
+    await first.say(" on Fridays");
+    await first.end();
+    expect(await screen.findByText(/^Ask Daniel about/)).toBeVisible();
+    expect(screen.queryByText(/They meet|And the youth|Half an answer/)).not.toBeInTheDocument();
 });

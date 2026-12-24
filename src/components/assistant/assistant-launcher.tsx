@@ -56,7 +56,7 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
     const popup = React.useRef<HTMLDivElement | null>(null);
     const page = `/${churchSlug}/chat`;
     const chat = useStoredChat(store);
-    const attention = useAttentionCount(linkId, !open && pathname !== page, chat?.attention);
+    const attention = useAttentionCount(linkId, !open && pathname !== page, chat?.attention, chat?.reply.ended);
 
     const [code, setCode] = React.useState<ChatCode | null>(null);
     const call = useServerAction();

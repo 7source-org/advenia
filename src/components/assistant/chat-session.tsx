@@ -2,7 +2,8 @@
 import { useEffect, useLayoutEffect } from "react";
 import type { AssistantRequest } from "./assistant-shortcut";
 import type { ChatStore } from "./chat-store";
-import { useAssistantChat, type ChatLink } from "./use-assistant-chat";
+import type { ChatLink } from "./chat-link";
+import { useAssistantChat } from "./use-assistant-chat";
 
 export type ChatSessionProps = {
     link: ChatLink;
@@ -20,7 +21,7 @@ export function ChatSession({ link, store, request, open }: ChatSessionProps) {
     // Before the paint, so what is typed or streamed shows in the same frame
     useLayoutEffect(() => store.set(chat));
     useLayoutEffect(() => () => store.set(null), [store]);
-    const { setContext } = chat;
+    const { setContext } = chat.reply.actions;
     useEffect(() => {
         if (request) setContext(request.context);
     }, [request, setContext]);

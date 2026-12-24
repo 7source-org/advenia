@@ -283,7 +283,7 @@ const config = [
         rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck], patterns: [swrImport] }] },
     },
     {
-        files: ["src/hooks/use-private-read.tsx"],
+        files: ["src/hooks/use-private-read.tsx", "src/hooks/use-private-pages.ts"],
         rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck] }] },
     },
     {

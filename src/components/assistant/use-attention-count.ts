@@ -16,9 +16,10 @@ type Page = { pagination: { total: number } };
 /**
  * What awaits the Person while the chat is `closed`: confirmations and active tasks, as `useAssistantChat` counts them
  * (`attention`). Only the two totals are read, and only in a visible tab. `known` is the count of a chat that was
- * opened before: it shows until the totals arrive, and one that changes (a reply ended after closing) reads them again.
+ * opened before: it shows until the totals arrive. They are read again when it changes, or when a reply that went on after
+ * closing ends (`ended` counts them), since it may have left something to approve.
  */
-export function useAttentionCount(linkId: string, closed: boolean, known: number | undefined) {
+export function useAttentionCount(linkId: string, closed: boolean, known: number | undefined, ended: number | undefined) {
     const enabled = useTabVisible() && closed;
     const scope = { linkId };
     const base = `/api/v1/me/assistant/${linkId}`;
@@ -32,7 +33,7 @@ export function useAttentionCount(linkId: string, closed: boolean, known: number
     });
     useEffect(() => {
         if (known !== undefined) forget();
-    }, [known]);
+    }, [known, ended]);
 
     if (confirmations.denied || tasks.denied) return 0;
     if (!confirmations.data || !tasks.data) return known ?? 0;

@@ -1,6 +1,8 @@
+import { useEffect } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PrivateReads, usePrivateRead } from "./use-private-read";
+import { usePrivatePages } from "./use-private-pages";
+import { PrivateReads, usePrivateCache, usePrivateRead } from "./use-private-read";
 
 /** Answers waiting for the test to give them, by address */
 let waiting: { path: string; answer: (body: unknown, status?: number) => Promise<void>; lose: () => Promise<void> }[] = [];
@@ -174,4 +176,140 @@ it("forgets what it read, and reads it again only where it is still wanted", asy
     view.rerender(reads(true));
     expect(screen.getByText("Nothing")).toBeVisible();
     expect(waiting).toHaveLength(3);
+});
+
+describe("while it is paused", () => {
+    function Paused({ paused }: { paused: boolean }) {
+        const { data, refresh } = usePrivateRead<string>({ linkId: "l1" }, "/api/v1/me/assistant/l1", { paused, every: 1000 });
+        return <button onClick={() => void refresh()}>{data ?? "Nothing"}</button>;
+    }
+    const reads = (paused: boolean) => (
+        <PrivateReads userId="anna">
+            <Paused paused={paused} />
+        </PrivateReads>
+    );
+
+    it("keeps the data and reads nothing, and reads at once when the pause ends", async () => {
+        const view = render(reads(false));
+        await latest().answer("First");
+        view.rerender(reads(true));
+        await pass(60_000);
+        await act(async () => void window.dispatchEvent(new Event("focus")));
+        await act(async () => screen.getByRole("button").click());
+        await pass(1);
+        expect(screen.getByText("First")).toBeVisible();
+        expect(waiting).toHaveLength(1);
+        view.rerender(reads(false));
+        await pass(1);
+        expect(waiting).toHaveLength(2);
+        await latest().answer("Second");
+        expect(screen.getByText("Second")).toBeVisible();
+    });
+
+    it("reads nothing before its first time either", async () => {
+        const view = render(reads(true));
+        await pass(60_000);
+        expect(waiting).toHaveLength(0);
+        view.rerender(reads(false));
+        await pass(1);
+        expect(waiting).toHaveLength(1);
+    });
+});
+
+describe("a list read page by page", () => {
+    const list = (first: number, last: number, total = 5) => ({
+        data: Array.from({ length: last - first + 1 }, (_, n) => `row ${first + n}`),
+        pagination: { pageSize: 2, total },
+    });
+    function Rows({ all }: { all?: boolean }) {
+        const { data, more } = usePrivatePages<string>({ linkId: "l1" }, (page) => `/rows?page=${page}`, { every: 10_000, all });
+        return <button onClick={more}>{data?.join(", ") ?? "Nothing"}</button>;
+    }
+    const rows = (all?: boolean) =>
+        render(
+            <PrivateReads userId="anna">
+                <Rows all={all} />
+            </PrivateReads>,
+        );
+
+    it("adds a page when asked, keeping the others on screen, and polls them all", async () => {
+        rows();
+        await latest().answer(list(1, 2));
+        await act(async () => screen.getByRole("button").click());
+        expect(screen.getByText("row 1, row 2")).toBeVisible();
+        await latest().answer(list(1, 2));
+        await latest().answer(list(3, 4));
+        expect(screen.getByText("row 1, row 2, row 3, row 4")).toBeVisible();
+
+        waiting = [];
+        await pass(10_000);
+        // One was added meanwhile: the last of a page is now the first of the next
+        await latest().answer({ ...list(1, 2), data: ["new", "row 1"] });
+        await latest().answer({ ...list(3, 4), data: ["row 2", "row 3"] });
+        expect(screen.getByText("new, row 1, row 2, row 3")).toBeVisible();
+        expect(asked()).toEqual(["/rows?page=1", "/rows?page=2"]);
+    });
+
+    it("brings all of them when the list is needed whole", async () => {
+        rows(true);
+        await latest().answer(list(1, 2));
+        await latest().answer(list(3, 4));
+        await latest().answer(list(5, 5));
+        expect(screen.getByText("row 1, row 2, row 3, row 4, row 5")).toBeVisible();
+        expect(asked()).toEqual(["/rows?page=1", "/rows?page=2", "/rows?page=3"]);
+    });
+
+    it("hides every page once one is refused", async () => {
+        rows(true);
+        await latest().answer(list(1, 2));
+        await latest().answer({ error: { code: "FORBIDDEN" } }, 403);
+        expect(screen.getByText("Nothing")).toBeVisible();
+        const before = waiting.length;
+        await pass(60_000);
+        expect(waiting).toHaveLength(before);
+    });
+});
+
+describe("writing in the cache", () => {
+    const path = "/api/v1/churches/c1/persons";
+    let cache: ReturnType<typeof usePrivateCache>;
+    function Writer() {
+        const mine = usePrivateCache({ churchId: "c1" });
+        useEffect(() => void (cache = mine), [mine]);
+        return null;
+    }
+    const screenOf = (userId: string) => (
+        <PrivateReads key={userId} userId={userId}>
+            <Writer />
+            <Names churchId="c1" />
+        </PrivateReads>
+    );
+    const write = (names: string) => act(async () => cache.write(path, () => ({ names })));
+
+    it("shows it wherever it is read, and a read that began before does not undo it", async () => {
+        render(screenOf("anna"));
+        await write("Written");
+        await waiting[0]!.answer({ names: "Older" });
+        expect(screen.getByText("Written")).toBeVisible();
+        expect(cache.peek(path)).toEqual({ names: "Written" });
+    });
+
+    it("does not show again what was refused", async () => {
+        render(screenOf("anna"));
+        await latest().answer({}, 403);
+        await write("Written");
+        expect(screen.getByText("Denied")).toBeVisible();
+    });
+
+    it("reaches nobody after the person signed out", async () => {
+        const view = render(screenOf("anna"));
+        const old = cache;
+        view.rerender(screenOf("ben"));
+        await act(async () => {
+            old.write(path, () => ({ names: "What Anna may read" }));
+            await old.refresh(path);
+        });
+        expect(screen.getByText("Nothing yet")).toBeVisible();
+        expect(cache.peek(path)).toBeUndefined();
+    });
 });

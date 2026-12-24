@@ -49,7 +49,8 @@ paths:
   moves the focus to the title of the `<section aria-labelledby>` around it, or to the page's `h1`: a second table on a page
   sits in such a section.
 - Memoize by hand (`useMemo`, `useCallback`, `memo`) only for a reason: table columns and the rows made for them, a form's schema, a
-  value an effect depends on, or a cost you measured, with the measure in a comment. The React Compiler is not used, and the
+  value an effect depends on, or a cost you measured, with the measure in a comment. Functions that go to a memoized component, or
+  outlive a render, come from `useStableActions` (`src/hooks/use-stable-actions.ts`). The React Compiler is not used, and the
   memoizations that already exist stay until their code is replaced.
 - A button that starts work is `PendingButton` (`src/components/pending-button.tsx`): `pending` while it runs, with the
   text in `pendingLabel` ("Saving…"), and `disabled` only for the other reasons. It ignores further clicks and Enter and keeps the
@@ -167,12 +168,14 @@ paths:
   (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
   The architecture test keeps the shell free of schemas, the authentication client and the chat.
 - First data comes from the page. What the browser must read again (a poll, or what waits until the person asks) goes through
-  `usePrivateRead(scope, path, { enabled, every })` (`src/hooks/use-private-read.tsx`), the only module that imports `swr` (lint
-  and architecture test). It reads the existing `GET` of `/api/v1`. The cache belongs to the signed-in person (`PrivateReads`, in
+  `usePrivateRead(scope, path, { enabled, every })` (`src/hooks/use-private-read.tsx`), the only module that imports `swr`, with
+  `use-private-pages.ts` beside it (lint and architecture test). It reads the existing `GET` of `/api/v1`. The cache belongs to the signed-in person (`PrivateReads`, in
   `src/app/(app)/layout.tsx`; a component test wraps with it) and `scope` is the Church's or the Link's id, never its slug.
   `denied` (`401`, `403`, `404`) hides the data and stops the poll; another failure keeps the data beside `error`. Never keep the
-  previous key's data, preload private data or store the cache on the device. A preview the person approves, a file and an AI
-  reply do not use it: reading again would change or repeat them.
+  previous key's data, preload private data or store the cache on the device. `paused` keeps the data and reads nothing (a
+  closed chat, a reply still arriving). A list "Show more" extends is `usePrivatePages` (`use-private-pages.ts`), whose poll
+  reads every page on screen, so keep it slow. `usePrivateCache` changes what was read, on screen or not: the chat's replies write there, and only the message log renders.
+  A preview the person approves, a file and an AI reply do not use it: reading again would change or repeat them.
 - Nothing typed is lost without asking "Discard the changes?".
     - A dialog with a form is `FormDialog` (`src/components/form-dialog.tsx`): opened by its `trigger` or by a parent's `open`, it mounts
       the form anew by itself (no `useFormDialog`, no `key`). The form calls `useDialogForm({ dirty, saving })`, closes with its
