@@ -48,12 +48,7 @@ export async function HomeChurchAttention({ church, contact, administrator, atte
                                 <UnplugIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                                 <span>
                                     {t("churchAttentionWhatsAppDisconnected", {
-                                        date: format.dateTime(disconnectedSince, {
-                                            day: "numeric",
-                                            month: "long",
-                                            hour: "2-digit",
-                                            minute: "2-digit",
-                                        }),
+                                        date: format.dateTime(disconnectedSince, "tableTime"),
                                     })}
                                 </span>
                             </div>
@@ -102,10 +97,7 @@ export async function HomeChurchAttention({ church, contact, administrator, atte
                                             className={buttonVariants({ variant: "outline", size: "sm" })}>
                                             <span>{service.name}</span>
                                             <span className="text-muted-foreground">
-                                                {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), {
-                                                    dateStyle: "medium",
-                                                    timeZone: "UTC",
-                                                })}
+                                                {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" })}
                                             </span>
                                         </Link>
                                     </li>

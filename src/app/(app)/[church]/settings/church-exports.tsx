@@ -91,11 +91,7 @@ function Who({ person }: { person: AuditActor }) {
 
 function When({ value }: { value: Date }) {
     const format = useFormatter();
-    return (
-        <span className="text-muted-foreground text-xs whitespace-nowrap">
-            {format.dateTime(value, { dateStyle: "medium", timeStyle: "short" })}
-        </span>
-    );
+    return <span className="text-muted-foreground text-xs whitespace-nowrap">{format.dateTime(value, "tableTime")}</span>;
 }
 
 function Requested({ entry }: EntryProps) {
@@ -111,7 +107,7 @@ function State({ entry: { status, expiresAt, failureCode } }: EntryProps) {
     const t = useTranslations("ChurchExport.list");
     const tErrors = useTranslations("Errors.codes");
     const format = useFormatter();
-    const until = expiresAt && format.dateTime(expiresAt, { dateStyle: "medium", timeStyle: "short" });
+    const until = expiresAt && format.dateTime(expiresAt, "tableTime");
     return (
         <div className="flex flex-col items-start gap-1">
             <Badge variant={status === "ready" ? "default" : "outline"}>{t(`states.${status}`)}</Badge>
@@ -147,7 +143,7 @@ function DownloadLink({ entry }: EntryProps) {
             href={churchExportFileUrl(churchId, entry.id)}
             download
             onClick={onDownload}
-            aria-label={t("downloadOf", { date: format.dateTime(entry.createdAt, { dateStyle: "medium", timeStyle: "short" }) })}
+            aria-label={t("downloadOf", { date: format.dateTime(entry.createdAt, "tableTime") })}
             className={buttonVariants({ variant: "outline", size: "sm" })}>
             <DownloadIcon aria-hidden />
             {t("download")}

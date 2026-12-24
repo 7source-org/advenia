@@ -36,9 +36,14 @@ function Response({ delivery }: { delivery: DeliveryRow }) {
     );
 }
 
+function Attempts({ value }: { value: number }) {
+    const format = useFormatter();
+    return <span className="tabular-nums">{format.number(value)}</span>;
+}
+
 function CreatedAt({ value }: { value: Date }) {
     const format = useFormatter();
-    return format.dateTime(value, { dateStyle: "short", timeStyle: "medium" });
+    return format.dateTime(value, "tableTime");
 }
 
 function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpointId: string; delivery: DeliveryRow }) {
@@ -80,7 +85,11 @@ const columnsFor = (churchId: string, endpointId: string, canManage: boolean): D
         header: () => <Header column="columnResponse" />,
         cell: ({ row }) => <Response delivery={row.original} />,
     },
-    { accessorKey: "attempts", header: () => <Header column="columnAttempts" /> },
+    {
+        accessorKey: "attempts",
+        header: () => <Header column="columnAttempts" />,
+        cell: ({ row }) => <Attempts value={row.original.attempts} />,
+    },
     {
         accessorKey: "createdAt",
         header: () => <Header column="columnDate" />,

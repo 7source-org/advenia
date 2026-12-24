@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import type { ComponentProps, ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { Knowledge } from "@/components/assistant/knowledge";
+import { formats } from "@/i18n/formats";
 import messages from "../../../messages/en.json";
 import { PositionsTable } from "./[church]/ministries/[ministryId]/positions-table";
 import { deleteWebhookAction } from "./[church]/webhooks/actions";
@@ -31,7 +32,7 @@ const pageOf = <T,>(data: T[]) => ({ data, pagination: { page: 1, pageSize: 20, 
 
 /** A screen as the server sends it for these records: every value is new, the messages too, as after a refresh. */
 const app = (ui: ReactElement) => (
-    <NextIntlClientProvider locale="en" timeZone="UTC" messages={structuredClone(messages)}>
+    <NextIntlClientProvider locale="en" timeZone="UTC" formats={formats} messages={structuredClone(messages)}>
         {ui}
     </NextIntlClientProvider>
 );

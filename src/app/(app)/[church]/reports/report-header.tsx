@@ -1,3 +1,4 @@
+import { useFormatter } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { ReportKind } from "@/features/reports/schemas";
 import { FileDownload } from "@/components/file-download";
@@ -22,12 +23,15 @@ export async function ReportHeader({ path, kind }: { path: string; kind: ReportK
 
 /** The summary figures above a Report's table. */
 export function ReportTotals({ label, items }: { label: string; items: { label: string; value: string | number }[] }) {
+    const format = useFormatter();
     return (
         <dl aria-label={label} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {items.map((item) => (
                 <div key={item.label} className="flex flex-col gap-1 rounded-xl border bg-card p-3">
                     <dt className="text-xs text-muted-foreground">{item.label}</dt>
-                    <dd className="text-2xl font-semibold tabular-nums">{item.value}</dd>
+                    <dd className="text-2xl font-semibold tabular-nums">
+                        {typeof item.value === "number" ? format.number(item.value) : item.value}
+                    </dd>
                 </div>
             ))}
         </dl>

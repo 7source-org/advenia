@@ -13,9 +13,7 @@ export function PersonBadges({ person }: { person: PersonStatus }) {
     return (
         <span className="flex flex-wrap gap-1">
             {person.removalDate && (
-                <Badge variant="outline">
-                    {t("removalOn", { date: format.dateTime(new Date(person.removalDate), { dateStyle: "long" }) })}
-                </Badge>
+                <Badge variant="outline">{t("removalOn", { date: format.dateTime(new Date(person.removalDate), "text") })}</Badge>
             )}
             {person.minor && <Badge variant="secondary">{t("minor")}</Badge>}
             <ConsentBadge person={person} />

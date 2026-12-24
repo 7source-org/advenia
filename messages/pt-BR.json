@@ -479,7 +479,7 @@
     },
     "DataTable": {
         "empty": "Nenhum registro encontrado.",
-        "page": "Página {current} de {total}",
+        "page": "Página {current, number} de {total, number}",
         "previous": "Anterior",
         "next": "Próxima"
     },
@@ -2957,7 +2957,7 @@
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Convidados incluídos} other {Convidados não incluídos}}",
             "noMinistries": "Nenhum",
-            "page": "Página {page} de {pages}"
+            "page": "Página {page, number} de {pages, number}"
         },
         "error": "Não foi possível gerar este relatório",
         "empty": "Ninguém para mostrar com estes filtros",
@@ -2976,7 +2976,7 @@
                 "marks": "Observações",
                 "status": "Situação"
             },
-            "coverage": "{filled} de {target} preenchidas{vacant, plural, =0 {} other { · # em aberto}}{overTarget, plural, =0 {} other { · # acima da meta}}",
+            "coverage": "{filled, number} de {target, number} preenchidas{vacant, plural, =0 {} other { · # em aberto}}{overTarget, plural, =0 {} other { · # acima da meta}}",
             "empty": "Nenhuma escala publicada para estes filtros"
         },
         "participation": {
@@ -3011,7 +3011,7 @@
             "totals": "Totais",
             "noRate": "Ninguém escalado",
             "positionOf": "Função de {ministry}",
-            "positionFigures": "{filled} de {target} preenchidas",
+            "positionFigures": "{filled, number} de {target, number} preenchidas",
             "noRateMark": "—"
         },
         "withMarks": "{name} ({marks})",

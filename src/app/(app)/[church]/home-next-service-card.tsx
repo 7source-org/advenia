@@ -58,8 +58,8 @@ export async function HomeNextServiceCard({
                                 )}
                             </div>
                             <p className="text-sm text-primary-foreground">
-                                {format.dateTime(new Date(`${nextService.service.localDate}T00:00:00Z`), {
-                                    dateStyle: "full",
+                                {format.dateTime(new Date(`${nextService.service.localDate}T00:00:00Z`), "text", {
+                                    weekday: "long",
                                     timeZone: "UTC",
                                 })}
                                 {" · "}

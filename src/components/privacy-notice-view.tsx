@@ -22,7 +22,7 @@ export function PrivacyNoticeView({ notice, country, className, collapseLabel }:
     return (
         <div className={cn("flex flex-col gap-6", className)}>
             <p className="text-muted-foreground text-sm">
-                {t("versionPublished", { version, date: format.dateTime(publishedAt, { dateStyle: "long" }) })}
+                {t("versionPublished", { version, date: format.dateTime(publishedAt, "text") })}
             </p>
             {collapseLabel ? (
                 <details>

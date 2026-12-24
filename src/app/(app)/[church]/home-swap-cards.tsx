@@ -19,7 +19,7 @@ import type { AssignmentLine } from "./swaps/assignment-line";
 import { acceptSwapAction, refuseSwapAction, withdrawSwapAction } from "./swaps/actions";
 
 function shortDate(format: ReturnType<typeof useFormatter>, localDate: string) {
-    return format.dateTime(new Date(`${localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+    return format.dateTime(new Date(`${localDate}T00:00:00Z`), "table", { timeZone: "UTC" });
 }
 
 function AssignmentSummary({ assignment }: { assignment: AssignmentLine }) {

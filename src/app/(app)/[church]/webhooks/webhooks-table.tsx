@@ -42,7 +42,7 @@ export function StatusBadge({ active }: { active: boolean }) {
 
 function CreatedAt({ value }: { value: Date }) {
     const format = useFormatter();
-    return format.dateTime(value, { dateStyle: "medium" });
+    return format.dateTime(value, "table");
 }
 
 function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; endpoint: EndpointRow; canManage: boolean }) {

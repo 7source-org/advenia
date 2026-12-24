@@ -142,7 +142,7 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                         {notifications.map((notification) => {
                             const [first] = notification.assignments;
                             const firstDate = first
-                                ? formatNotifiedDate(format, first, { weekday: "short", day: "numeric", month: "short" })
+                                ? formatNotifiedDate(format, first, "table", { weekday: "short", year: undefined })
                                 : null;
                             const { title, path } = presentation(notification, t);
                             return (

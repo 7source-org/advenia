@@ -308,7 +308,7 @@ function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: Fo
                     <>
                         <p className="font-medium">{t("readyTitle")}</p>
                         <p className="text-muted-foreground text-sm">
-                            {t("readyBody", { until: format.dateTime(current.expiresAt!, { dateStyle: "long", timeStyle: "short" }) })}
+                            {t("readyBody", { until: format.dateTime(current.expiresAt!, "tableTime") })}
                         </p>
                     </>
                 )}

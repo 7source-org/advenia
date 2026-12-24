@@ -112,7 +112,7 @@ function SourceStatus({ source }: SourceProps) {
             {source.url && source.fetchedAt && (
                 <span className="text-muted-foreground text-xs">
                     {t("readAt", {
-                        date: format.dateTime(new Date(source.fetchedAt), { dateStyle: "medium", timeStyle: "short" }),
+                        date: format.dateTime(new Date(source.fetchedAt), "tableTime"),
                     })}
                 </span>
             )}

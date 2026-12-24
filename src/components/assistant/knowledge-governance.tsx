@@ -36,7 +36,7 @@ export function KnowledgeHeader({ column }: { column: HeaderKey }) {
 /** A moment, in the person's language and time zone. */
 export function Moment({ value }: { value: string }) {
     const format = useFormatter();
-    return format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" });
+    return format.dateTime(new Date(value), "tableTime");
 }
 
 type DelegateActs = {

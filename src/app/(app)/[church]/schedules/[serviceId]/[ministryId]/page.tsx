@@ -91,17 +91,14 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                     {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
                 </div>
                 <p className="text-muted-foreground">
-                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" })}
+                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "text", { timeZone: "UTC" })}
                     {" · "}
                     {formatServiceHours(format, services, service)}
                 </p>
                 {schedule.confirmationDeadline && (
                     <p className="text-sm text-muted-foreground">
                         {t("confirmBy", {
-                            date: format.dateTime(new Date(`${schedule.confirmationDeadline}T00:00:00Z`), {
-                                dateStyle: "long",
-                                timeZone: "UTC",
-                            }),
+                            date: format.dateTime(new Date(`${schedule.confirmationDeadline}T00:00:00Z`), "text", { timeZone: "UTC" }),
                         })}
                     </p>
                 )}

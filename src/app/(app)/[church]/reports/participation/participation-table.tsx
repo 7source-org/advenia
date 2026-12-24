@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { PARTICIPATION_SORT_FIELDS, type ParticipationRow } from "@/features/reports/schemas";
@@ -27,6 +27,11 @@ function PersonCell({ row }: { row: ParticipationRow }) {
     );
 }
 
+function Count({ value }: { value: number }) {
+    const format = useFormatter();
+    return <span className="tabular-nums">{format.number(value)}</span>;
+}
+
 function Header({ column }: { column: "person" | (typeof COUNTS)[number] }) {
     const t = useTranslations("Reports.participation.columns");
     return t(column);
@@ -37,7 +42,7 @@ const columns: DataTableColumn<ParticipationRow>[] = [
     ...COUNTS.map((count): DataTableColumn<ParticipationRow> => ({
         id: count,
         header: () => <Header column={count} />,
-        cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
+        cell: ({ row }) => <Count value={row.original[count]} />,
     })),
 ];
 
@@ -63,7 +68,9 @@ export function ParticipationTable({ rows, sort }: { rows: ParticipationRow[]; s
                             {COUNTS.map((count) => (
                                 <div key={count} className="flex justify-between gap-2">
                                     <dt>{t(`participation.columns.${count}`)}</dt>
-                                    <dd className="text-foreground tabular-nums">{row[count]}</dd>
+                                    <dd className="text-foreground">
+                                        <Count value={row[count]} />
+                                    </dd>
                                 </div>
                             ))}
                         </dl>

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import type { DateTimeFormatOptions } from "next-intl";
 import { getFormatter, getTimeZone, getTranslations } from "next-intl/server";
 import { FileDownload } from "@/components/file-download";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +17,8 @@ const COUNTS = ["served", "confirmedUpcoming", "pending", "declined"] as const;
 
 const statusVariant = (status: AssignmentHistoryStatus) =>
     status === "served" || status === "confirmedUpcoming" ? "default" : status === "pending" ? "outline" : "secondary";
+
+const localDay = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
 
 /** The entries by month of their Service, newest first (the service's order). */
 function byMonth(entries: AssignmentHistoryEntry[]) {
@@ -50,15 +51,13 @@ export default async function HistoryPage() {
     /** When a Service is, in its own time zone, named when it is not the person's */
     const whenOf = ({ service }: AssignmentHistoryEntry) => {
         const when = t("when", {
-            date: date(service.localDate, { weekday: "long", day: "numeric", month: "long" }),
+            date: format.dateTime(localDay(service.localDate), "text", { weekday: "long", year: undefined, timeZone: "UTC" }),
             hours: service.endsNextDay
                 ? t("overnightHours", { start: service.startTime, end: service.endTime })
                 : t("hours", { start: service.startTime, end: service.endTime }),
         });
         return service.timeZone === ownTimeZone ? when : t("inTimeZone", { when, timeZone: service.timeZone });
     };
-    const date = (localDate: string, options: DateTimeFormatOptions) =>
-        format.dateTime(new Date(`${localDate}T00:00:00Z`), { ...options, timeZone: "UTC" });
 
     return (
         <>
@@ -79,7 +78,7 @@ export default async function HistoryPage() {
                         {COUNTS.map((count) => (
                             <div key={count} className="flex flex-col gap-1 rounded-xl border bg-card p-3">
                                 <dt className="text-xs text-muted-foreground">{t(`counts.${count}`)}</dt>
-                                <dd className="text-2xl font-semibold tabular-nums">{history.counts[count]}</dd>
+                                <dd className="text-2xl font-semibold tabular-nums">{format.number(history.counts[count])}</dd>
                             </div>
                         ))}
                     </dl>
@@ -87,7 +86,7 @@ export default async function HistoryPage() {
                     {byMonth(history.entries).map(([month, entries]) => (
                         <section key={month} aria-labelledby={`month-${month}`} className="flex flex-col gap-2">
                             <h2 id={`month-${month}`} className="text-lg font-semibold capitalize">
-                                {date(`${month}-01`, { month: "long", year: "numeric" })}
+                                {format.dateTime(localDay(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" })}
                             </h2>
                             <ol className="flex flex-col gap-2">
                                 {entries.map((entry) => (

@@ -65,7 +65,7 @@ export function RetentionSetting({
                     {preview.removalDate
                         ? t("retentionPreviewCount", {
                               count: preview.count,
-                              date: format.dateTime(new Date(preview.removalDate), { dateStyle: "long" }),
+                              date: format.dateTime(new Date(preview.removalDate), "text"),
                           })
                         : t("retentionPreviewEmpty")}
                 </p>

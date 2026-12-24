@@ -32,7 +32,7 @@ function Header({ column }: { column: Column }) {
 
 function DateTime({ value }: { value: Date }) {
     const format = useFormatter();
-    return format.dateTime(value, { dateStyle: "short" });
+    return format.dateTime(value, "table");
 }
 
 function StatusBadge({ church: { active, importedAt } }: { church: ChurchRow }) {

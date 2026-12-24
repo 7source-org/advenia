@@ -5,7 +5,7 @@ const opening = (text: string, locale: Locale) => text.charAt(0).toLocaleUpperCa
 
 /** A local date (`YYYY-MM-DD`) with its weekday, opening a line: "Saturday, June 10, 2028", "Sábado, 10 de junho de 2028". */
 export function fullDate(format: ReturnType<typeof createFormatter>, locale: Locale, date: string) {
-    return opening(format.dateTime(new Date(`${date}T00:00:00Z`), { dateStyle: "full", timeZone: "UTC" }), locale);
+    return opening(format.dateTime(new Date(`${date}T00:00:00Z`), "text", { weekday: "long", timeZone: "UTC" }), locale);
 }
 
 /** A month (`YYYY-MM`) opening a line: "June 2028", "Junho de 2028". */

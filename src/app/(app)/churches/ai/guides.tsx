@@ -34,8 +34,7 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
         }, 3000);
         return () => clearTimeout(timer);
     }, [checking, watching, router]);
-    const when = (value: string | null) =>
-        value ? format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" }) : t("neverSynced");
+    const when = (value: string | null) => (value ? format.dateTime(new Date(value), "tableTime") : t("neverSynced"));
     function refresh() {
         start(async () => {
             const result = await call(refreshGuidesAction);

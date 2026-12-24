@@ -1,10 +1,11 @@
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
 import { formatServiceHours } from "@/components/format-service-hours";
 import type { ServiceSummary } from "@/features/services/schemas";
 import type { WelcomeSubject } from "@/features/welcome-phrases/schemas";
 import { standaloneVerse } from "@/features/welcome-phrases/service";
 import type { Locale } from "@/i18n/config";
 import { fullDate, fullMonth } from "@/i18n/full-date";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
 
 /** The words a notice-board sheet is written in, in the Church's language, whoever generates it. */
@@ -14,7 +15,7 @@ export async function sheetLabels(locale: Locale) {
     const services = createTranslator({ locale, messages, namespace: "Services" });
     const schedules = createTranslator({ locale, messages, namespace: "Schedules" });
     // Local dates and hours carry no zone: written at their wall time
-    const format = createFormatter({ locale, timeZone: "UTC" });
+    const format = formatterFor(locale, "UTC");
     return {
         unifiedSchedule: t("unifiedSchedule"),
         monthlySchedule: t("monthlySchedule"),
@@ -38,7 +39,7 @@ export async function sheetLabels(locale: Locale) {
         /** When the sheet was generated, in the Church's time zone */
         generated: (at: Date, timeZone: string) =>
             t("sheet.generated", {
-                date: format.dateTime(at, { dateStyle: "long", timeZone }),
+                date: format.dateTime(at, "text", { timeZone }),
                 time: format.dateTime(at, { timeStyle: "short", timeZone }),
             }),
     };

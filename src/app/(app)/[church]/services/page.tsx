@@ -168,8 +168,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                 ) : (
                     <ul className="divide-y rounded-lg border">
                         {data.map((service) => {
-                            const date = format.dateTime(civilDate(Temporal.PlainDate.from(service.localDate)), {
-                                dateStyle: "long",
+                            const date = format.dateTime(civilDate(Temporal.PlainDate.from(service.localDate)), "text", {
                                 timeZone: "UTC",
                             });
                             const { start, end } = service.pendingTimes;

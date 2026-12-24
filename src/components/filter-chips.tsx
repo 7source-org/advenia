@@ -1,4 +1,5 @@
 import { CheckIcon } from "lucide-react";
+import { useFormatter } from "next-intl";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -16,6 +17,7 @@ export type FilterChip = {
  * lives in the URL. The chosen one is marked for assistive technology with `aria-current`.
  */
 export function FilterChips({ chips, selected, label }: { chips: FilterChip[]; selected: string; label: string }) {
+    const format = useFormatter();
     return (
         <nav aria-label={label}>
             <ul className="flex flex-wrap gap-1.5">
@@ -35,7 +37,7 @@ export function FilterChips({ chips, selected, label }: { chips: FilterChip[]; s
                                 )}>
                                 {active && <CheckIcon className="size-3.5" aria-hidden />}
                                 {chip.label}
-                                {chip.count !== undefined && <span className="font-medium tabular-nums">{chip.count}</span>}
+                                {chip.count !== undefined && <span className="font-medium tabular-nums">{format.number(chip.count)}</span>}
                             </Link>
                         </li>
                     );

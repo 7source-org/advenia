@@ -68,10 +68,7 @@ function AutoFillPreviewBody({
                                                         {ministry.name}
                                                     </p>
                                                     <p className="text-xs text-muted-foreground">
-                                                        {format.dateTime(localDateOf(service.localDate), {
-                                                            dateStyle: "medium",
-                                                            timeZone: "UTC",
-                                                        })}
+                                                        {format.dateTime(localDateOf(service.localDate), "table", { timeZone: "UTC" })}
                                                         {" · "}
                                                         {formatServiceHours(format, services, service)}
                                                     </p>
@@ -124,10 +121,7 @@ function AutoFillPreviewBody({
                                                 <p className="text-xs text-muted-foreground">
                                                     {item.service.name}
                                                     {" · "}
-                                                    {format.dateTime(localDateOf(item.service.localDate), {
-                                                        dateStyle: "medium",
-                                                        timeZone: "UTC",
-                                                    })}
+                                                    {format.dateTime(localDateOf(item.service.localDate), "table", { timeZone: "UTC" })}
                                                     {" · "}
                                                     {item.ministryName}
                                                 </p>
@@ -164,10 +158,7 @@ function AutoFillPreviewBody({
                                             )}
                                             {showGroupHeaders && (
                                                 <p className="text-xs text-muted-foreground">
-                                                    {format.dateTime(localDateOf(item.service.localDate), {
-                                                        dateStyle: "medium",
-                                                        timeZone: "UTC",
-                                                    })}
+                                                    {format.dateTime(localDateOf(item.service.localDate), "table", { timeZone: "UTC" })}
                                                     {" · "}
                                                     {formatServiceHours(format, services, item.service)}
                                                 </p>

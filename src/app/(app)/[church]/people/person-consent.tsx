@@ -60,14 +60,14 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                     <p>{person.guardian.phone}</p>
                 </div>
             )}
-            {consent.sentAt && <p>{t("sentAt", { date: format.dateTime(new Date(consent.sentAt), { dateStyle: "long" }) })}</p>}
+            {consent.sentAt && <p>{t("sentAt", { date: format.dateTime(new Date(consent.sentAt), "text") })}</p>}
             {consent.expiresAt && consent.state === "pending" && (
-                <p>{t("expiresAt", { date: format.dateTime(new Date(consent.expiresAt), { dateStyle: "long" }) })}</p>
+                <p>{t("expiresAt", { date: format.dateTime(new Date(consent.expiresAt), "text") })}</p>
             )}
             {consent.date && (
                 <p className="text-sm">
                     {t("proof", {
-                        date: format.dateTime(new Date(consent.date), { dateStyle: "long" }),
+                        date: format.dateTime(new Date(consent.date), "text"),
                         version: consent.version ?? 0,
                         language: consent.language ?? "",
                         givenBy: t(consent.givenBy ?? "person"),

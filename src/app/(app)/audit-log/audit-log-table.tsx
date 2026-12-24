@@ -15,7 +15,7 @@ function Header({ column }: { column: Column }) {
 
 function When({ value }: { value: Date }) {
     const format = useFormatter();
-    return <span className="whitespace-nowrap">{format.dateTime(value, { dateStyle: "short", timeStyle: "medium" })}</span>;
+    return <span className="whitespace-nowrap">{format.dateTime(value, "tableTime")}</span>;
 }
 
 function Who({ entry: { user, imported } }: { entry: AuditLogEntry }) {

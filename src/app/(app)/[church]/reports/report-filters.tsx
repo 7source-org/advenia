@@ -110,7 +110,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [] }: Re
     const id = useId();
     const [draft, setDraft] = useState(filters);
 
-    const dateLabel = (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+    const dateLabel = (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), "table", { timeZone: "UTC" });
 
     function apply(values: ReportFilterValues) {
         const next = new URLSearchParams(searchParams);

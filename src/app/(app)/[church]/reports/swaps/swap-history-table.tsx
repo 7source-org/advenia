@@ -40,7 +40,7 @@ function AssignmentCell({ assignment }: { assignment: SwapHistoryAssignment | nu
     const format = useFormatter();
     if (!assignment) return <span className="text-muted-foreground">{t("handoverOnly")}</span>;
     const { service } = assignment;
-    const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+    const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" });
     return (
         <span className="flex flex-col">
             <span>{service.name}</span>
@@ -72,8 +72,7 @@ function OutcomeCell({ row }: { row: SwapHistoryRow }) {
 
 function useInstant(timeZone: string) {
     const format = useFormatter();
-    return (iso: string | null) =>
-        iso === null ? "—" : format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short", timeZone });
+    return (iso: string | null) => (iso === null ? "—" : format.dateTime(new Date(iso), "tableTime", { timeZone }));
 }
 
 type Column = "requestedAt" | "kind" | "outcome" | "ministry" | "requester" | "recipient" | "resolvedAt" | "reason";

@@ -2,13 +2,13 @@
 // whose button opens the details on this Instance. Correlated by a signed reference to the attempt that Meta echoes in
 // every status, and by the message id once known; neither keeps the recipient.
 import type { Prisma } from "@prisma/client";
-import { createFormatter } from "next-intl";
 import { effectiveIdentity } from "@/features/persons/service";
 import { metaTemplateAvailability } from "@/features/whatsapp/meta-availability";
 import { openMetaIncident } from "@/features/whatsapp/incidents";
 import { META_SETTINGS_ID, metaAvailable, readMetaSettings } from "@/features/whatsapp/meta-settings";
 import { META_TEMPLATES, type MetaTemplateName } from "@/features/whatsapp/meta-templates";
 import { isLocale, type Locale } from "@/i18n/config";
+import { formatterFor } from "@/i18n/formats";
 import { db, notDeleted } from "@/lib/db";
 import { env } from "@/lib/env";
 import { sendMetaTemplate } from "@/lib/integrations/meta/client";
@@ -151,7 +151,7 @@ function firstDay(locale: Locale, assignments: NotificationContent["assignments"
     if (!first) return "";
     const when = first.startsAt ? new Date(first.startsAt) : new Date(`${first.localDate}T12:00:00Z`);
     const timeZone = first.startsAt ? first.timeZone : "UTC";
-    return createFormatter({ locale, timeZone }).dateTime(when, { weekday: "long", day: "numeric", month: "long" });
+    return formatterFor(locale, timeZone).dateTime(when, "text", { weekday: "long", year: undefined });
 }
 
 /** The template's named parameters and button suffix for this delivery; null: the button has nothing to open. */

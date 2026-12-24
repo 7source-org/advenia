@@ -13,8 +13,9 @@ import { logger } from "@/lib/logger";
 import { considerSummary, memoryOf, modelTurns, readableTurns, restricted as readRestricted } from "./memory";
 import { standing, storable, widest, type Standing } from "./standing";
 import { chatLink, chatSetting, toolContext, type Setting } from "./setting";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
 import { resolveChurchContext } from "@/features/churches/service";
 import { getMinistry } from "@/features/ministries/service";
 import { getService } from "@/features/services/service";
@@ -199,7 +200,7 @@ async function screenRequest(actor: Actor, content: string, context: boolean, hi
 /** The fixed texts the assistant answers without a model, in the Person's language. */
 export async function fixedTexts({ locale, timeZone, identity, access, safeguards }: Setting) {
     const t = createTranslator({ locale, messages: await messagesFor(locale), namespace: "AssistantReplies" });
-    const format = createFormatter({ locale, timeZone });
+    const format = formatterFor(locale, timeZone);
     const values = { church: access.churchName, name: identity.name };
     return {
         refusal: t("refusal", values),
@@ -213,7 +214,7 @@ export async function fixedTexts({ locale, timeZone, identity, access, safeguard
         // Human support stays reachable during a pause: the reply says how.
         blocked: (until: Date) =>
             [
-                t("blocked", { ...values, time: format.dateTime(until, { dateStyle: "medium", timeStyle: "short" }) }),
+                t("blocked", { ...values, time: format.dateTime(until, "tableTime") }),
                 ...(access.support ? [t("support", { support: access.support })] : []),
             ].join(" "),
     };

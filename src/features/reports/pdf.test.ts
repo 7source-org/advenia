@@ -99,7 +99,10 @@ describe("swapHistoryPdf", () => {
         expect(page).toContain("João Gonçalves");
         expect(page).toContain("Período: 1 de junio de 2028 al 30 de junio de 2028");
         // 2028-06-02T02:30Z in São Paulo
-        expect(page).toContain("01/06/2028, 11:30 p.m.");
+        expect(page).toContain("1 jun 2028, 11:30 p.m.");
+        // The Services' dates, with the month in letters too
+        expect(page).toContain("10 jun 2028 09:00–11:00");
+        expect(page).not.toMatch(/2028-06|\d\/06/);
         expect(page).not.toContain("Viagem");
     });
 });

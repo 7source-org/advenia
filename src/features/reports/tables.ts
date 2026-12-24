@@ -21,9 +21,10 @@ import type {
 
 /**
  * How a column's cells are written: `text`; `number`; `rate`, a percentage with at most one decimal (`null` when
- * nobody was assigned); `date`, a local date `YYYY-MM-DD`; `dateTime`, a local date and time `YYYY-MM-DDTHH:mm`.
+ * nobody was assigned); `date`, a local date `YYYY-MM-DD`; `dateTime`, a local date and time `YYYY-MM-DDTHH:mm`;
+ * `dateHours`, a local date and then its hours as text.
  */
-export type ReportColumnType = "text" | "number" | "rate" | "date" | "dateTime";
+export type ReportColumnType = "text" | "number" | "rate" | "date" | "dateTime" | "dateHours";
 
 export type ReportColumn = {
     label: string;
@@ -229,11 +230,11 @@ function swapHistoryTable(
             column(columns.ministry, "text", 16),
             column(columns.requester, "text", 20),
             column(columns.requesterService, "text", 16),
-            column(columns.requesterServiceDate, "text", 18),
+            column(columns.requesterServiceDate, "dateHours", 18),
             column(columns.requesterPosition, "text", 12),
             column(columns.recipient, "text", 20),
             column(columns.targetService, "text", 16),
-            column(columns.targetServiceDate, "text", 18),
+            column(columns.targetServiceDate, "dateHours", 18),
             column(columns.targetPosition, "text", 12),
             column(columns.resolvedAt, "dateTime", 16),
             ...(withReason ? [column(columns.reason, "text", 24)] : []),

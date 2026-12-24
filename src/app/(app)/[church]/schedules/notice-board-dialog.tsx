@@ -28,7 +28,7 @@ function ServiceList({ entries }: { entries: readonly Entry[] }) {
                 <li key={service.id} className="break-words">
                     {service.name}
                     {" · "}
-                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" })}
+                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" })}
                     {" · "}
                     {formatServiceHours(format, t, service)}
                     {ministries && <span className="block text-muted-foreground">{format.list(ministries.map(({ name }) => name))}</span>}

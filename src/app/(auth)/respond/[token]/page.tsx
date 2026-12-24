@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { NextIntlClientProvider } from "next-intl";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { announcedHour } from "@/components/format-service-hours";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { Locale } from "@/i18n/config";
@@ -32,24 +33,23 @@ async function whenOf(assignment: NonNullable<ResponseLink["assignment"]>, local
     const { startsAt, endsAt, timeZone } = assignment;
     if (startsAt && endsAt) return assignmentWhen(locale, { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString(), timeZone });
     const format = await getFormatter({ locale });
-    const day = format.dateTime(new Date(`${assignment.localDate}T12:00:00Z`), {
+    const day = format.dateTime(new Date(`${assignment.localDate}T12:00:00Z`), "text", {
         weekday: "long",
-        day: "numeric",
-        month: "long",
+        year: undefined,
         timeZone: "UTC",
     });
     const t = await getTranslations({ locale, namespace: "ResponseLink" });
     return t("whenUnderReview", {
         day: `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}`,
-        start: assignment.startTime,
-        end: assignment.endTime,
+        start: announcedHour(format, assignment.startTime),
+        end: announcedHour(format, assignment.endTime),
     });
 }
 
 async function deadlineOf(date: string | null, locale: Locale) {
     if (!date) return null;
     const format = await getFormatter({ locale });
-    return format.dateTime(new Date(`${date}T12:00:00Z`), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+    return format.dateTime(new Date(`${date}T12:00:00Z`), "text", { weekday: "long", year: undefined, timeZone: "UTC" });
 }
 
 /** A Response link: shows the Assignment in its Person's language; only the Confirm or Decline button answers. */

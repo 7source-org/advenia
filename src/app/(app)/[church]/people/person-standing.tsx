@@ -49,9 +49,7 @@ export function PrivacyTab(props: StandingProps) {
 
     return (
         <section className="flex max-w-prose flex-col items-start gap-3">
-            {person.removalDate && (
-                <p>{t("willBeRemoved", { date: format.dateTime(new Date(person.removalDate), { dateStyle: "long" }) })}</p>
-            )}
+            {person.removalDate && <p>{t("willBeRemoved", { date: format.dateTime(new Date(person.removalDate), "text") })}</p>}
             <PersonConsent {...props} />
             <PersonWhatsAppAuthorization churchId={props.churchId} person={person} />
             <PersonExport churchId={props.churchId} personId={person.id} />
@@ -74,9 +72,7 @@ export function PrivacyTab(props: StandingProps) {
                 </>
             ) : (
                 <>
-                    {person.deactivatedAt && (
-                        <p>{t("inactiveSince", { date: format.dateTime(new Date(person.deactivatedAt), { dateStyle: "long" }) })}</p>
-                    )}
+                    {person.deactivatedAt && <p>{t("inactiveSince", { date: format.dateTime(new Date(person.deactivatedAt), "text") })}</p>}
                     <p className="text-muted-foreground">{t("reactivateExplanation")}</p>
                     <Button
                         disabled={pending}
@@ -180,11 +176,7 @@ function LoginSection({ canNameAdministrators, self, ...props }: StandingProps &
             <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("login")}</h3>
             <dl className="grid grid-cols-[minmax(7rem,auto)_1fr] gap-x-3 gap-y-1.5">
                 <dt className="text-muted-foreground">{t("lastUsed")}</dt>
-                <dd>
-                    {person.lastUsedAt
-                        ? format.dateTime(new Date(person.lastUsedAt), { dateStyle: "long", timeStyle: "short" })
-                        : t("neverUsed")}
-                </dd>
+                <dd>{person.lastUsedAt ? format.dateTime(new Date(person.lastUsedAt), "tableTime") : t("neverUsed")}</dd>
                 <dt className="text-muted-foreground">{t("role")}</dt>
                 <dd>{person.churchAdministrator ? t("badgeChurchAdministrator") : t("noRole")}</dd>
             </dl>
@@ -239,7 +231,7 @@ function InvitationSection({ churchId, person, canInvite }: StandingProps & { ca
     const [asAdministrator, setAsAdministrator] = useState(false);
     const [cancelling, setCancelling] = useState(false);
     const { invitation } = person;
-    const date = (value: string) => format.dateTime(new Date(value), { dateStyle: "long", timeStyle: "short" });
+    const date = (value: string) => format.dateTime(new Date(value), "tableTime");
 
     const done = (message: string) => {
         toast.success(message);

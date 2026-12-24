@@ -123,7 +123,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
 
     const here = `/invitation/${encodeURIComponent(token)}`;
 
-    const expires = format.dateTime(invitation.expiresAt, { dateStyle: "long", timeStyle: "short" });
+    const expires = format.dateTime(invitation.expiresAt, "tableTime");
     return (
         <Card>
             <CardHeader>

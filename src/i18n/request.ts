@@ -6,6 +6,7 @@ import { ApiError } from "@/lib/api/errors";
 import { type Session, getSession, sessionActor } from "@/lib/auth";
 import { env } from "@/lib/env";
 import { REQUEST_PATH_HEADER } from "@/lib/request-id";
+import { formats } from "./formats";
 import { LOCALE_COOKIE, isLocale } from "./config";
 import { resolveLocale, resolveTimeZone } from "./resolve";
 import { TIME_ZONE_COOKIE } from "./time-zone";
@@ -50,6 +51,7 @@ export default getRequestConfig(async () => {
         }),
         // Same "now" on server and client render (relative times, clocks) — avoids hydration mismatches
         now: new Date(),
+        formats,
         messages: await messagesFor(locale),
     };
 });

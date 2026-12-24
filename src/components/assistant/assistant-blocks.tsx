@@ -143,10 +143,10 @@ function Calendar({ block }: { block: Extract<Block, { type: "calendar" }> }) {
                 {[...block.events.filter((event) => event.date.startsWith(block.month)), ...later].map((event, index) => (
                     <li key={index}>
                         <time dateTime={event.date} className="font-medium">
-                            {format.dateTime(new Date(`${event.date}T12:00:00Z`), {
+                            {format.dateTime(new Date(`${event.date}T12:00:00Z`), "table", {
                                 weekday: "short",
-                                day: "numeric",
-                                month: "short",
+                                // The heading states the year of its own month only
+                                ...(event.date.startsWith(block.month) && { year: undefined }),
                                 timeZone: "UTC",
                             })}
                             {event.time && ` · ${event.time}`}

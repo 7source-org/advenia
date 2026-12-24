@@ -1,6 +1,6 @@
 import type { ChurchImportFailure } from "@/features/church-transfer/schemas";
 import type { RetentionWarningReceipt, DataProtectionContact } from "@/features/privacy/schemas";
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
 import type { ReactElement } from "react";
 import { ActionEmail } from "@/emails/action-email";
 import { AssignmentsEmail } from "@/emails/assignments-email";
@@ -15,6 +15,7 @@ import {
 import type { StandaloneVerse } from "@/features/welcome-phrases/schemas";
 import type { Locale } from "@/i18n/config";
 import { env } from "@/lib/env";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
 
 /** Props of each template. Add a template here + its texts in the "Emails" namespace of every locale. */
@@ -155,21 +156,16 @@ export function assignmentWhen(
         const day = localDay(locale, localDate);
         return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)}`;
     }
-    const format = createFormatter({ locale, timeZone });
+    const format = formatterFor(locale, timeZone);
     const start = new Date(startsAt);
-    const day = format.dateTime(start, { weekday: "long", day: "numeric", month: "long" });
+    const day = format.dateTime(start, "text", { weekday: "long", year: undefined });
     const hours = format.dateTimeRange(start, new Date(endsAt), { hour: "2-digit", minute: "2-digit" });
     return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} · ${hours}`;
 }
 
 /** "Saturday, November 4": a local calendar date in the recipient's language. */
 function localDay(locale: Locale, date: string) {
-    const day = createFormatter({ locale, timeZone: "UTC" }).dateTime(new Date(`${date}T12:00:00Z`), {
-        weekday: "long",
-        day: "numeric",
-        month: "long",
-    });
-    return day;
+    return formatterFor(locale, "UTC").dateTime(new Date(`${date}T12:00:00Z`), "text", { weekday: "long", year: undefined });
 }
 
 /** Builds the subject and body of an e-mail in the recipient's language. */
@@ -581,7 +577,7 @@ export async function buildEmail<T extends EmailTemplate>(template: T, locale: L
         }
         case "church-export-ready": {
             const { church, url, expiresAt, timeZone } = props as EmailTemplates["church-export-ready"];
-            const until = createFormatter({ locale, timeZone }).dateTime(new Date(expiresAt), { dateStyle: "long", timeStyle: "short" });
+            const until = formatterFor(locale, timeZone).dateTime(new Date(expiresAt), "tableTime");
             return {
                 subject: t("churchExportReady.subject", { church }),
                 element: (

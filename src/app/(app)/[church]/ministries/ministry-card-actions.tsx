@@ -134,10 +134,7 @@ function MinistryDeletionBlockedDialog({
                                                 {service.name}
                                             </Link>
                                             <span className="shrink-0 text-muted-foreground">
-                                                {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), {
-                                                    dateStyle: "medium",
-                                                    timeZone: "UTC",
-                                                })}
+                                                {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" })}
                                             </span>
                                         </li>
                                     ))}

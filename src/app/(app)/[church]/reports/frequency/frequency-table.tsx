@@ -62,6 +62,11 @@ function Rate({ value }: { value: number | null }) {
     return <span className="tabular-nums">{format.number(value, { style: "percent", maximumFractionDigits: 1 })}</span>;
 }
 
+function Count({ value }: { value: number }) {
+    const format = useFormatter();
+    return <span className="tabular-nums">{format.number(value)}</span>;
+}
+
 function Header({ column }: { column: "name" | (typeof COUNTS)[number] | (typeof RATES)[number] }) {
     const t = useTranslations("Reports.frequency.columns");
     return t(column);
@@ -72,7 +77,7 @@ const columns: DataTableColumn<FrequencyRow>[] = [
     ...COUNTS.map((count): DataTableColumn<FrequencyRow> => ({
         id: count,
         header: () => <Header column={count} />,
-        cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
+        cell: ({ row }) => <Count value={row.original[count]} />,
     })),
     ...RATES.map((rate): DataTableColumn<FrequencyRow> => ({
         id: rate,
@@ -105,7 +110,9 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
                             {COUNTS.map((count) => (
                                 <div key={count} className="flex justify-between gap-2">
                                     <dt>{t(`frequency.columns.${count}`)}</dt>
-                                    <dd className="text-foreground tabular-nums">{ministry[count]}</dd>
+                                    <dd className="text-foreground">
+                                        <Count value={ministry[count]} />
+                                    </dd>
                                 </div>
                             ))}
                             {RATES.map((rate) => (

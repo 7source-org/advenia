@@ -107,8 +107,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
         declined: "assignmentDeclined",
     } as const;
     const value = (text: string | null | undefined) => text ?? t("notProvided");
-    const date = (date: Date | null | undefined) =>
-        date ? format.dateTime(date, { dateStyle: "long", timeStyle: "short" }) : t("notProvided");
+    const date = (date: Date | null | undefined) => (date ? format.dateTime(date, "tableTime") : t("notProvided"));
     const yes = (flag: boolean) => t(flag ? "yes" : "no");
     const deliveryError = (delivery: { channel: string; error: string | null }) => {
         const reason = delivery.channel === "whatsapp" ? whatsAppDeliveryReason.safeParse(delivery.error) : null;
@@ -129,10 +128,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
             {assignment.service.name}
             {assignment.service.status === "cancelled" && ` (${services("cancelled")})`}
             {" · "}
-            {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
-                dateStyle: "long",
-                timeZone: "UTC",
-            })}
+            {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), "text", { timeZone: "UTC" })}
             {" · "}
             {formatServiceHours(format, services, assignment.service)}
             {" · "}
@@ -152,7 +148,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                         [
                             people("birthDate"),
                             data.identity.birthDate
-                                ? format.dateTime(new Date(`${data.identity.birthDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" })
+                                ? format.dateTime(new Date(`${data.identity.birthDate}T00:00:00Z`), "text", { timeZone: "UTC" })
                                 : t("notProvided"),
                         ],
                         [people("language"), data.identity.language ? localeNames[data.identity.language] : t("notProvided")],
@@ -213,10 +209,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                     )}
                                 </p>
                                 <p className="text-muted-foreground">
-                                    {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
-                                        dateStyle: "long",
-                                        timeZone: "UTC",
-                                    })}
+                                    {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), "text", { timeZone: "UTC" })}
                                     {" · "}
                                     {formatServiceHours(format, services, assignment.service)}
                                 </p>
@@ -230,8 +223,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                 {assignment.confirmationDeadline && (
                                     <p className="text-muted-foreground">
                                         {schedules("confirmBy", {
-                                            date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), {
-                                                dateStyle: "long",
+                                            date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), "text", {
                                                 timeZone: "UTC",
                                             }),
                                         })}
@@ -377,7 +369,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                                     <p key={`${item.assignmentId}:${item.change}`}>
                                         {item.service}
                                         {" · "}
-                                        {formatNotifiedDate(format, item, { dateStyle: "long" }) ?? "—"}
+                                        {formatNotifiedDate(format, item, "text") ?? "—"}
                                         {" · "}
                                         {assignmentRole({
                                             ministry: item.ministry,

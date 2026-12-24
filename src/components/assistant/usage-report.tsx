@@ -44,7 +44,7 @@ export async function UsageReport({ report, path }: { report: ChurchUsageReport 
             title: t("sections.daily"),
             rows: report.daily.map((row) => ({
                 ...row,
-                label: format.dateTime(new Date(`${row.date}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" }),
+                label: format.dateTime(new Date(`${row.date}T00:00:00Z`), "table", { timeZone: "UTC" }),
             })),
         },
         {

@@ -23,7 +23,7 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
     const requesterName = partyName(request.requester, request.requesterAwaitingConsent);
     const recipientName = partyName(request.recipient, request.recipientAwaitingConsent);
     const pending = request.status === "pending";
-    const moment = (date: Date) => format.dateTime(date, { dateStyle: "medium", timeStyle: "short" });
+    const moment = (date: Date) => format.dateTime(date, "tableTime");
     const KindIcon = request.kind === "swap" ? ArrowLeftRightIcon : ForwardIcon;
 
     return (

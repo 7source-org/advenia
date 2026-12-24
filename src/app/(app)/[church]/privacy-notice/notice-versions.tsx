@@ -35,7 +35,7 @@ function Header({ column }: { column: "number" | "publishedAt" | "publishedBy" |
 
 function PublishedAt({ value }: { value: string }) {
     const format = useFormatter();
-    return format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" });
+    return format.dateTime(new Date(value), "tableTime");
 }
 
 function Publisher({ version }: { version: VersionRow }) {

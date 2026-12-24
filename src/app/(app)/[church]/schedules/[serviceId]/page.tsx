@@ -66,7 +66,7 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
                         {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
                     </div>
                     <p className="text-muted-foreground">
-                        {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "full", timeZone: "UTC" })}
+                        {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "text", { weekday: "long", timeZone: "UTC" })}
                         {" · "}
                         {formatServiceHours(format, services, service)}
                     </p>

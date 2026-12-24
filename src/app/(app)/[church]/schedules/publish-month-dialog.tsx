@@ -164,10 +164,7 @@ export function PublishMonthDialog({
                                                 <li key={scheduleId} className="space-y-0.5 p-3 text-sm">
                                                     <p className="font-medium">{service.name}</p>
                                                     <p className="text-muted-foreground">
-                                                        {format.dateTime(localDateOf(service.localDate), {
-                                                            dateStyle: "medium",
-                                                            timeZone: "UTC",
-                                                        })}
+                                                        {format.dateTime(localDateOf(service.localDate), "table", { timeZone: "UTC" })}
                                                         {" · "}
                                                         {formatServiceHours(format, services, service)}
                                                     </p>
@@ -185,8 +182,7 @@ export function PublishMonthDialog({
                                                     {confirmationDeadline && (
                                                         <p className="text-muted-foreground">
                                                             {t("confirmBy", {
-                                                                date: format.dateTime(localDateOf(confirmationDeadline), {
-                                                                    dateStyle: "medium",
+                                                                date: format.dateTime(localDateOf(confirmationDeadline), "table", {
                                                                     timeZone: "UTC",
                                                                 }),
                                                             })}
@@ -219,10 +215,7 @@ export function PublishMonthDialog({
                                             <li key={scheduleId} className="space-y-1 p-3 text-sm">
                                                 <p className="font-medium">{service.name}</p>
                                                 <p className="text-muted-foreground">
-                                                    {format.dateTime(localDateOf(service.localDate), {
-                                                        dateStyle: "medium",
-                                                        timeZone: "UTC",
-                                                    })}
+                                                    {format.dateTime(localDateOf(service.localDate), "table", { timeZone: "UTC" })}
                                                     {" · "}
                                                     {formatServiceHours(format, services, service)}
                                                 </p>

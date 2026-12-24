@@ -40,7 +40,7 @@ function Header({ column }: { column: Column }) {
 
 function DateTime({ value }: { value: Date }) {
     const format = useFormatter();
-    return format.dateTime(value, { dateStyle: "short", timeStyle: "short" });
+    return format.dateTime(value, "tableTime");
 }
 
 function RoleBadge({ role }: { role: UserRow["role"] }) {

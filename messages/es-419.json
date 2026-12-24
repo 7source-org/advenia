@@ -479,7 +479,7 @@
     },
     "DataTable": {
         "empty": "No se encontraron registros.",
-        "page": "Página {current} de {total}",
+        "page": "Página {current, number} de {total, number}",
         "previous": "Anterior",
         "next": "Siguiente"
     },
@@ -2957,7 +2957,7 @@
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Invitados incluidos} other {Invitados no incluidos}}",
             "noMinistries": "Ninguno",
-            "page": "Página {page} de {pages}"
+            "page": "Página {page, number} de {pages, number}"
         },
         "error": "No se pudo generar este reporte",
         "empty": "Nadie para mostrar con estos filtros",
@@ -2976,7 +2976,7 @@
                 "marks": "Observaciones",
                 "status": "Estado"
             },
-            "coverage": "{filled} de {target} cubiertos{vacant, plural, =0 {} one { · # vacante} other { · # vacantes}}{overTarget, plural, =0 {} other { · # sobre la meta}}",
+            "coverage": "{filled, number} de {target, number} cubiertos{vacant, plural, =0 {} one { · # vacante} other { · # vacantes}}{overTarget, plural, =0 {} other { · # sobre la meta}}",
             "empty": "No hay turnos publicados para estos filtros"
         },
         "participation": {
@@ -3011,7 +3011,7 @@
             "totals": "Totales",
             "noRate": "Nadie asignado",
             "positionOf": "Función de {ministry}",
-            "positionFigures": "{filled} de {target} cubiertas",
+            "positionFigures": "{filled, number} de {target, number} cubiertas",
             "noRateMark": "—"
         },
         "withMarks": "{name} ({marks})",

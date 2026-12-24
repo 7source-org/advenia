@@ -43,7 +43,7 @@ function ImportState({ item }: { item: ChurchImport }) {
             <div className="space-y-1">
                 <p className="font-medium">
                     {ended
-                        ? t("failed", { church, date: format.dateTime(item.finishedAt ?? item.createdAt, { dateStyle: "long" }) })
+                        ? t("failed", { church, date: format.dateTime(item.finishedAt ?? item.createdAt, "text") })
                         : t("inProgress", { church })}
                 </p>
                 <p className="text-muted-foreground">

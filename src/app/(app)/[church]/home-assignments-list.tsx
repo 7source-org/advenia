@@ -197,8 +197,7 @@ export function HomeAssignmentsList({
                                                 )}
                                             </div>
                                             <p className="text-sm text-muted-foreground">
-                                                {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), {
-                                                    dateStyle: "long",
+                                                {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), "text", {
                                                     timeZone: "UTC",
                                                 })}
                                                 {" · "}
@@ -212,10 +211,11 @@ export function HomeAssignmentsList({
                                             {assignment.confirmationDeadline && (
                                                 <p className="text-sm text-muted-foreground">
                                                     {schedules("confirmBy", {
-                                                        date: format.dateTime(new Date(`${assignment.confirmationDeadline}T00:00:00Z`), {
-                                                            dateStyle: "long",
-                                                            timeZone: "UTC",
-                                                        }),
+                                                        date: format.dateTime(
+                                                            new Date(`${assignment.confirmationDeadline}T00:00:00Z`),
+                                                            "text",
+                                                            { timeZone: "UTC" },
+                                                        ),
                                                     })}
                                                 </p>
                                             )}

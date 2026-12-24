@@ -452,7 +452,7 @@ function Bubble({ message, name, chat, retryable }: { message: ChatMessage; name
     const [copied, setCopied] = React.useState(false);
     const assistant = message.role === "assistant";
     const author = assistant ? name : t("you");
-    const time = format.dateTime(new Date(message.createdAt), { hour: "numeric", minute: "2-digit" });
+    const time = format.dateTime(new Date(message.createdAt), { timeStyle: "short" });
     const finished = assistant && message.status !== "streaming";
     if (assistant && !message.content && !message.blocks.length && message.status === "streaming") return null;
     return (
@@ -591,7 +591,7 @@ function Composer({
             }}>
             {blocked && (
                 <p role="status" className="mb-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
-                    {t("blocked", { name, time: format.dateTime(new Date(blocked), { dateStyle: "medium", timeStyle: "short" }) })}
+                    {t("blocked", { name, time: format.dateTime(new Date(blocked), "tableTime") })}
                     {chat.support && " " + t("support", { support: chat.support })}
                 </p>
             )}

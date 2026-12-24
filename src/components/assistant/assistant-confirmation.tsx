@@ -81,7 +81,7 @@ export function ConfirmationCard({
                 <>
                     <p className="text-xs text-muted-foreground">
                         {t(`mode.${confirmation.mode}`)}{" "}
-                        {t("until", { time: format.dateTime(new Date(confirmation.expiresAt), { hour: "numeric", minute: "2-digit" }) })}
+                        {t("until", { time: format.dateTime(new Date(confirmation.expiresAt), { timeStyle: "short" }) })}
                     </p>
                     <div className="flex flex-wrap gap-2">
                         {confirmation.mode === "conversation" ? (

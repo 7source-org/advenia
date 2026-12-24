@@ -6,9 +6,8 @@ type T = ReturnType<typeof useTranslations<"Unavailability">>;
 
 // Plain dates and wall-clock hours: formatted as written, never shifted by a time zone
 const plainDate = (format: Format, date: string, weekday: boolean) =>
-    format.dateTime(new Date(`${date}T12:00:00Z`), {
-        day: "numeric",
-        month: "long",
+    format.dateTime(new Date(`${date}T12:00:00Z`), "text", {
+        year: undefined,
         ...(weekday && { weekday: "long" }),
         timeZone: "UTC",
     });

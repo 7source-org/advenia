@@ -1,4 +1,5 @@
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
@@ -44,7 +45,7 @@ export async function confirmQuoted({ actor, setting }: Destination, notificatio
     const { access, locale, timeZone, identity } = setting;
     const messages = await messagesFor(locale);
     const t = createTranslator({ locale, messages, namespace: "AssistantWhatsApp.quote" });
-    const format = createFormatter({ locale, timeZone });
+    const format = formatterFor(locale, timeZone);
     const notification = await db.notification.findFirst({
         where: { id: notificationId, churchId: access.churchId },
         select: { content: true, createdAt: true },
@@ -65,8 +66,7 @@ export async function confirmQuoted({ actor, setting }: Destination, notificatio
         [
             entry.service,
             [entry.ministry, entry.position].filter(Boolean).join(" · "),
-            entry.startsAt &&
-                format.dateTime(new Date(entry.startsAt), { dateStyle: "medium", timeStyle: "short", timeZone: entry.timeZone }),
+            entry.startsAt && format.dateTime(new Date(entry.startsAt), "tableTime", { timeZone: entry.timeZone }),
         ]
             .filter(Boolean)
             .join(" — ");

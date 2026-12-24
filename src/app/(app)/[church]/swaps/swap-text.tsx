@@ -13,7 +13,7 @@ export function useAssignmentLine() {
     const services = useTranslations("Services");
     const format = useFormatter();
     return ({ positionName, service }: AssignmentLine) => {
-        const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+        const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" });
         // The dot stays with the text before it: a second line never starts with one
         return [service.name, date, formatServiceHours(format, services, service), positionName ?? t("defaultPosition")].join("\u00a0· ");
     };

@@ -29,8 +29,7 @@ function DataTab({ person, country }: { person: PersonView; country: string }) {
     const t = useTranslations("People");
     const format = useFormatter();
     // A calendar date: shown as written, whatever the reader's time zone
-    const birthDate =
-        person.birthDate && format.dateTime(new Date(`${person.birthDate}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" });
+    const birthDate = person.birthDate && format.dateTime(new Date(`${person.birthDate}T00:00:00Z`), "text", { timeZone: "UTC" });
     const hasContact = person.phone || person.email;
     // Omitted for a Ministry leader outside their Ministries' people
     const contactsHidden = person.phone === undefined && person.email === undefined;
@@ -76,7 +75,7 @@ function DataTab({ person, country }: { person: PersonView; country: string }) {
                     {person.language !== undefined && (
                         <Fact label={t("language")}>{person.language ? localeNames[person.language] : t("churchLanguage")}</Fact>
                     )}
-                    <Fact label={t("registeredAt")}>{format.dateTime(new Date(person.createdAt), { dateStyle: "long" })}</Fact>
+                    <Fact label={t("registeredAt")}>{format.dateTime(new Date(person.createdAt), "text")}</Fact>
                     {person.notes !== undefined && <Fact label={t("notes")}>{person.notes ?? t("nothing")}</Fact>}
                 </dl>
             </section>

@@ -22,7 +22,7 @@ function Header({ column }: { column: Column }) {
 
 function When({ entry }: { entry: DeliveryLogEntry }) {
     const format = useFormatter();
-    return <span className="whitespace-nowrap">{format.dateTime(entry.createdAt, { dateStyle: "short", timeStyle: "short" })}</span>;
+    return <span className="whitespace-nowrap">{format.dateTime(entry.createdAt, "tableTime")}</span>;
 }
 
 /** Who it went to: the Person by name ("Removed person" once gone), or their Guardian; the address to those who may read it. */
@@ -79,7 +79,7 @@ function Assignments({ entry }: { entry: DeliveryLogEntry }) {
         <ul className="flex flex-col gap-0.5 text-sm">
             {entry.assignments.map((item) => (
                 <li key={`${item.assignmentId}:${item.change}`}>
-                    {formatNotifiedDate(format, item, { dateStyle: "short" }) ?? "—"}
+                    {formatNotifiedDate(format, item, "table") ?? "—"}
                     {" · "}
                     {assignmentRole(item)}
                 </li>

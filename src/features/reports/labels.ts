@@ -1,6 +1,7 @@
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
 import type { Locale } from "@/i18n/config";
 import { fullDate } from "@/i18n/full-date";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
 import type { AssignmentHistoryStatus, ReportKind, ScheduledAssignment, ScheduledPosition, SwapHistoryRow } from "./schemas";
 
@@ -12,18 +13,17 @@ export async function reportLabels(locale: Locale) {
     const t = createTranslator({ locale, messages: await messagesFor(locale) });
     // Local dates and times carry no zone: written at their wall time. The full year, since a printed or forwarded file
     // may be read years later.
-    const format = createFormatter({ locale, timeZone: "UTC" });
-    const dayMonthYear = { day: "2-digit", month: "2-digit", year: "numeric" } as const;
+    const format = formatterFor(locale, "UTC");
     return {
         locale,
         /** A local date (`YYYY-MM-DD`) written out, as a file's heading states its period */
-        longDate: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), { day: "numeric", month: "long", year: "numeric" }),
+        longDate: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), "text"),
         /** A local date (`YYYY-MM-DD`) with its weekday, opening a line: "Saturday, June 10, 2028" */
         weekdayDate: (date: string) => fullDate(format, locale, date),
-        /** A local date (`YYYY-MM-DD`) in a table cell, in the viewer's order */
-        date: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), dayMonthYear),
-        /** A local date and time (`YYYY-MM-DDTHH:mm`) in a table cell, in the viewer's order */
-        dateTime: (local: string) => format.dateTime(new Date(`${local}:00Z`), { ...dayMonthYear, hour: "2-digit", minute: "2-digit" }),
+        /** A local date (`YYYY-MM-DD`) in a table cell */
+        date: (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), "table"),
+        /** A local date and time (`YYYY-MM-DDTHH:mm`) in a table cell */
+        dateTime: (local: string) => format.dateTime(new Date(`${local}:00Z`), "tableTime"),
         number: (value: number) => format.number(value, { maximumFractionDigits: 1 }),
         page: (page: number, pages: number) => t("Reports.file.page", { page, pages }),
         noRate: t("Reports.frequency.noRateMark"),

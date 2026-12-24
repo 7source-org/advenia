@@ -34,7 +34,7 @@ export function AuthorizationState({ destination }: { destination: Destination }
     // A recorded authorization carries the day the administrator entered (stored at UTC midnight); one given through
     // Advenia is an instant, shown in the reader's time zone
     const recorded = destination.grantedBy === "administrator";
-    const date = format.dateTime(new Date(destination.authorizedAt), { dateStyle: "long", ...(recorded && { timeZone: "UTC" }) });
+    const date = format.dateTime(new Date(destination.authorizedAt), "text", recorded ? { timeZone: "UTC" } : {});
     return <Badge>{t(recorded ? "recordedOn" : "authorizedOn", { date })}</Badge>;
 }
 

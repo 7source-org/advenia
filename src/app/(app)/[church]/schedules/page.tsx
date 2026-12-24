@@ -160,7 +160,7 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
                                     {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
                                 </div>
                                 <p className="text-sm text-muted-foreground">
-                                    {format.dateTime(date(service.localDate), { dateStyle: "long", timeZone: "UTC" })}
+                                    {format.dateTime(date(service.localDate), "text", { timeZone: "UTC" })}
                                     {" · "}
                                     {formatServiceHours(format, services, service)}
                                 </p>

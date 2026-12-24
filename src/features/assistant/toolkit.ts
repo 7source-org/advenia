@@ -90,15 +90,14 @@ export const validation = ((key: string) => key) as unknown as ReturnType<typeof
 
 export const today = (c: ToolContext) => Temporal.Now.plainDateISO(c.church.church.timeZone);
 export const thisMonth = (c: ToolContext) => today(c).toPlainYearMonth().toString();
-export const day = (c: ToolContext, date: string) =>
-    c.format.dateTime(new Date(`${date}T12:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
+export const day = (c: ToolContext, date: string) => c.format.dateTime(new Date(`${date}T12:00:00Z`), "table", { timeZone: "UTC" });
 export const manages = (c: ToolContext) => can(c.church, "church:manage-schedules");
 /** A month written out in the Person's language ("December 2028"). */
 export const monthName = (c: ToolContext, value: string) =>
     c.format.dateTime(new Date(`${value}-15T12:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" });
 /** A local time of day ("HH:MM") as the Person's language writes it. */
 export const hour = (c: ToolContext, value: string) =>
-    c.format.dateTime(new Date(`1970-01-01T${value}:00Z`), { hour: "numeric", minute: "2-digit", timeZone: "UTC" });
+    c.format.dateTime(new Date(`1970-01-01T${value}:00Z`), { timeStyle: "short", timeZone: "UTC" });
 export const hours = (c: ToolContext, start: string, end: string) => `${hour(c, start)}–${hour(c, end)}`;
 /** A value in a confirmation's summary, as the Person reads it. */
 export function shown(c: ToolContext, value: unknown): string {

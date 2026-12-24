@@ -62,7 +62,7 @@ function DateCell({ value, fallback }: { value: Date | null; fallback?: "never" 
     const t = useTranslations("ApiKeys");
     const format = useFormatter();
     if (!value) return <span className="text-muted-foreground">{fallback ? t(fallback) : "—"}</span>;
-    return format.dateTime(value, { dateStyle: "medium" });
+    return format.dateTime(value, "table");
 }
 
 function RevokeButton({ id, name }: { id: string; name: string | null }) {

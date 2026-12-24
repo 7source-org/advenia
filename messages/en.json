@@ -479,7 +479,7 @@
     },
     "DataTable": {
         "empty": "No records found.",
-        "page": "Page {current} of {total}",
+        "page": "Page {current, number} of {total, number}",
         "previous": "Previous",
         "next": "Next"
     },
@@ -2957,7 +2957,7 @@
             "filter": "{name}: {value}",
             "guests": "{included, select, true {Guests included} other {Guests left out}}",
             "noMinistries": "None",
-            "page": "Page {page} of {pages}"
+            "page": "Page {page, number} of {pages, number}"
         },
         "error": "This Report could not be generated",
         "empty": "Nobody to show for these filters",
@@ -2976,7 +2976,7 @@
                 "marks": "Notes",
                 "status": "Status"
             },
-            "coverage": "{filled} of {target} filled{vacant, plural, =0 {} other { · # vacant}}{overTarget, plural, =0 {} other { · # over target}}",
+            "coverage": "{filled, number} of {target, number} filled{vacant, plural, =0 {} other { · # vacant}}{overTarget, plural, =0 {} other { · # over target}}",
             "empty": "No Published Schedules for these filters"
         },
         "participation": {
@@ -3011,7 +3011,7 @@
             "totals": "Totals",
             "noRate": "No one assigned",
             "positionOf": "Position of {ministry}",
-            "positionFigures": "{filled} of {target} filled",
+            "positionFigures": "{filled, number} of {target, number} filled",
             "noRateMark": "—"
         },
         "withMarks": "{name} ({marks})",

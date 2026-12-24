@@ -96,6 +96,14 @@ describe("Private reads in the browser", () => {
     });
 });
 
+describe("Dates", () => {
+    // A formatter made without the three formats would print a raw date instead of failing
+    it("are written outside pages by formatterFor, which knows the three formats", () => {
+        const using = filesUnder("src", /\.tsx?$/).filter((file) => /createFormatter\(/.test(read(file)));
+        expect(using).toEqual(["src/i18n/formats.ts"]);
+    });
+});
+
 describe("API-first", () => {
     it("finds the v1 API routes", () => {
         expect(apiRoutes.length).toBeGreaterThan(0);

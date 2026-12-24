@@ -93,7 +93,7 @@ export default async function Page({
                         {month.incomplete && <p>{usage("incompleteNotice")}</p>}
                         {month.suspendedUntil && (
                             <p role="status" className="font-medium">
-                                {usage("suspendedUntil", { date: format.dateTime(new Date(month.suspendedUntil), { dateStyle: "long" }) })}
+                                {usage("suspendedUntil", { date: format.dateTime(new Date(month.suspendedUntil), "text") })}
                             </p>
                         )}
                         <Link

@@ -9,13 +9,14 @@ type Formatter = ReturnType<typeof useFormatter>;
 export function formatNotifiedDate(
     format: Formatter,
     item: { startsAt: string | null; localDate?: string; timeZone: string },
-    options: Omit<DateTimeFormatOptions, "timeZone">,
+    name: "table" | "text",
+    options?: Omit<DateTimeFormatOptions, "timeZone">,
 ): string | null {
     if (item.startsAt) {
-        return format.dateTime(new Date(item.startsAt), { ...options, timeZone: item.timeZone });
+        return format.dateTime(new Date(item.startsAt), name, { ...options, timeZone: item.timeZone });
     }
     if (item.localDate) {
-        return format.dateTime(new Date(`${item.localDate}T12:00:00Z`), { ...options, timeZone: "UTC" });
+        return format.dateTime(new Date(`${item.localDate}T12:00:00Z`), name, { ...options, timeZone: "UTC" });
     }
     return null;
 }

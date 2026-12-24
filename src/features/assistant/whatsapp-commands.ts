@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Source } from "./whatsapp-routing";
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
 import { env } from "@/lib/env";
 import { approveConfirmation, rejectConfirmation, confirmationsById, listConfirmations, getConfirmation } from "./confirmations";
@@ -11,7 +12,7 @@ import { normalize } from "./screening";
 
 type Approval = Awaited<ReturnType<typeof getConfirmation>>;
 export async function privateCommands({ actor, setting: { locale, timeZone, access } }: Destination) {
-    const format = createFormatter({ locale, timeZone });
+    const format = formatterFor(locale, timeZone);
     const messages = await messagesFor(locale);
     const t = createTranslator({ messages, locale, namespace: "AssistantWhatsApp" });
     const tasks = createTranslator({ messages, locale, namespace: "AssistantTasks" });
@@ -71,15 +72,7 @@ export async function privateCommands({ actor, setting: { locale, timeZone, acce
                     return [
                         b.title,
                         ...b.events.map((e) =>
-                            [
-                                format.dateTime(new Date(e.date + "T12:00:00Z"), {
-                                    dateStyle: "medium",
-                                    timeZone: "UTC",
-                                }),
-                                e.time,
-                                e.label,
-                                e.detail,
-                            ]
+                            [format.dateTime(new Date(e.date + "T12:00:00Z"), "table", { timeZone: "UTC" }), e.time, e.label, e.detail]
                                 .filter(Boolean)
                                 .join(" · "),
                         ),

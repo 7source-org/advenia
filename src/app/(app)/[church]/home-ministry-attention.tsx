@@ -95,7 +95,7 @@ async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug:
                             <div className="min-w-0 space-y-1.5">
                                 <p className="font-medium">{service.name}</p>
                                 <p className="text-sm text-muted-foreground">
-                                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" })}
+                                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" })}
                                     {" · "}
                                     {formatServiceHours(format, services, service)}
                                 </p>

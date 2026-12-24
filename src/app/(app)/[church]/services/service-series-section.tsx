@@ -24,7 +24,7 @@ export async function ServiceSeriesSection({
     canManage: boolean;
 }) {
     const [t, format] = await Promise.all([getTranslations("Services"), getFormatter()]);
-    const formatDate = (value: string) => format.dateTime(new Date(`${value}T00:00:00Z`), { dateStyle: "long", timeZone: "UTC" });
+    const formatDate = (value: string) => format.dateTime(new Date(`${value}T00:00:00Z`), "text", { timeZone: "UTC" });
     const weekdays = Array.from({ length: 7 }, (_, day) => ({
         value: day + 1,
         label: format.dateTime(new Date(Date.UTC(2027, 0, 4 + day)), { weekday: "long", timeZone: "UTC" }),

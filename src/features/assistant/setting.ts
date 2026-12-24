@@ -1,9 +1,10 @@
-import { createFormatter, createTranslator } from "next-intl";
+import { createTranslator } from "next-intl";
 import type { Actor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { isLocale } from "@/i18n/config";
+import { formatterFor } from "@/i18n/formats";
 import { messagesFor } from "@/i18n/messages";
 import { resolveChurchContext } from "@/features/churches/service";
 import { churchIdentity, getAssistantAccess, privateLinks } from "./access";
@@ -60,7 +61,7 @@ export async function toolContext(actor: Actor, setting: Setting, request: strin
         timeZone,
         request,
         t: (key, values) => t(key as Parameters<typeof t>[0], values),
-        format: createFormatter({ locale, timeZone }),
+        format: formatterFor(locale, timeZone),
         mode: (operation) => effectiveMode(identity.policies, operation),
     };
 }
