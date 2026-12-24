@@ -910,8 +910,9 @@ test("a long conversation is read back while a reply arrives, and nothing of the
                 [157, 57],
                 [57, 1],
             ] as const) {
-                // What is the oldest here now, whatever the replies above moved
+                // The last reply still moves the oldest ones out when the messages are read again after it
                 const oldest = log.getByRole("article").first();
+                await expect(oldest).toContainText(`Message ${from}.`);
                 await oldest.scrollIntoViewIfNeeded();
                 await earlier.scrollIntoViewIfNeeded();
                 const text = (await oldest.innerText()).match(/Message \d+\./)![0];
