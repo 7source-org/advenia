@@ -10,36 +10,19 @@ import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import type { MinistryAppearance } from "@/features/ministries/schemas";
-import type { Conflict } from "@/features/schedules/schemas";
-import type { SwapAcceptBlocker, SwapAssignmentSnapshot, SwapKind } from "@/features/swaps/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import type { ReceivedSwapItem, SentSwapItem } from "./home-items";
 import { MinistryTile } from "./ministries/ministry-appearance";
 import { MyConflictList } from "./schedules/conflict-list";
 import { formatServiceHours } from "./services/format-service-hours";
+import type { AssignmentLine } from "./swaps/assignment-line";
 import { acceptSwapAction, refuseSwapAction, withdrawSwapAction } from "./swaps/actions";
-
-export type HomeSwapCardItem = {
-    id: string;
-    kind: SwapKind;
-    ministry: MinistryAppearance;
-    requesterName: string | null;
-    recipientName: string | null;
-    requesterAssignment: SwapAssignmentSnapshot;
-    targetAssignment: SwapAssignmentSnapshot | null;
-    reason: string | null;
-    canAccept: boolean;
-    canRefuse: boolean;
-    canWithdraw: boolean;
-    acceptBlocker: SwapAcceptBlocker | null;
-    conflicts: Conflict[];
-};
 
 function shortDate(format: ReturnType<typeof useFormatter>, localDate: string) {
     return format.dateTime(new Date(`${localDate}T00:00:00Z`), { dateStyle: "medium", timeZone: "UTC" });
 }
 
-function AssignmentSummary({ assignment }: { assignment: SwapAssignmentSnapshot }) {
+function AssignmentSummary({ assignment }: { assignment: AssignmentLine }) {
     const format = useFormatter();
     const services = useTranslations("Services");
     const details = `${shortDate(format, assignment.service.localDate)} · ${formatServiceHours(format, services, assignment.service)}${assignment.positionName ? ` · ${assignment.positionName}` : ""}`;
@@ -47,7 +30,7 @@ function AssignmentSummary({ assignment }: { assignment: SwapAssignmentSnapshot 
     return <span className="font-medium text-foreground">{label}</span>;
 }
 
-function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: HomeSwapCardItem }) {
+function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: ReceivedSwapItem }) {
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
     const router = useRouter();
@@ -172,7 +155,7 @@ export function HomeReceivedSwaps({
 }: {
     churchId: string;
     churchSlug: string;
-    items: HomeSwapCardItem[];
+    items: ReceivedSwapItem[];
     hasMore: boolean;
 }) {
     const t = useTranslations("ChurchHome");
@@ -202,7 +185,7 @@ export function HomeReceivedSwaps({
     );
 }
 
-function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: HomeSwapCardItem }) {
+function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: SentSwapItem }) {
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
     const format = useFormatter();
@@ -210,7 +193,7 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
     const call = useServerAction();
     const withdrawConfirm = useConfirmDialog();
     const recipientLabel = item.recipientName ?? swaps("nameUnavailable");
-    const sentDetails = `${item.ministry.name} · ${item.requesterAssignment.service.name} (${shortDate(format, item.requesterAssignment.service.localDate)})`;
+    const sentDetails = `${item.ministry.name} · ${item.service.name} (${shortDate(format, item.service.localDate)})`;
 
     return (
         <li className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
@@ -268,7 +251,7 @@ export function HomeSentSwaps({
 }: {
     churchId: string;
     churchSlug: string;
-    items: HomeSwapCardItem[];
+    items: SentSwapItem[];
     hasMore: boolean;
 }) {
     const t = useTranslations("ChurchHome");

@@ -3,17 +3,16 @@ import { getTranslations } from "next-intl/server";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { OwnConsentActions } from "@/components/privacy/own-consent-actions";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import type { HomeSwapRequest } from "@/features/home/schemas";
 import { getChurchHome } from "@/features/home/service";
-import type { MyAssignment } from "@/features/schedules/schemas";
 import { opensUnifiedSchedule } from "@/features/schedules/unified-access";
 import { requireSession } from "@/lib/auth";
 import { currentChurch } from "./current-church";
-import { type HomeAssignmentCardItem, HomeAssignmentsList } from "./home-assignments-list";
+import { HomeAssignmentsList } from "./home-assignments-list";
 import { HomeChurchAttention } from "./home-church-attention";
 import { HomeMinistryAttentionSection } from "./home-ministry-attention";
 import { HomeNextServiceCard } from "./home-next-service-card";
-import { HomeReceivedSwaps, HomeSentSwaps, type HomeSwapCardItem } from "./home-swap-cards";
+import { toAssignmentCardItem, toReceivedSwapItem, toSentSwapItem } from "./home-items";
+import { HomeReceivedSwaps, HomeSentSwaps } from "./home-swap-cards";
 
 type ChurchPageProps = {
     params: Promise<{ church: string }>;
@@ -22,56 +21,6 @@ type ChurchPageProps = {
 export async function generateMetadata({ params }: ChurchPageProps): Promise<Metadata> {
     const { church } = await currentChurch((await params).church);
     return { title: church.name };
-}
-
-function toSwapCardItem(swap: HomeSwapRequest): HomeSwapCardItem {
-    return {
-        id: swap.id,
-        kind: swap.kind,
-        ministry: swap.ministry,
-        requesterName: swap.requester?.name ?? null,
-        recipientName: swap.recipient?.name ?? null,
-        requesterAssignment: swap.requesterAssignment,
-        targetAssignment: swap.targetAssignment,
-        reason: swap.reason ?? null,
-        canAccept: swap.canAccept,
-        canRefuse: swap.canRefuse,
-        canWithdraw: swap.canWithdraw,
-        acceptBlocker: swap.acceptBlocker,
-        conflicts: swap.conflicts ?? [],
-    };
-}
-
-function toAssignmentCardItem(assignment: MyAssignment): HomeAssignmentCardItem {
-    return {
-        id: assignment.id,
-        scheduleId: assignment.scheduleId,
-        publishedAt: assignment.publishedAt.toISOString(),
-        positionId: assignment.positionId,
-        positionName: assignment.positionName,
-        status: assignment.status,
-        confirmationDeadline: assignment.confirmationDeadline,
-        urgencyBadge: assignment.urgencyBadge,
-        needsResponse: assignment.needsResponse,
-        canConfirm: assignment.canConfirm,
-        canDecline: assignment.canDecline,
-        canInitiateSwap: assignment.canInitiateSwap,
-        swapBlocker: assignment.swapBlocker,
-        service: {
-            id: assignment.service.id,
-            name: assignment.service.name,
-            localDate: assignment.service.localDate,
-            startTime: assignment.service.startTime,
-            endTime: assignment.service.endTime,
-            endsNextDay: assignment.service.endsNextDay,
-            timeZone: assignment.service.timeZone,
-            status: assignment.service.status,
-            timeStatus: assignment.service.timeStatus,
-        },
-        ministry: assignment.ministry,
-        conflicts: assignment.conflicts,
-        pendingSwap: assignment.pendingSwap ? { id: assignment.pendingSwap.id, kind: assignment.pendingSwap.kind } : null,
-    };
 }
 
 /** Unified Church Home: Variant C ("Foco e Ritmo") single-column surface layout backed by `getChurchHome`. */
@@ -137,7 +86,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                         <HomeReceivedSwaps
                             churchId={church.id}
                             churchSlug={church.slug}
-                            items={personal.receivedSwaps.items.map(toSwapCardItem)}
+                            items={personal.receivedSwaps.items.map(toReceivedSwapItem)}
                             hasMore={personal.receivedSwaps.hasMore}
                         />
 
@@ -153,7 +102,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                         <HomeSentSwaps
                             churchId={church.id}
                             churchSlug={church.slug}
-                            items={personal.sentSwaps.items.map(toSwapCardItem)}
+                            items={personal.sentSwaps.items.map(toSentSwapItem)}
                             hasMore={personal.sentSwaps.hasMore}
                         />
                     </div>

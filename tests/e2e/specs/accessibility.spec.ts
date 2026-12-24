@@ -605,7 +605,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.goto(`/${church.slug}/swaps`);
             await expect(page.getByRole("heading", { level: 2, name: "Alice A11y → Bob A11y" })).toBeVisible();
             await expectAccessible(page, { label: "Swaps split view" });
-            await page.getByRole("button", { name: "New request" }).click();
+            await page.getByRole("link", { name: "New request" }).click();
             await expect(page.getByRole("heading", { level: 1, name: "New Swap or Handover request" })).toBeVisible();
             await page.getByRole("button", { name: "Handover", exact: true }).click();
             await expect(page.getByRole("button", { name: "Bob A11y", exact: true })).toBeVisible();

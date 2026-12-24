@@ -113,7 +113,7 @@ test("proposes a Swap and a Handover from /<church>/swaps and inspects the split
         await expect(alicePage.getByText("No Swap or Handover requests here yet.")).toBeVisible();
 
         // Propose a Swap via inline 2-column Composer
-        await alicePage.getByRole("button", { name: "New request" }).click();
+        await alicePage.getByRole("link", { name: "New request" }).click();
         await expect(alicePage.getByRole("heading", { level: 1, name: "New Swap or Handover request" })).toBeVisible();
         await alicePage.getByRole("button", { name: /Bob Swap/ }).click();
         await alicePage.getByLabel("Reason (optional)").fill("Out of town that Sabbath");
@@ -136,7 +136,7 @@ test("proposes a Swap and a Handover from /<church>/swaps and inspects the split
         await expect(bobPage.getByText("Out of town that Sabbath")).toBeVisible();
 
         // Alice proposes a Handover for her remaining Assignment (Sabbath week 3 -> Carol)
-        await alicePage.getByRole("button", { name: "New request" }).click();
+        await alicePage.getByRole("link", { name: "New request" }).click();
         await alicePage.getByRole("button", { name: "Handover", exact: true }).click();
         await alicePage.getByRole("button", { name: "Carol Swap", exact: true }).click();
         await alicePage.getByRole("button", { name: "Send request" }).click();
@@ -395,6 +395,80 @@ test("a stale link says what is not available and selects nothing else", async (
     }
 });
 
+test("follows the address with the composer open, and sends no reason of a request that is not open", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const send = async (from: typeof f.alice, data: object) => {
+            const response = await from.context.request.post(`${f.base}/swaps`, { data });
+            expect(response.status()).toBe(201);
+            return (await response.json()) as { id: string };
+        };
+        const handover = await send(f.alice, {
+            kind: "handover",
+            requesterAssignmentId: f.aliceAssign1.id,
+            requesterSchedulePublishedAt: f.s1.schedule.publishedAt,
+            recipientPersonId: f.carolId,
+            reason: "Planted reason sent",
+        });
+        const received = await send(f.bob, {
+            kind: "swap",
+            requesterAssignmentId: f.bobAssign2.id,
+            requesterSchedulePublishedAt: f.s2.schedule.publishedAt,
+            targetAssignmentId: f.aliceAssign3.id,
+            targetSchedulePublishedAt: f.s3.schedule.publishedAt,
+            reason: "Planted reason received",
+        });
+        const swaps = `/${f.church.slug}/swaps`;
+
+        // The page carries the reason of the request that is open, and of no other
+        const html = async (path: string) => (await f.alice.context.request.get(path)).text();
+        const open = await html(`${swaps}?request=${received.id}`);
+        expect(open).toContain("Planted reason received");
+        expect(open).not.toContain("Planted reason sent");
+        const composer = await html(`${swaps}?new=1`);
+        expect(composer).toContain("New Swap or Handover request");
+        expect(composer).not.toContain("Planted reason");
+        // The Home shows the reason of a request received, never of one sent
+        const home = await html(`/${f.church.slug}`);
+        expect(home).toContain("Planted reason received");
+        expect(home).not.toContain("Planted reason sent");
+
+        // The bell opens the request over the composer
+        await expect
+            .poll(async () =>
+                (await (await f.alice.context.request.get("/api/v1/me/notifications?unread=true")).json()).data.map(
+                    ({ kind }: { kind: string }) => kind,
+                ),
+            )
+            .toContain("swapRequested");
+        const page = await f.alice.context.newPage();
+        const composerTitle = page.getByRole("heading", { level: 1, name: "New Swap or Handover request" });
+        await page.goto(`${swaps}?new=1`);
+        await expect(composerTitle).toBeVisible();
+        await page.getByRole("button", { name: /Notifications, \d+ unread/ }).click();
+        await page.getByRole("menuitem", { name: /Swap request received/ }).click();
+        await expect(page).toHaveURL(new RegExp(`/swaps\\?request=${received.id}$`));
+        await expect(page.getByRole("heading", { level: 2, name: "Bob Swap → Alice Swap" })).toBeVisible();
+        await expect(composerTitle).toHaveCount(0);
+
+        // So does the menu, with the list
+        await page.goto(`${swaps}?new=1`);
+        await expect(composerTitle).toBeVisible();
+        await page.getByRole("link", { name: "Swaps and handovers", exact: true }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "Swaps and handovers" })).toBeVisible();
+        await expect(page.getByRole("link", { name: /Alice Swap → Carol Swap/ })).toHaveAttribute(
+            "href",
+            `${swaps}?request=${handover.id}`,
+        );
+    } finally {
+        await f.close();
+    }
+});
+
 test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ request, browser, baseURL }) => {
     const f = await setupSwapChurch(request, browser, baseURL!);
     try {
@@ -545,7 +619,7 @@ test("keeps a request being written without connection and after the browser dro
     try {
         const page = await f.alice.context.newPage();
         await page.goto(`/${f.church.slug}/swaps`);
-        await page.getByRole("button", { name: "New request" }).click();
+        await page.getByRole("link", { name: "New request" }).click();
         await page.getByRole("button", { name: /Bob Swap/ }).click();
         const reason = page.getByLabel("Reason (optional)");
         await reason.fill("Out of town that Sabbath");
@@ -596,7 +670,7 @@ test("shows non-blocking own incoming Conflict warnings in the Composer and deta
         // Composer shows Conflict badge on Bob and non-blocking warning in preview, never on Handover
         const alicePage = await f.alice.context.newPage();
         await alicePage.goto(`/${f.church.slug}/swaps`);
-        await alicePage.getByRole("button", { name: "New request" }).click();
+        await alicePage.getByRole("link", { name: "New request" }).click();
         await expect(alicePage.getByText("Your conflict", { exact: true })).toBeVisible();
         await alicePage.getByRole("button", { name: /Bob Swap/ }).click();
         await expect(alicePage.getByText("Your conflicts for this Service")).toBeVisible();
@@ -852,7 +926,7 @@ test("leadership view: Ministry leader, Church administrator and Instance admini
         await page.goto(`/${f.church.slug}/swaps`);
         await expect(page.getByText("All Church", { exact: true })).toBeVisible();
         await expect(page.getByRole("link", { name: "My requests" })).toHaveCount(0);
-        await expect(page.getByRole("button", { name: "New request" })).toHaveCount(0);
+        await expect(page.getByRole("link", { name: "New request" })).toHaveCount(0);
         await expect(page.getByText("Read-only (leadership)")).toBeVisible();
         await expect(page.getByText(soundReason)).toHaveCount(0);
         await expect(page.getByText(musicReason)).toHaveCount(0);

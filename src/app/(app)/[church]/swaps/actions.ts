@@ -7,6 +7,7 @@ import { type CreateSwapInput, createSwapSchema, swapChurchParams, swapOptionsQu
 import { acceptSwap, createSwap, getSwapOptions, refuseSwap, withdrawSwap } from "@/features/swaps/service";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
+import { toComposerOptions } from "./composer-data";
 
 function refreshSwaps(slug: string) {
     revalidatePath(`/${slug}`);
@@ -18,7 +19,7 @@ export async function loadSwapOptionsAction(churchId: string, assignmentId: stri
     return runAction(async () => {
         const { id } = swapChurchParams.parse({ id: churchId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        return getSwapOptions(context, swapOptionsQuery.parse({ assignmentId }));
+        return toComposerOptions(await getSwapOptions(context, swapOptionsQuery.parse({ assignmentId })));
     });
 }
 
@@ -27,9 +28,9 @@ export async function createSwapAction(churchId: string, input: CreateSwapInput)
         const { id } = swapChurchParams.parse({ id: churchId });
         const context = await resolveChurchContext(await requireActor(), { id });
         const parsed = createSwapSchema(await getTranslations("Validation")).parse(input);
-        const created = await createSwap(context, parsed);
+        const { id: swapId } = await createSwap(context, parsed);
         refreshSwaps(context.church.slug);
-        return created;
+        return { id: swapId };
     });
 }
 
@@ -37,9 +38,8 @@ export async function acceptSwapAction(churchId: string, swapId: string) {
     return runAction(async () => {
         const { id, swapId: parsedSwapId } = swapParams.parse({ id: churchId, swapId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const updated = await acceptSwap(context, parsedSwapId);
+        await acceptSwap(context, parsedSwapId);
         refreshSwaps(context.church.slug);
-        return updated;
     });
 }
 
@@ -47,9 +47,8 @@ export async function refuseSwapAction(churchId: string, swapId: string) {
     return runAction(async () => {
         const { id, swapId: parsedSwapId } = swapParams.parse({ id: churchId, swapId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const updated = await refuseSwap(context, parsedSwapId);
+        await refuseSwap(context, parsedSwapId);
         refreshSwaps(context.church.slug);
-        return updated;
     });
 }
 
@@ -57,8 +56,7 @@ export async function withdrawSwapAction(churchId: string, swapId: string) {
     return runAction(async () => {
         const { id, swapId: parsedSwapId } = swapParams.parse({ id: churchId, swapId });
         const context = await resolveChurchContext(await requireActor(), { id });
-        const updated = await withdrawSwap(context, parsedSwapId);
+        await withdrawSwap(context, parsedSwapId);
         refreshSwaps(context.church.slug);
-        return updated;
     });
 }

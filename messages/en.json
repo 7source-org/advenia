@@ -2612,6 +2612,7 @@
         "nothingToOffer": "You have no Assignment that can be swapped or handed over now.",
         "chooseAssignment": "Choose an Assignment",
         "chooseAssignmentFirst": "Choose your Assignment to see who you can ask.",
+        "you": "You",
         "removedPerson": "Removed person",
         "partiesPair": "{requester} → {recipient}",
         "defaultPosition": "General",

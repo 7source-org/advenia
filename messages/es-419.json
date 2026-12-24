@@ -2612,6 +2612,7 @@
         "nothingToOffer": "No tienes ninguna asignación que se pueda cambiar o traspasar ahora.",
         "chooseAssignment": "Elige una asignación",
         "chooseAssignmentFirst": "Elige tu asignación para ver a quién puedes pedírselo.",
+        "you": "Tú",
         "removedPerson": "Persona eliminada",
         "partiesPair": "{requester} → {recipient}",
         "defaultPosition": "General",

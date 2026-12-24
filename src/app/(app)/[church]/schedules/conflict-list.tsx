@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
 import type { Conflict, ScheduleConflict } from "@/features/schedules/schemas";
 import type { Unavailability } from "@/features/unavailability/schemas";
+import type { OwnConflict } from "./own-conflict";
 
 /** The Unavailabilities behind the Conflicts the reader may read, by id (the rest show their kind alone). */
 export type ConflictDetails = Record<string, Unavailability>;
@@ -81,7 +82,7 @@ export function ScheduleConflictList({ items, details }: { items: readonly Sched
 }
 
 /** The person's own Conflicts on an Assignment of theirs (the Home): "you are unavailable then", "you are also serving…". */
-export function MyConflictList({ conflicts }: { conflicts: readonly Conflict[] }) {
+export function MyConflictList({ conflicts }: { conflicts: readonly OwnConflict[] }) {
     const t = useTranslations("Schedules.conflicts");
     if (!conflicts.length) return null;
     return (

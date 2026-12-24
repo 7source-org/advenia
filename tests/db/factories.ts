@@ -313,3 +313,8 @@ export async function providerOnlyLogin(email: string) {
     await db.user.update({ where: { id: device.login.id }, data: { locale: "es-419" } });
     return device;
 }
+
+/** The Services of a Church as a replica with older time zone rules leaves them: the next read corrects their hours. */
+export async function outdateServiceHours(church: { id: string }) {
+    await db.service.updateMany({ where: { churchId: church.id }, data: { timeRulesVersion: null } });
+}

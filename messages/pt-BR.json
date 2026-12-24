@@ -2612,6 +2612,7 @@
         "nothingToOffer": "Você não tem nenhuma escalação que possa ser trocada ou repassada agora.",
         "chooseAssignment": "Escolha uma escalação",
         "chooseAssignmentFirst": "Escolha sua escalação para ver a quem você pode pedir.",
+        "you": "Você",
         "removedPerson": "Pessoa removida",
         "partiesPair": "{requester} → {recipient}",
         "defaultPosition": "Geral",

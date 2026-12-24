@@ -10,18 +10,17 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { HOME_ASSIGNMENTS_LIMIT } from "@/features/home/constants";
 import type { MinistryAppearance } from "@/features/ministries/schemas";
-import type { AssignmentStatus, Conflict, UrgencyBadge } from "@/features/schedules/schemas";
+import type { AssignmentStatus, UrgencyBadge } from "@/features/schedules/schemas";
 import type { Service } from "@/features/services/schemas";
 import { MinistryTile } from "./ministries/ministry-appearance";
 import { AssignmentResponseActions } from "./schedules/assignment-response-actions";
 import { MyConflictList } from "./schedules/conflict-list";
+import type { OwnConflict } from "./schedules/own-conflict";
 import { formatServiceHours } from "./services/format-service-hours";
 
 export type HomeAssignmentCardItem = {
     id: string;
-    scheduleId: string;
     publishedAt: string;
-    positionId: string;
     positionName: string | null;
     status: AssignmentStatus;
     confirmationDeadline: string | null;
@@ -31,9 +30,9 @@ export type HomeAssignmentCardItem = {
     canDecline: boolean;
     canInitiateSwap: boolean;
     swapBlocker: "serviceTimePending" | "serviceStarted" | null;
-    service: Pick<Service, "id" | "name" | "localDate" | "startTime" | "endTime" | "endsNextDay" | "timeZone" | "status" | "timeStatus">;
+    service: Pick<Service, "id" | "name" | "localDate" | "startTime" | "endTime" | "endsNextDay" | "status" | "timeStatus">;
     ministry: MinistryAppearance;
-    conflicts: Conflict[];
+    conflicts: OwnConflict[];
     pendingSwap: { id: string; kind: "swap" | "handover" } | null;
 };
 
