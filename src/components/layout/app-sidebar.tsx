@@ -1,7 +1,6 @@
 "use client";
 
 import { HouseIcon } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Logo } from "@/components/logo";
@@ -23,6 +22,7 @@ import { type NavItem, churchNavigation, instanceNavigation, personalNavigation 
 import { churchSlugOfPath } from "@/features/churches/slug";
 import { type ChurchRole, can } from "@/lib/auth/permissions";
 import type { ShellChurch } from "./app-shell";
+import { LinkPendingIcon, NavigationLink } from "./link-pending";
 import { type SessionUser, UserMenu } from "./user-menu";
 
 type AppSidebarProps = {
@@ -92,8 +92,10 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
                                         matches(item.href) && !entries.some(({ href }) => href.length > item.href.length && matches(href))
                                     }
                                     tooltip={t(item.titleKey)}
-                                    render={<Link href={item.href} prefetch={item.prefetch} onNavigate={closeMenu} />}>
-                                    <item.icon />
+                                    render={<NavigationLink href={item.href} prefetch={item.prefetch} onNavigate={closeMenu} />}>
+                                    <LinkPendingIcon>
+                                        <item.icon />
+                                    </LinkPendingIcon>
                                     <span>{t(item.titleKey)}</span>
                                 </SidebarMenuButton>
                             </SidebarMenuItem>
@@ -107,12 +109,12 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
         <Sidebar collapsible="icon">
             <SidebarHeader>
                 {/* Not a SidebarMenuButton: it shrinks every icon inside it to 16 px, below the logo's minimum */}
-                <Link
+                <NavigationLink
                     href="/"
                     onNavigate={closeMenu}
                     className="flex h-12 items-center rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:px-0">
                     <Logo />
-                </Link>
+                </NavigationLink>
             </SidebarHeader>
             <SidebarContent>
                 {group("landing", landingEntries)}

@@ -10,6 +10,10 @@
         "/[church]": {
             "size": 429894
         },
+        "/[church]/[...missing]": {
+            "size": 374952,
+            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
+        },
         "/[church]/assistant": {
             "size": 445609,
             "reason": "Earlier changes added 5.0 KB. The next change passed the limit with 0.24 KB (closing the menu and the chat, texts of the shared primitives). A later change takes the assistant out of the shell."
@@ -27,7 +31,8 @@
             "size": 397118
         },
         "/[church]/knowledge": {
-            "size": 433944
+            "size": 439798,
+            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
         },
         "/[church]/ministries": {
             "size": 391756
@@ -36,7 +41,8 @@
             "size": 471294
         },
         "/[church]/people": {
-            "size": 465745
+            "size": 471457,
+            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
         },
         "/[church]/people/[personId]/export": {
             "size": 371511
@@ -102,7 +108,8 @@
             "size": 440020
         },
         "/churches/ai": {
-            "size": 403697
+            "size": 408975,
+            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
         },
         "/churches/ai/usage": {
             "size": 370778
@@ -138,7 +145,8 @@
             "size": 467599
         },
         "/settings/assistant": {
-            "size": 401064
+            "size": 406442,
+            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
         },
         "/settings/churches": {
             "size": 382582

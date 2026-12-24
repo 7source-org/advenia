@@ -1,6 +1,9 @@
+import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
+import { promisify } from "node:util";
 import { type Browser, type APIRequestContext, expect, test } from "@playwright/test";
 import { createReadKey } from "../setup/api-keys";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { newUserContext } from "../setup/users";
 import { readPdf } from "../../helpers/pdf";
@@ -121,7 +124,7 @@ test("before anything is published, only those who may print open the Unified Sc
         await expect(leaderPage.getByRole("main").getByRole("listitem")).toHaveText(["Music", "Welcome"]);
 
         const memberPage = await f.member.context.newPage();
-        await memberPage.goto(f.path);
+        expect((await memberPage.goto(f.path))?.status()).toBe(404);
         await expect(memberPage.getByRole("heading", { name: "Page not found" })).toBeVisible();
 
         await f.publishMusic();
@@ -129,6 +132,62 @@ test("before anything is published, only those who may print open the Unified Sc
         await memberPage.goto(f.path);
         await expect(memberPage.getByText("Cancelled", { exact: true })).toBeVisible();
         await expect(memberPage.getByText("This Service was cancelled. Responses are closed.")).toBeVisible();
+    } finally {
+        await f.close();
+    }
+});
+
+test("a refused Schedule and an unknown Ministry in the filter answer 404 inside the menu", async ({ request, browser, baseURL }) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    try {
+        const page = await f.member.context.newPage();
+        const schedules = `/${f.church.slug}/schedules`;
+        const refused = [
+            f.path, // Nothing published yet
+            `${f.path}/${f.music.id}`, // A Draft of a Ministry the member does not lead
+            `${schedules}/unknown`,
+            `${schedules}?ministryId=unknown`,
+            `${schedules}?ministryId=${f.church.id}`, // An id that is no Ministry's
+            `/${f.church.slug}-unknown/schedules`,
+        ];
+        for (const path of refused) {
+            expect((await page.goto(path))?.status(), path).toBe(404);
+            await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
+            await expect(page.getByRole("link", { name: "API keys" })).toBeVisible();
+        }
+        expect((await page.goto(schedules))?.status()).toBe(200);
+    } finally {
+        await f.close();
+    }
+});
+
+test("a page that failed to be read keeps the menu, and Try again reads it again", async ({ request, browser, baseURL }) => {
+    const f = await noticeBoardChurch(request, browser, baseURL!);
+    const setSchedule = (state: "break" | "repair") =>
+        promisify(execFile)(process.execPath, [
+            "--env-file-if-exists=.env",
+            "--import",
+            "tsx",
+            "tests/e2e/setup/break-schedule.ts",
+            f.service.id,
+            f.music.id,
+            state,
+        ]);
+    try {
+        await f.publishMusic();
+        await setSchedule("break");
+        const page = await f.administrator.context.newPage();
+        await page.goto(`${f.path}/${f.music.id}`);
+        const failed = page.getByRole("heading", { level: 1, name: "Something went wrong" });
+        await expect(failed).toBeVisible();
+        await expect(page.getByRole("link", { name: "API keys" })).toBeVisible();
+        await expect(page.getByRole("banner")).toBeVisible();
+        await expectAccessible(page, { label: "a page error inside the app", colorSchemes: ["light", "dark"] });
+
+        await setSchedule("repair");
+        await page.getByRole("button", { name: "Try again" }).click();
+        await expect(page.getByRole("heading", { level: 1, name: "Music" })).toBeVisible();
+        await expect(failed).toHaveCount(0);
     } finally {
         await f.close();
     }

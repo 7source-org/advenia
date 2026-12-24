@@ -33,6 +33,8 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:schedules")) notFound();
     const search = await searchParams;
+    // An address with another mistake falls back to this month; one that names a Ministry never shows them all instead
+    if (!listSchedulesQuery.shape.ministryId.safeParse(search.ministryId || undefined).success) notFound();
     const query = listSchedulesQuery.catch(listSchedulesQuery.parse({})).parse({ ...search, ministryId: search.ministryId || undefined });
     const [{ month, data, pagination, ministries }, t, services, format] = await Promise.all([
         listSchedules(context, query).catch((error: unknown) => {

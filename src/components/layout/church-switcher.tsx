@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckIcon, ChevronsUpDownIcon, ListIcon } from "lucide-react";
-import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +14,7 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { NavigationLink } from "./link-pending";
 
 export type SwitcherChurch = { slug: string; name: string; hasPendingPersonalAction: boolean };
 
@@ -60,7 +60,7 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
                         {churches.map((church) => (
                             <DropdownMenuItem
                                 key={church.slug}
-                                render={<Link href={`/${church.slug}`} prefetch={false} />}
+                                render={<NavigationLink href={`/${church.slug}`} prefetch={false} />}
                                 className="gap-2">
                                 {church.hasPendingPersonalAction && (
                                     <span
@@ -85,7 +85,7 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
                 {showChurchList && (
                     <>
                         {churches.length > 0 && <DropdownMenuSeparator />}
-                        <DropdownMenuItem render={<Link href="/churches" />}>
+                        <DropdownMenuItem render={<NavigationLink href="/churches" />}>
                             <ListIcon /> {t("allChurches")}
                         </DropdownMenuItem>
                     </>

@@ -531,6 +531,22 @@ describe("Database schema", () => {
     });
 });
 
+describe("Loading files", () => {
+    /**
+     * Routes that may have a loading file, each with the layout that checks all the access of every page below it. The
+     * file starts the answer with status 200, so a page under it that refuses with `notFound()` no longer answers 404.
+     * Elsewhere, slow parts wait in a `<Suspense>` of the page, below its permission check.
+     */
+    const LOADING_FILES: Record<string, string> = {};
+
+    it("exist only on the listed routes, whose layout checks all the access", () => {
+        const files = filesUnder("src/app", /^loading\.[jt]sx?$/);
+        expect(files.filter((file) => !(file in LOADING_FILES))).toEqual([]);
+        expect(Object.keys(LOADING_FILES).filter((file) => !files.includes(file))).toEqual([]);
+        expect(Object.values(LOADING_FILES).filter((layout) => !/\bnotFound\(\)|\bcurrentChurch\(/.test(read(layout)))).toEqual([]);
+    });
+});
+
 describe("Forms submitted by JavaScript", () => {
     // A form submitted before the page hydrates (slow network, slow first compile) falls back to a native submission,
     // which is a GET when no method is given: every field, a password included, lands in the URL, the browser history
@@ -563,6 +579,7 @@ describe("Welcome phrases", () => {
         "src/app/(app)/settings/assistant/page.tsx": "Assistant acceptance and Guardian authorization",
         "src/app/(app)/[church]/chat/page.tsx": "Interactive assistant chat (no Welcome phrase in chat, its prompts or errors)",
         "src/app/(app)/[church]/people/[personId]/export/page.tsx": "export of personal data",
+        "src/app/(app)/[church]/[...missing]/page.tsx": "only answers 404",
         "src/app/(app)/[church]/reports/page.tsx": "only redirects",
         "src/app/(auth)/consent/[token]/page.tsx": "asks for Consent",
         "src/app/(auth)/consent-management/[token]/page.tsx": "Consent",

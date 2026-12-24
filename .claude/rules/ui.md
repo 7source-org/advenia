@@ -36,6 +36,12 @@ paths:
   text in `pendingLabel` ("Saving…"), and `disabled` only for the other reasons. It ignores further clicks and Enter and keeps the
   focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. A spinner anywhere else is
   `Spinner` (`src/components/ui/spinner.tsx`), still with reduced motion.
+- Loading has three levels. (1) A clicked link shows at once that it works: `NavigationLink`, with `LinkPendingIcon` around its
+  icon (`src/components/layout/link-pending.tsx`); the header shows it and tells screen readers, also when a menu closes. (2) A page's slow parts wait in
+  a `<Suspense>` below its permission check. (3) A `loading.tsx` starts the answer with status 200, so a later `notFound()` is no
+  longer a 404: only where a layout checks all the access, listed in the architecture test.
+- `src/app/(app)/error.tsx` and `not-found.tsx` keep the menu and the header; an address no page has reaches the second through
+  `[church]/[...missing]`. An error page tries again with `retry`, which reads from the server, never with `reset`.
 - The browser calls a Server Action through `useServerAction` (`src/hooks/use-server-action.ts`):
   `const call = useServerAction()`, then `const result = await call(saveAction, id, values)`. A call that never got an answer
   comes back as a refusal (`ok: false` with its text and the `code` `NO_CONNECTION` or `APP_UPDATED`); Next.js redirects pass

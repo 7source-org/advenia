@@ -1,7 +1,6 @@
 "use client";
 
 import { ChevronsUpDownIcon, HistoryIcon, LogOutIcon, SettingsIcon } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
@@ -16,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
+import { NavigationLink } from "./link-pending";
 import { isLostRequest, signOut } from "@/lib/auth/client";
 import type { Role } from "@/lib/auth/permissions";
 
@@ -55,10 +55,10 @@ export function UserMenu({ user }: { user: SessionUser }) {
                             <DropdownMenuLabel className="flex items-center gap-2 font-normal">{userInfo}</DropdownMenuLabel>
                         </DropdownMenuGroup>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem render={<Link href="/history" onNavigate={closeMenu} />}>
+                        <DropdownMenuItem render={<NavigationLink href="/history" onNavigate={closeMenu} />}>
                             <HistoryIcon /> {t("history")}
                         </DropdownMenuItem>
-                        <DropdownMenuItem render={<Link href="/settings" onNavigate={closeMenu} />}>
+                        <DropdownMenuItem render={<NavigationLink href="/settings" onNavigate={closeMenu} />}>
                             <SettingsIcon /> {t("settings")}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={confirmSignOut.show}>
