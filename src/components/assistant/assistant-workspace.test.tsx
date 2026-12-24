@@ -6,6 +6,7 @@ import { renderWithIntl } from "@test/helpers/render";
 import en from "../../../messages/en.json";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ChatMessage, StreamEvent } from "./chat-api";
+import type { Task } from "@/features/assistant/schemas";
 import { useAssistantChat } from "./use-assistant-chat";
 
 const conversationId = "0b8f0f5e-8f0e-4a53-9c56-0d7f3a1f4b11";
@@ -38,10 +39,14 @@ type Reply = {
     close: () => Promise<void>;
     /** The connection drops: the server keeps the reply as interrupted */
     fail: () => Promise<void>;
+    /** Refuses the request after its reply began: the server keeps nothing of it */
+    refuse: (code: string) => Promise<void>;
 };
 let replies: Reply[] = [];
 /** The messages the server keeps in each conversation, oldest first */
 let kept: Record<string, ChatMessage[]> = {};
+/** No request gets an answer */
+let offline = false;
 /** Holds the `start` event of the next replies, as while the server screens a message */
 let holdStart = false;
 /** Answers the next message with an error instead of a reply */
@@ -53,6 +58,8 @@ let conversations: (typeof conversation)[] = [];
 let creation: Promise<void> = Promise.resolve();
 /** The length in seconds of each recording sent to be transcribed */
 let uploads: number[] = [];
+/** The tasks of the Link, and what the server was asked to do with them */
+let tasks: Task[] = [];
 /** What happens on the server before it answers a stop */
 let onStop = () => {};
 
@@ -92,6 +99,12 @@ function openReply(path: string, content: string | undefined, signal: AbortSigna
                 kept[inside] = kept[inside]!.map((m) => (m.id === id ? message(id, "assistant", said, "interrupted") : m));
                 stream.error(new TypeError("network error"));
             }),
+        refuse: (code) =>
+            act(async () => {
+                kept[inside] = kept[inside]!.filter((m) => m.id !== id && m.id !== request?.id);
+                stream.enqueue(new TextEncoder().encode(`event: error\ndata: ${JSON.stringify({ type: "error", error: { code } })}\n\n`));
+                stream.close();
+            }),
     });
     return new Response(body, { headers: { "Content-Type": "text/event-stream" } });
 }
@@ -99,11 +112,13 @@ function openReply(path: string, content: string | undefined, signal: AbortSigna
 const page = (data: unknown[]) => Response.json({ data, pagination: { page: 1, pageSize: 50, total: data.length } });
 
 async function server(url: string, init: RequestInit = {}) {
+    if (offline) throw new TypeError("Failed to fetch");
     const path = url.split("?")[0]!.replace("/api/v1/me/assistant/link", "");
     if (path === "/transcriptions") {
         uploads.push(Number(new URL(url, "http://localhost").searchParams.get("seconds")));
         return Response.json({ text: "Who plays the piano?" });
     }
+    if (path.startsWith("/tasks/")) return Response.json(tasks[0]);
     if (path === "/conversations" && init.method === "POST") {
         await creation;
         conversations = [...conversations, conversation];
@@ -126,10 +141,12 @@ async function server(url: string, init: RequestInit = {}) {
         return openReply(path, (JSON.parse(init.body as string) as { content?: string }).content, init.signal!);
     }
     if (path.endsWith("/messages")) return page(kept[path.split("/")[2]!]!.toReversed());
+    if (path === "/tasks") return page(tasks);
     if (path === "") return Response.json({ blockedUntil: null });
     return page([]);
 }
 
+const reopen = "Reopen the chat";
 function Chat({ voice = false }: { voice?: boolean }) {
     const [closed, setClosed] = useState(false);
     const composerRef = useRef<HTMLTextAreaElement | null>(null);
@@ -141,12 +158,17 @@ function Chat({ voice = false }: { voice?: boolean }) {
         caps: { maxCharacters: 4000, maxAudioSeconds: 90 } as Parameters<typeof useAssistantChat>[0]["caps"],
         blockedUntil: null,
     });
-    if (closed) return null;
+    if (closed)
+        return (
+            <button type="button" onClick={() => setClosed(false)}>
+                {reopen}
+            </button>
+        );
     const close = <button type="button" aria-label={en.AssistantChat.close} onClick={() => setClosed(true)} />;
     return <AssistantWorkspace chat={chat} name="Daniel" churchName="Central" composerRef={composerRef} controls={close} />;
 }
 
-const composer = () => screen.getByRole("textbox", { name: "Message to Daniel" });
+const composer = <T extends HTMLElement>() => screen.getByRole<T>("textbox", { name: "Message to Daniel" });
 const log = () => within(screen.getByRole("log"));
 const send = (text: string) => userEvent.type(composer(), text + "{Enter}");
 /** Opens the chat on a conversation whose latest reply was interrupted, so it can be retried or written after. */
@@ -166,6 +188,8 @@ beforeEach(() => {
     onStop = () => {};
     creation = Promise.resolve();
     holdStart = false;
+    offline = false;
+    tasks = [];
     uploads = [];
     conversations = [conversation, other];
     kept = {
@@ -414,6 +438,211 @@ describe("changing conversation during a reply", () => {
     });
 });
 
+describe("a message the server does not keep", () => {
+    const unsent = "This message was not sent:";
+
+    it("returns to the field when it is too long, and leaves the log", async () => {
+        await open();
+        refusal = { status: 400, error: { code: "AI_MESSAGE_TOO_LONG" } };
+        await send("And the youth?");
+        await waitFor(() => expect(composer()).toHaveValue("And the youth?"));
+        expect(log().queryByText("And the youth?")).not.toBeInTheDocument();
+        expect(screen.queryByText(unsent)).not.toBeInTheDocument();
+    });
+
+    it("returns to the field without a connection, and leaves the log", async () => {
+        await open();
+        offline = true;
+        await send("And the youth?");
+        await waitFor(() => expect(composer()).toHaveValue("And the youth?"));
+        expect(log().queryByText("And the youth?")).not.toBeInTheDocument();
+        expect(log().getByText("Half an answer")).toBeVisible();
+    });
+
+    it("returns to the field when its conversation could not be created", async () => {
+        conversations = [];
+        renderWithIntl(<Chat />);
+        await screen.findByText(/^Ask Daniel about/);
+        offline = true;
+        await send("Who preaches?");
+        await waitFor(() => expect(composer()).toHaveValue("Who preaches?"));
+        expect(screen.getByRole("button", { name: "Send message" })).toBeEnabled();
+    });
+
+    it("returns to the field when it is refused after the reply started", async () => {
+        await open();
+        await send("And the youth?");
+        await (await reply(1)).refuse("AI_REQUEST_TOO_LARGE");
+        await waitFor(() => expect(composer()).toHaveValue("And the youth?"));
+        expect(log().queryByText("And the youth?")).not.toBeInTheDocument();
+    });
+
+    it("returns to the field when it is stopped before the server took it", async () => {
+        await open();
+        holdStart = true;
+        await send("And the youth?");
+        await reply(1);
+        kept[conversationId] = kept[conversationId]!.slice(0, 2);
+        await userEvent.click(screen.getByRole("button", { name: "Stop reply" }));
+        await waitFor(() => expect(composer()).toHaveValue("And the youth?"));
+    });
+
+    it("stays in the log when the connection drops after the server kept it, before or after the reply began", async () => {
+        await open();
+        await send("And the youth?");
+        await (await reply(1)).fail();
+        expect(await log().findByText("And the youth?")).toBeVisible();
+        expect(composer()).toHaveValue("");
+        holdStart = true;
+        await send("At what time?");
+        await (await reply(2)).fail();
+        await waitFor(() => expect(screen.queryByRole("button", { name: "Stop reply" })).not.toBeInTheDocument());
+        expect(log().getByText("At what time?")).toBeVisible();
+        expect(composer()).toHaveValue("");
+    });
+
+    it("waits beside what was typed since, to be put back or discarded", async () => {
+        await open();
+        const refuse = async (n: number) => {
+            await send("And the youth?");
+            const refused = await reply(n);
+            await userEvent.type(composer(), "At what time?");
+            await refused.refuse("AI_REQUEST_TOO_LARGE");
+            expect(await screen.findByText(unsent)).toBeVisible();
+            expect(composer()).toHaveValue("At what time?");
+        };
+        await refuse(1);
+        expect(screen.getByText("And the youth?")).toBeVisible();
+        expect(log().queryByText("And the youth?")).not.toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Put it back" }));
+        expect(composer()).toHaveValue("And the youth?\n\nAt what time?");
+        expect(composer()).toHaveFocus();
+        expect(screen.queryByText(unsent)).not.toBeInTheDocument();
+
+        await userEvent.clear(composer());
+        await refuse(2);
+        await userEvent.click(screen.getByRole("button", { name: "Discard" }));
+        expect(screen.queryByText(unsent)).not.toBeInTheDocument();
+        expect(composer()).toHaveValue("At what time?");
+        expect(composer()).toHaveFocus();
+    });
+
+    it("returns to its own conversation when another one is on screen", async () => {
+        await open();
+        await send("And the youth?");
+        const first = await reply(1);
+        await choose("Youth");
+        await screen.findByText("In July.");
+        await first.refuse("AI_REQUEST_TOO_LARGE");
+        expect(composer()).toHaveValue("");
+        await choose("Sabbath");
+        expect(composer()).toHaveValue("And the youth?");
+        expect(log().queryByText("And the youth?")).not.toBeInTheDocument();
+    });
+});
+
+describe("drafts", () => {
+    it("keeps one for each conversation, through the list, Tasks and closing the chat", async () => {
+        await open();
+        await userEvent.type(composer(), "abc");
+        await choose("Youth");
+        expect(composer()).toHaveValue("");
+        await userEvent.type(composer(), "xyz");
+        await choose("Sabbath");
+        expect(composer()).toHaveValue("abc");
+        await userEvent.click(screen.getByRole("tab", { name: /^Tasks/ }));
+        await userEvent.click(screen.getByRole("tab", { name: "Chat" }));
+        expect(composer()).toHaveValue("abc");
+        await userEvent.click(screen.getByRole("button", { name: "Close" }));
+        await userEvent.click(screen.getByRole("button", { name: reopen }));
+        expect(composer()).toHaveValue("abc");
+        await choose("Youth");
+        expect(composer()).toHaveValue("xyz");
+    });
+
+    it("keeps what was typed before the conversations arrived", async () => {
+        let arrive = () => {};
+        const arrived = new Promise<void>((resolve) => (arrive = resolve));
+        vi.stubGlobal(
+            "fetch",
+            vi.fn(async (url: string, init?: RequestInit) => {
+                if (url.includes("/conversations?")) await arrived;
+                return server(url, init);
+            }),
+        );
+        renderWithIntl(<Chat />);
+        await userEvent.type(composer(), "abc");
+        await act(async () => arrive());
+        await screen.findByText("Half an answer");
+        expect(composer()).toHaveValue("abc");
+    });
+
+    it("goes with the Person from no conversation to the new one", async () => {
+        conversations = [];
+        renderWithIntl(<Chat />);
+        await screen.findByText(/^Ask Daniel about/);
+        await userEvent.type(composer(), "abc");
+        await userEvent.click(screen.getByRole("button", { name: "Conversations" }));
+        await userEvent.click(screen.getByRole("button", { name: "New conversation" }));
+        await waitFor(() => expect(composer()).toHaveValue("abc"));
+    });
+
+    it("keeps what is typed while the first message creates its conversation", async () => {
+        conversations = [];
+        renderWithIntl(<Chat />);
+        await screen.findByText(/^Ask Daniel about/);
+        let created = () => {};
+        creation = new Promise((resolve) => (created = resolve));
+        await send("Who preaches?");
+        await userEvent.type(composer(), "At what");
+        composer<HTMLTextAreaElement>().setSelectionRange(2, 2);
+        created();
+        await reply(1);
+        expect(composer()).toHaveValue("At what");
+        // The person goes on writing where they were
+        expect(composer<HTMLTextAreaElement>().selectionStart).toBe(2);
+    });
+
+    it("keeps the correction of each task", async () => {
+        const task = (id: string, title: string) =>
+            ({
+                id,
+                title,
+                request: title,
+                status: "paused",
+                conversationId,
+                count: 1,
+                allowance: 20,
+                busy: false,
+                steps: [],
+                updatedAt: at,
+            }) as unknown as Task;
+        tasks = [task("t1", "Fill January"), task("t2", "Fill February")];
+        await open();
+        await userEvent.click(screen.getByRole("tab", { name: /^Tasks/ }));
+        const correction = (title: string) =>
+            within(screen.getAllByRole("article").find((card) => within(card).queryByText(title))!).getByRole("textbox", {
+                name: "Describe the revised request",
+            });
+        await userEvent.type(correction("Fill January"), "Only the choir");
+        await userEvent.type(correction("Fill February"), "Not the 5th");
+        await userEvent.click(screen.getByRole("tab", { name: "Chat" }));
+        await userEvent.click(screen.getByRole("button", { name: "Close" }));
+        await userEvent.click(screen.getByRole("button", { name: reopen }));
+        await userEvent.click(screen.getByRole("tab", { name: /^Tasks/ }));
+        expect(correction("Fill January")).toHaveValue("Only the choir");
+        expect(correction("Fill February")).toHaveValue("Not the 5th");
+        offline = true;
+        await userEvent.click(within(screen.getAllByRole("article")[0]!).getByRole("button", { name: en.AssistantTasks.correct }));
+        await waitFor(() => expect(correction("Fill January")).toBeEnabled());
+        expect(correction("Fill January")).toHaveValue("Only the choir");
+        offline = false;
+        await userEvent.click(within(screen.getAllByRole("article")[0]!).getByRole("button", { name: en.AssistantTasks.correct }));
+        await waitFor(() => expect(correction("Fill January")).toHaveValue(""));
+        expect(correction("Fill February")).toHaveValue("Not the 5th");
+    });
+});
+
 /** A microphone as browsers have it: a recorder whose tracks end gives what it recorded and stops, by itself. */
 function plugMicrophone() {
     let allow!: () => void;
@@ -525,6 +754,19 @@ describe("recording a voice note", () => {
         await pass(91);
         await waitFor(() => expect(composer()).toHaveValue("Who plays the piano?"));
         expect(uploads).toEqual([90]);
+    });
+
+    it("keeps a transcript under review after Tasks and after closing", async () => {
+        const { allow } = await microphone();
+        await allow();
+        await user.click(screen.getByRole("button", { name: "Stop recording" }));
+        await waitFor(() => expect(composer()).toHaveValue("Who plays the piano?"));
+        await user.click(screen.getByRole("tab", { name: /^Tasks/ }));
+        await user.click(screen.getByRole("tab", { name: "Chat" }));
+        await user.click(screen.getByRole("button", { name: "Close" }));
+        await user.click(screen.getByRole("button", { name: reopen }));
+        expect(composer()).toHaveValue("Who plays the piano?");
+        expect(screen.getByText(en.AssistantChat.reviewTranscript)).toBeVisible();
     });
 
     it("leaves a transcript that joins a waiting message to be reviewed", async () => {

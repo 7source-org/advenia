@@ -426,6 +426,75 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(log.getByText("Ana sings.")).toHaveCount(0);
         });
 
+        await test.step("a message without a connection or over the limit comes back, beside what was typed since", async () => {
+            const log = popup.getByRole("log");
+            await administrator.context.setOffline(true);
+            await send("Who opens on Sabbath?");
+            await expect(page.getByText("Couldn't reach Daniel. Try again in a moment.").first()).toBeVisible();
+            await expect(composer).toHaveValue("Who opens on Sabbath?");
+            await expect(log.getByText("Who opens on Sabbath?")).toHaveCount(0);
+            await administrator.context.setOffline(false);
+
+            let refuse = () => {};
+            const refused = new Promise<void>((resolve) => (refuse = resolve));
+            const messages = /\/conversations\/[^/]+\/messages$/;
+            await page.route(messages, async (route) => {
+                await refused;
+                const error = { code: "AI_RATE_LIMITED", message: "Too many messages", details: { retryAfter: 1 } };
+                await route.fulfill({ status: 429, json: { error } });
+            });
+            await composer.press("Enter");
+            await expect(composer).toHaveValue("");
+            await composer.fill("And who closes?");
+            refuse();
+            await expect(popup.getByText("This message was not sent:")).toBeVisible();
+            await expect(composer).toHaveValue("And who closes?");
+            await expect(log.getByText("Who opens on Sabbath?")).toHaveCount(0);
+            await page.unroute(messages);
+            await expectAccessible(page, { label: "assistant message not sent", colorSchemes: ["light", "dark"] });
+            await popup.getByRole("button", { name: "Put it back" }).click();
+            await expect(composer).toBeFocused();
+            await expect(composer).toHaveValue("Who opens on Sabbath?\n\nAnd who closes?");
+        });
+
+        await test.step("each conversation keeps its draft until a reload, and nothing is stored on the device", async () => {
+            const open = async (title: string) => {
+                await popup.getByRole("button", { name: "Conversations" }).click();
+                await popup.getByRole("button", { name: title, exact: true }).click();
+            };
+            await composer.fill("abc");
+            // The caret stays where the person is writing
+            await composer.press("ArrowLeft");
+            await composer.pressSequentially("12");
+            await expect(composer).toHaveValue("ab12c");
+            await open("Who sings the solo?");
+            await expect(composer).toHaveValue("");
+            await composer.fill("xyz");
+            await popup.getByRole("tab", { name: /^Tasks/ }).click();
+            await popup.getByRole("tab", { name: "Chat" }).click();
+            await expect(composer).toHaveValue("xyz");
+            // A phone turned from side to side: the popup gives way to the full-screen chat
+            await page.setViewportSize({ width: 390, height: 844 });
+            await expect(popup).toHaveAttribute("aria-modal", "true");
+            await expect(composer).toHaveValue("xyz");
+            await page.setViewportSize({ width: 844, height: 390 });
+            await expect(popup).toHaveAttribute("aria-modal", "false");
+            await expect(composer).toHaveValue("xyz");
+            await page.setViewportSize({ width: 1280, height: 800 });
+            await popup.getByRole("button", { name: "Close", exact: true }).click();
+            await launcher.click();
+            await expect(composer).toHaveValue("xyz");
+            await open("What is on Sabbath?");
+            await expect(composer).toHaveValue("ab12c");
+
+            const stored = await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
+            expect(stored).not.toMatch(/ab12c|xyz/);
+            await page.reload();
+            await launcher.click();
+            await expect(popup.getByRole("log").getByRole("article").first()).toBeVisible();
+            await expect(composer).toHaveValue("");
+        });
+
         await test.step("conversations are managed in the slide-over, and Esc closes the subview before the popup", async () => {
             const trigger = popup.getByRole("button", { name: "Conversations" });
             await trigger.click();
@@ -541,7 +610,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expectAccessible(page, { label: "assistant page", colorSchemes: ["light", "dark"] });
         });
 
-        await test.step("changing Church, or signing out and in as another person, never shows the count read before", async () => {
+        await test.step("changing Church, or signing out and in as another person, never shows the count or the draft from before", async () => {
             /** Enables the assistant of a Church where this person has a Link, and accepts it. The Link's id. */
             const accept = async (person: APIRequestContext, slug: string) => {
                 const access = (await (await person.get("/api/v1/me/assistant")).json()).data as { id: string; churchSlug: string }[];
@@ -598,13 +667,24 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await signIn(administrator.user);
             await switchTo(church.name);
             await expect(tab.getByRole("button", { name: named5 })).toBeVisible();
+            /** Opens the chat, which starts with nothing written, and leaves something written in it. */
+            const draft = async (name: string) => {
+                await tab.getByRole("button", { name: new RegExp(`^Open the ${name} AI assistant`) }).click();
+                const field = tab.getByRole("textbox", { name: `Message to ${name}` });
+                await expect(field).toHaveValue("");
+                await field.fill("Ana asked me something private");
+                await tab.getByRole("button", { name: "Close", exact: true }).click();
+            };
+            await draft("Daniel");
             await watch();
             await switchTo(second.name);
             await expect(tab.getByRole("button", { name: "Open the Esther AI assistant", exact: true })).toBeVisible();
             expect((await seen()).filter((name) => name.includes("Esther") && name.includes("await"))).toEqual([]);
 
+            await draft("Esther");
             await switchTo(church.name);
             await expect(tab.getByRole("button", { name: named5 })).toBeVisible();
+            await draft("Daniel");
             await tab.getByRole("button", { name: "User menu" }).click();
             await tab.getByRole("menuitem", { name: "Sign out" }).click();
             await tab.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
@@ -617,6 +697,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(tab.getByRole("button", { name: "Open the Daniel AI assistant, 2 items await you" })).toBeVisible();
             expect(await seen()).toContain("Open the Daniel AI assistant, 2 items await you");
             expect((await seen()).filter((name) => name.includes("5 items"))).toEqual([]);
+            await draft("Daniel");
             await context.close();
         });
     } finally {

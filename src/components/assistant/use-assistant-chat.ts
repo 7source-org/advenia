@@ -12,6 +12,7 @@ import {
     type PageContext,
     type StreamEvent,
 } from "./chat-api";
+import { blankMessage, createDrafts, giveBack } from "./drafts";
 import { activeTask, type Task, type TaskControl, type AssistantCaps } from "@/features/assistant/schemas";
 
 /** What the chat shows about the screen it was opened from: ids for the server, a label for the person. */
@@ -33,7 +34,7 @@ export type ChatLink = {
 /** Hears a reply end: `settled` when it was answered or the Person stopped it, false when it was interrupted or failed. */
 type ReplyEnd = (settled: boolean) => void;
 
-/** Where the reply to a first message is kept while its conversation is created. */
+/** Where the draft and the reply of a first message are kept until its conversation is created. */
 const unsaved = "";
 const none: ChatMessage[] = [];
 
@@ -66,6 +67,19 @@ export function useAssistantChat(link: ChatLink, open = true) {
     const edit = useCallback(
         (id: string, change: (list: ChatMessage[]) => ChatMessage[]) => setLogs((all) => ({ ...all, [id]: change(all[id] ?? none) })),
         [],
+    );
+    const [drafts] = useState(() => createDrafts(blankMessage));
+    /** The correction being written for each task */
+    const [corrections] = useState(() => createDrafts(""));
+    /** Takes what was written before there was a conversation to the one it was for. */
+    const adopt = useCallback(
+        (id: string) => {
+            const draft = drafts.get(unsaved);
+            if (draft === blankMessage) return;
+            drafts.set(id, () => draft);
+            drafts.clear(unsaved);
+        },
+        [drafts],
     );
     const [context, setContext] = useState<AttachedContext | null>(null);
     const [announcement, setAnnouncement] = useState("");
@@ -264,18 +278,24 @@ export function useAssistantChat(link: ChatLink, open = true) {
                     const first = requested ? (list.find((item) => item.id === requested) ?? (await api.conversation(requested))) : list[0];
                     if (first && !list.includes(first)) setConversations([first, ...list]);
                     // Unless the Person already chose or began another one
-                    if (first && !shown.current && !controllers.current.has(unsaved)) void select(first.id);
+                    if (first && !shown.current && !controllers.current.has(unsaved)) {
+                        adopt(first.id);
+                        void select(first.id);
+                    }
                 })
                 .catch((error: unknown) => {
                     setConversations([]);
                     fail(error);
                 }),
-        [api, fail, query, select],
+        [api, fail, query, select, adopt],
     );
     useEffect(() => {
         const timer = setTimeout(() => void refresh(query), query ? 250 : 0);
         return () => clearTimeout(timer);
     }, [query, refresh]);
+
+    /** Conversations deleted here: what they were being asked has nowhere to go back to. */
+    const removed = useRef(new Set<string>());
 
     /** Creates a conversation and shows it, unless the Person chose another one meanwhile. */
     async function create() {
@@ -283,6 +303,7 @@ export function useAssistantChat(link: ChatLink, open = true) {
         const conversation = await api.create().catch(fail);
         if (!conversation) return null;
         setConversations((list) => [conversation, ...(list ?? [])]);
+        adopt(conversation.id);
         if (choices.current === choice) show(conversation.id);
         return conversation.id;
     }
@@ -290,10 +311,12 @@ export function useAssistantChat(link: ChatLink, open = true) {
     /**
      * Writes a reply in its conversation as it streams, on screen or not. It is over at its `end` event, when the next
      * message can go: the server may hold the stream open for a while longer, and its closing no longer changes anything
-     * here. False when the request was refused before the server kept anything of it (a pause or the limit per minute).
+     * here. False when the server did not keep the request: its `start` event alone does not prove that it did.
      */
     async function follow(id: string, events: AsyncGenerator<StreamEvent>, placeholder?: ChatMessage) {
         let reply: ChatMessage | null = null;
+        let request: ChatMessage | undefined;
+        const before = new Set((logs[id] ?? none).map((m) => m.id));
         let over = false;
         let settled = false;
         const finish = () => {
@@ -311,6 +334,7 @@ export function useAssistantChat(link: ChatLink, open = true) {
             for await (const event of events) {
                 if (event.type === "start") {
                     reply = event.reply;
+                    request = event.request;
                     const created = [event.request, event.reply].filter((m): m is ChatMessage => !!m);
                     setReplies((all) => ({ ...all, [id]: { replyId: event.reply.id } }));
                     edit(id, (list) => [...list.filter((m) => m !== placeholder && !created.some((c) => c.id === m.id)), ...created]);
@@ -334,11 +358,20 @@ export function useAssistantChat(link: ChatLink, open = true) {
             // A stop aborts the request: the Person ended that reply, nothing failed.
             settled = error instanceof DOMException && error.name === "AbortError";
             // What the server kept (an interrupted reply to retry, or nothing for a refused request) is the truth.
-            await api
-                .messages(id)
-                .then((saved) => edit(id, () => saved))
-                .catch(() => undefined);
-            return !(error instanceof ChatApiError && ["AI_BLOCKED", "AI_RATE_LIMITED"].includes(error.code));
+            const saved = await api.messages(id).catch(() => null);
+            const asked = request;
+            if (saved) {
+                edit(id, () => saved);
+                // An answer lost before its `start` event may be to a request that arrived.
+                return saved.some((m) =>
+                    asked ? m.id === asked.id : m.role === "user" && m.content === placeholder?.content && !before.has(m.id),
+                );
+            }
+            // Not even that can be read: only a reply that began and was not refused proves that the request is there.
+            if (asked && !(error instanceof ChatApiError)) return true;
+            const gone = [placeholder?.id, asked?.id, asked && reply?.id];
+            edit(id, (list) => list.filter((m) => !gone.includes(m.id)));
+            return false;
         } finally {
             if (!over) finish();
         }
@@ -353,7 +386,7 @@ export function useAssistantChat(link: ChatLink, open = true) {
         });
     }
 
-    /** Sends a message and follows its reply. False when nothing was sent, so the composer can give the text back. */
+    /** Sends a message and follows its reply. A message the server did not keep goes back to its conversation's draft. */
     async function send(content: string, background?: boolean) {
         const abort = new AbortController();
         // From here on, so a message sent while the conversation is created waits instead of creating another.
@@ -361,7 +394,8 @@ export function useAssistantChat(link: ChatLink, open = true) {
         const id = activeId ?? (await create());
         if (!id) {
             release(unsaved, false);
-            return false;
+            drafts.set(unsaved, (draft) => giveBack(draft, content));
+            return;
         }
         if (!activeId) {
             forget(unsaved);
@@ -382,8 +416,8 @@ export function useAssistantChat(link: ChatLink, open = true) {
         edit(id, (list) => [...list, placeholder]);
         const page = context ? { serviceId: context.serviceId, ministryId: context.ministryId } : undefined;
         const kept = await follow(id, api.send(id, content, page, abort.signal, background), placeholder);
+        if (!kept && !removed.current.has(id)) drafts.set(id, (draft) => giveBack(draft, content));
         void refreshTasks();
-        return kept;
     }
 
     async function retry(messageId: string) {
@@ -416,7 +450,9 @@ export function useAssistantChat(link: ChatLink, open = true) {
     async function remove(id: string, keep?: boolean) {
         try {
             await api.remove(id, keep);
-            // Its reply in progress goes with it.
+            // Its draft and its reply in progress go with it.
+            removed.current.add(id);
+            drafts.clear(id);
             controllers.current.get(id)?.abort();
             await refreshTasks();
             toast.success(t("deleted"));
@@ -467,6 +503,10 @@ export function useAssistantChat(link: ChatLink, open = true) {
         /** The reply in progress in the conversation on screen */
         streaming: replies[activeId ?? unsaved] ?? null,
         onReplyEnd,
+        /** Where the draft of the conversation on screen is in `drafts` */
+        draftId: activeId ?? unsaved,
+        drafts,
+        corrections,
         context,
         setContext,
         announcement,

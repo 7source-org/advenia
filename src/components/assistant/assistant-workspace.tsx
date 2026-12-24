@@ -42,6 +42,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import type { ChatMessage, Conversation } from "./chat-api";
+import { putBack, useDraft } from "./drafts";
 import type { AssistantChat } from "./use-assistant-chat";
 import { useVoiceNote, VoiceNoteButton, VoiceNoteStatus } from "./voice-note-button";
 
@@ -538,38 +539,42 @@ function Composer({
 }) {
     const t = useTranslations("AssistantChat");
     const format = useFormatter();
-    const [text, setText] = React.useState("");
-    const [reviewing, setReviewing] = React.useState(false);
+    const { drafts, draftId } = chat;
+    const { text, reviewing, unsent } = useDraft(drafts, draftId);
     const blocked = chat.blockedUntil;
     const paused = !!blocked || chat.wait !== null;
     const tasks = useTranslations("AssistantTasks");
     /** Sent during a reply: the message stays in the composer and goes when the reply ends, unless it is edited */
     const [waiting, setWaiting] = React.useState(false);
-    const dispatch = async (content: string, background = false) => {
-        setText("");
-        setReviewing(false);
+    const dispatch = (content: string, background = false) => {
+        drafts.set(draftId, (draft) => ({ ...draft, text: "", reviewing: false }));
         setWaiting(false);
-        // A refused message comes back, unless the Person already wrote something else.
-        if (!(await chat.send(content, background))) setText((current) => current || content);
+        void chat.send(content, background);
     };
     const submit = (background = false) => {
         const content = text.trim();
         if (!content || paused) return;
         if (chat.streaming) setWaiting(true);
-        else void dispatch(content, background);
+        else dispatch(content, background);
     };
     const proceed = React.useEffectEvent((settled: boolean) => {
         // After a reply that did not finish the Person chooses: try it again, or send this.
-        if (settled && !paused) void dispatch(text.trim());
+        if (settled && !paused) dispatch(text.trim());
         else setWaiting(false);
     });
     const { onReplyEnd } = chat;
     React.useEffect(() => {
         if (waiting) return onReplyEnd((settled) => proceed(settled));
     }, [waiting, onReplyEnd]);
+    // The recording may have begun before its conversation was created: the transcript goes to the one on screen now.
+    const current = React.useRef(draftId);
+    React.useLayoutEffect(() => void (current.current = draftId), [draftId]);
     const note = useVoiceNote(chat, (transcript) => {
-        setText((current) => (current.trim() ? current.trimEnd() + " " + transcript : transcript));
-        setReviewing(true);
+        drafts.set(current.current, (draft) => ({
+            ...draft,
+            text: draft.text.trim() ? draft.text.trimEnd() + " " + transcript : transcript,
+            reviewing: true,
+        }));
         // A waiting message it joins changed: the Person reviews it before it goes.
         setWaiting(false);
         composerRef.current?.focus();
@@ -599,6 +604,36 @@ function Composer({
                 <p role="status" className="mb-2 text-xs text-muted-foreground">
                     {t("reviewTranscript")}
                 </p>
+            )}
+            {unsent && (
+                <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
+                    <div role="status" className="min-w-0 basis-full">
+                        <p className="font-medium">{t("unsent")}</p>
+                        <p className="line-clamp-3 wrap-anywhere whitespace-pre-wrap">{unsent}</p>
+                    </div>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="xs"
+                        onClick={() => {
+                            drafts.set(draftId, putBack);
+                            // A waiting message it joins changed: the Person reviews it before it goes.
+                            setWaiting(false);
+                            composerRef.current?.focus();
+                        }}>
+                        {t("putBack")}
+                    </Button>
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="xs"
+                        onClick={() => {
+                            drafts.set(draftId, (draft) => ({ ...draft, unsent: "" }));
+                            composerRef.current?.focus();
+                        }}>
+                        {t("discardUnsent")}
+                    </Button>
+                </div>
             )}
             {waiting && (
                 <p role="status" className="mb-2 text-xs text-muted-foreground">
@@ -636,7 +671,8 @@ function Composer({
                     value={text}
                     maxLength={chat.caps.maxCharacters}
                     onChange={(event) => {
-                        setText(event.target.value);
+                        const { value } = event.target;
+                        drafts.set(draftId, (draft) => ({ ...draft, text: value }));
                         setWaiting(false);
                     }}
                     onKeyDown={(event) => {

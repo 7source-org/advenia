@@ -5,11 +5,13 @@ import { activeTask, type TaskControl, type Task } from "@/features/assistant/sc
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { useDraft } from "./drafts";
 import type { AssistantChat } from "./use-assistant-chat";
 
 export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
     const t = useTranslations("AssistantTasks");
-    const [content, setContent] = useState("");
+    const { corrections } = chat;
+    const content = useDraft(corrections, task.id);
     const [undo, setUndo] = useState(false);
     const [cancel, setCancel] = useState(false);
     const [pending, setPending] = useState(false);
@@ -19,7 +21,8 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
         try {
             // The chat tells its own failures
             const ok = await chat.control(task.id, input);
-            if (ok && input.action === "correct") setContent("");
+            // Unless the Person left and came back to write another one meanwhile
+            if (ok && input.action === "correct" && corrections.get(task.id) === input.content) corrections.clear(task.id);
             return { ok };
         } finally {
             setPending(false);
@@ -83,7 +86,7 @@ export function TaskCard({ task, chat }: { task: Task; chat: AssistantChat }) {
                             placeholder={t("revision")}
                             maxLength={chat.caps.maxCharacters}
                             value={content}
-                            onChange={(event) => setContent(event.target.value)}
+                            onChange={(event) => corrections.set(task.id, () => event.target.value)}
                         />
                         <Button type="submit" size="sm" variant="outline" disabled={pending || !content.trim()}>
                             {t("correct")}
