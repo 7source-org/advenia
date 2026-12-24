@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { formatNotifiedDate } from "@/components/format-notified-date";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -167,5 +167,5 @@ type DeliveryLogTableProps = { churchId: string; data: DeliveryLogEntry[]; pagin
 export function DeliveryLogTable({ churchId, data, pagination }: DeliveryLogTableProps) {
     const t = useTranslations("DeliveryLog");
     const columns = useMemo(() => columnsFor(churchId), [churchId]);
-    return <DataTable columns={columns} data={data} serverPagination={pagination} emptyMessage={t("empty")} />;
+    return <AddressDataTable columns={columns} data={data} pagination={pagination} emptyMessage={t("empty")} />;
 }

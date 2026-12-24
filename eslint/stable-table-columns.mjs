@@ -1,7 +1,7 @@
 const TRANSLATORS = new Set(["useTranslations", "useFormatter"]);
 
 /**
- * The columns a `<DataTable>` gets are the same on each render: defined outside the component, or made by `useMemo`. React
+ * The columns a `<ClientDataTable>` (or `Address`, `Callback`) gets are the same on each render: defined outside the component, or made by `useMemo`. React
  * takes a new `cell` function for another component and mounts every cell again, so the button that opened a dialog no
  * longer exists when it closes. A `useMemo` that depends on a translator is not stable either: each refresh of the page
  * brings the messages again, and a new translator with them.
@@ -46,7 +46,7 @@ export const stableTableColumns = {
         }
 
         return {
-            'JSXOpeningElement[name.name="DataTable"]'(element) {
+            "JSXOpeningElement[name.name=/DataTable$/]"(element) {
                 for (const attribute of element.attributes) {
                     // Spread, so nothing says where its columns come from
                     if (attribute.type === "JSXSpreadAttribute") context.report({ node: attribute, messageId: "unstable" });

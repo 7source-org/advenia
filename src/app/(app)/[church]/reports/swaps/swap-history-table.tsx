@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import {
     SWAP_HISTORY_SORT_FIELDS,
@@ -159,12 +159,11 @@ export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRo
     return (
         <>
             <div className="hidden sm:block">
-                <DataTable
+                <AddressDataTable
                     columns={columns}
                     data={rows}
-                    pageSize={Math.max(rows.length, 1)}
                     emptyMessage={t("swaps.empty")}
-                    serverSort={{ value: sort, fields: SWAP_HISTORY_SORT_FIELDS }}
+                    sort={{ value: sort, fields: SWAP_HISTORY_SORT_FIELDS }}
                 />
             </div>
             <ul className="flex flex-col gap-2 sm:hidden">

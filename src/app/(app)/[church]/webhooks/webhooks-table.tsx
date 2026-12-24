@@ -7,7 +7,7 @@ import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -178,11 +178,11 @@ export function WebhooksTable({ church, canManage, data, pagination, sort }: Web
     const { id, slug } = church;
     const columns = useMemo(() => columnsFor({ id, slug }, canManage), [id, slug, canManage]);
     return (
-        <DataTable
+        <AddressDataTable
             columns={columns}
             data={data}
-            serverPagination={pagination}
-            serverSort={{ value: sort, fields: ["url", "createdAt"] }}
+            pagination={pagination}
+            sort={{ value: sort, fields: ["url", "createdAt"] }}
             emptyMessage={t("empty")}
         />
     );

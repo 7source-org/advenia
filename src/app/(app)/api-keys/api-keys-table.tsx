@@ -3,7 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { ClientDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ApiKeySummary } from "@/features/api-keys/schemas";
@@ -99,5 +99,5 @@ function RevokeButton({ id, name }: { id: string; name: string | null }) {
 
 export function ApiKeysTable({ data }: { data: ApiKeySummary[] }) {
     const t = useTranslations("ApiKeys");
-    return <DataTable columns={columns} data={data} emptyMessage={t("empty")} />;
+    return <ClientDataTable columns={columns} data={data} emptyMessage={t("empty")} />;
 }

@@ -11,7 +11,7 @@ const tester = new RuleTester({
     languageOptions: { parser: tsParser, ecmaVersion: 2024, sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } },
 });
 const component = (body: string, columns = "columns") =>
-    `function Users({ id, data }) { ${body} return <DataTable columns={${columns}} data={data} />; }`;
+    `function Users({ id, data }) { ${body} return <ClientDataTable columns={${columns}} data={data} />; }`;
 const refused = (messageId: string) => (code: string) => ({ code, errors: [{ messageId }] });
 
 tester.run("stable-table-columns", stableTableColumns, {
@@ -36,8 +36,11 @@ tester.run("stable-table-columns", stableTableColumns, {
             component("const columns = useMemo(() => columnsFor(id));"),
             component("", "[{ id }]"),
             component("", "columnsFor(id)"),
-            "function Users({ columns, data }) { return <DataTable columns={columns} data={data} />; }",
-            "function Users(props) { return <DataTable {...props} />; }",
+            "function Users({ columns, data }) { return <ClientDataTable columns={columns} data={data} />; }",
+            // Each of the three tables
+            "function Users({ columns, data }) { return <AddressDataTable columns={columns} data={data} />; }",
+            "function Users({ columns, data }) { return <CallbackDataTable columns={columns} data={data} />; }",
+            "function Users(props) { return <ClientDataTable {...props} />; }",
         ].map(refused("unstable")),
         ...[
             component("const t = useTranslations('Users'); const columns = useMemo(() => [{ header: t('name') }], [t]);"),

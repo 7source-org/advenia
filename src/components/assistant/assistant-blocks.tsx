@@ -54,7 +54,7 @@ function Table({ block }: { block: Extract<Block, { type: "table" }> }) {
 }
 
 function List({ block }: { block: Extract<Block, { type: "list" }> }) {
-    const followed = React.useContext(FollowedLink);
+    const followed = React.use(FollowedLink);
     return (
         <section className="flex flex-col gap-1">
             <h3 className={heading}>{block.title}</h3>
@@ -89,7 +89,7 @@ function List({ block }: { block: Extract<Block, { type: "list" }> }) {
 function Calendar({ block }: { block: Extract<Block, { type: "calendar" }> }) {
     const format = useFormatter();
     const t = useTranslations("AssistantChat");
-    const followed = React.useContext(FollowedLink);
+    const followed = React.use(FollowedLink);
     const [year, month] = block.month.split("-").map(Number) as [number, number];
     const first = new Date(Date.UTC(year, month - 1, 1));
     const days = new Date(Date.UTC(year, month, 0)).getUTCDate();

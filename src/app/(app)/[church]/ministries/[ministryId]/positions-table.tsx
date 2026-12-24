@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { POSITION_SORT_FIELDS, type ListPositionsQuery, type Position } from "@/features/positions/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { ArchivePositionButton } from "./archive-position-button";
@@ -61,12 +61,12 @@ export function PositionsTable({ churchId, ministryId, canManage, data, paginati
     const t = useTranslations("Positions");
     const columns = useMemo(() => columnsFor(churchId, ministryId, canManage), [churchId, ministryId, canManage]);
     return (
-        <DataTable
+        <AddressDataTable
             columns={columns}
             data={data}
             emptyMessage={t("emptyPage")}
-            serverPagination={pagination}
-            serverSort={{ value: sort, fields: POSITION_SORT_FIELDS }}
+            pagination={pagination}
+            sort={{ value: sort, fields: POSITION_SORT_FIELDS }}
         />
     );
 }

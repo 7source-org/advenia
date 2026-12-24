@@ -61,7 +61,7 @@ test("the People list sends only what it shows, and a searched name stays out of
     await expect(filters.getByRole("link", { name: "Guests 1" })).toBeVisible();
 
     // A page is turned, a Person opened and closed, a filter changed: the text and its results stay
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("link", { name: "Next" }).click();
     await expect(page).toHaveURL(/page=2/);
     await expect(people).toHaveText([/Quintela Ana/]);
     await expect(box).toHaveValue("quintela");
@@ -91,7 +91,7 @@ test("the People list sends only what it shows, and a searched name stays out of
     await box.fill("quintela");
     await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(people).toHaveText([/Quintela Bia/]);
-    await page.getByRole("button", { name: "Next" }).click();
+    await page.getByRole("link", { name: "Next" }).click();
     await expect(people).toHaveText([/Quintela Ana/]);
     const address = page.url();
     await page.reload();

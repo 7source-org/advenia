@@ -17,7 +17,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useFormDialog } from "@/hooks/use-form-dialog";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, CallbackDataTable, type DataTableColumn } from "@/components/data-table";
 import { KnowledgeSourceDialog } from "./knowledge-source-dialog";
 import type { ConfirmResult } from "@/hooks/use-confirm";
 import {
@@ -286,10 +286,10 @@ export function Knowledge({
                                     {t("loading")}
                                 </p>
                             )}
-                            <DataTable
+                            <CallbackDataTable
                                 columns={categoryColumns}
                                 data={shown.data}
-                                serverPagination={shown.pagination}
+                                pagination={shown.pagination}
                                 onPageChange={categoryPage}
                                 emptyMessage={t("noCategories")}
                             />
@@ -335,11 +335,11 @@ export function Knowledge({
                             act,
                             remove: (item) => setRemove({ kind: "sources", item }),
                         }}>
-                        <DataTable
+                        <AddressDataTable
                             columns={sourceColumns}
                             data={sources.data}
-                            serverPagination={sources.pagination}
-                            serverSort={{ value: sort, fields: sourceSortFields }}
+                            pagination={sources.pagination}
+                            sort={{ value: sort, fields: sourceSortFields }}
                             emptyMessage={t("noSources")}
                         />
                     </SourcesContext>

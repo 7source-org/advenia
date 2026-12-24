@@ -1,5 +1,5 @@
 "use client";
-import { createContext, type ComponentType, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, type ComponentType, type ReactNode, use, useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { churchSlugOfPath } from "@/features/churches/slug";
 import type { ShellChurch } from "@/components/layout/app-shell";
@@ -21,7 +21,7 @@ const emptyStore = createChatStore();
  * brings `ChatSession` and starts the chat when nobody did yet. `held` is false where the shell has no chat for the Link.
  */
 export function useSharedAssistantChat(linkId: string, session: Session): { held: boolean; chat: AssistantChat | null } {
-    const context = useContext(SharedChatContext);
+    const context = use(SharedChatContext);
     const shared = context?.linkId === linkId ? context : null;
     const chat = useStoredChat(shared?.store ?? emptyStore);
     const start = shared?.start;

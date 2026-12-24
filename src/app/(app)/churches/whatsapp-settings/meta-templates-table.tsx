@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { type Dispatch, type SetStateAction, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { ClientDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -107,7 +107,7 @@ export function MetaTemplatesTable({ catalogue, needsCredentials }: { catalogue:
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <DataTable columns={columns} data={rows} pageSize={20} />
+                <ClientDataTable columns={columns} data={rows} pageSize={20} />
             </CardContent>
         </Card>
     );

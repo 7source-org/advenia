@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Paginated } from "@/lib/api/pagination";
 import { PersonBadges } from "./person-badges";
@@ -72,11 +72,11 @@ export function PeopleTable({ data, pagination, sort, emptyMessage }: PeopleTabl
         [data, pathname, searchParams],
     );
     return (
-        <DataTable
+        <AddressDataTable
             columns={columns}
             data={rows}
-            serverPagination={pagination}
-            serverSort={{ value: sort, fields: ["name"] }}
+            pagination={pagination}
+            sort={{ value: sort, fields: ["name"] }}
             emptyMessage={emptyMessage}
         />
     );

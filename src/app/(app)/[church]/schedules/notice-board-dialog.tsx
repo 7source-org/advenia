@@ -160,7 +160,8 @@ export function NoticeBoardDialog({
                     </Button>
                     {printable && (
                         <FileDownload
-                            primary
+                            variant="default"
+                            size="default"
                             path={choice.path}
                             format="pdf"
                             fallbackName="notice-board.pdf"

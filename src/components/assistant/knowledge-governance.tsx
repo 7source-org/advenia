@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { CallbackDataTable, ClientDataTable, type DataTableColumn } from "@/components/data-table";
 import { PersonSearch } from "./person-search";
 import type { ConfirmResult } from "@/hooks/use-confirm";
 import { ifMatch, knowledgeRequest, useRefusal, useRefusalText, type KnowledgeCategory } from "./knowledge-api";
@@ -150,7 +150,7 @@ export function KnowledgeDelegates({
             </div>
             <p className="text-muted-foreground text-sm">{t("delegatesHelp")}</p>
             <DelegatesContext value={{ titles, changeMode, withdraw: setWithdraw }}>
-                <DataTable columns={delegateColumns} data={delegates} emptyMessage={t("noDelegates")} />
+                <ClientDataTable columns={delegateColumns} data={delegates} emptyMessage={t("noDelegates")} />
             </DelegatesContext>
             {adding && (
                 <DelegateDialog
@@ -335,10 +335,10 @@ export function KnowledgeHistory({ root }: { root: string }) {
             </div>
             {page && (
                 <div aria-busy={loading}>
-                    <DataTable
+                    <CallbackDataTable
                         columns={historyColumns}
                         data={page.data}
-                        serverPagination={page.pagination}
+                        pagination={page.pagination}
                         onPageChange={load}
                         emptyMessage={t("noHistory")}
                     />

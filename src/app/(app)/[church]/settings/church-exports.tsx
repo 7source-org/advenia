@@ -4,7 +4,7 @@ import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { createContext, use, useState } from "react";
 import { toastFailure } from "@/components/action-failure";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { CallbackDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { AuditActor } from "@/features/audit/schemas";
@@ -64,11 +64,11 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
                     <p className="text-muted-foreground text-sm">{t("description")}</p>
                 </div>
                 <DownloadContext value={{ churchId, onDownload: reloadSoon }}>
-                    <DataTable
+                    <CallbackDataTable
                         columns={columns}
                         data={exports.data}
-                        serverPagination={exports.pagination}
-                        onPageChange={(page) => void load(page)}
+                        pagination={exports.pagination}
+                        onPageChange={load}
                         emptyMessage={t("empty")}
                     />
                 </DownloadContext>

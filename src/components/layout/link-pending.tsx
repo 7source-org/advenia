@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { createContext, useContext, useState, useTransition } from "react";
+import { createContext, use, useState, useTransition } from "react";
 import { Spinner } from "@/components/ui/spinner";
 
-type Navigation = { pendingHref: string | null; open: (href: string) => void };
+type Navigation = { pendingHref: string | null; open: (href: string) => void; replace: (href: string) => void };
 
 const NavigationContext = createContext<Navigation | null>(null);
 const LinkPendingContext = createContext(false);
@@ -19,11 +19,27 @@ export function NavigationProvider({ children }: { children: React.ReactNode }) 
     const router = useRouter();
     const [href, setHref] = useState<string | null>(null);
     const [pending, startNavigation] = useTransition();
-    const open = (target: string) => {
+    const start = (target: string, navigate: () => void) => {
         setHref(target);
-        startNavigation(() => router.push(target));
+        startNavigation(navigate);
     };
-    return <NavigationContext value={{ pendingHref: pending ? href : null, open }}>{children}</NavigationContext>;
+    const open = (target: string) => start(target, () => router.push(target));
+    const replace = (target: string) => start(target, () => router.replace(target, { scroll: false }));
+    return <NavigationContext value={{ pendingHref: pending ? href : null, open, replace }}>{children}</NavigationContext>;
+}
+
+/**
+ * For a list whose filters, order and page live in the address: `reloading` while this same page opens with other ones,
+ * and `replace`, which changes them where the history is, keeps the scroll and shows as a clicked `NavigationLink` does.
+ */
+export function useListAddress() {
+    const navigation = use(NavigationContext);
+    const router = useRouter();
+    const pathname = usePathname();
+    return {
+        reloading: navigation?.pendingHref?.split("?")[0] === pathname,
+        replace: navigation?.replace ?? ((href: string) => router.replace(href, { scroll: false })),
+    };
 }
 
 type NavigationLinkProps = Omit<React.ComponentProps<typeof Link>, "href" | "onNavigate"> & {
@@ -32,9 +48,9 @@ type NavigationLinkProps = Omit<React.ComponentProps<typeof Link>, "href" | "onN
     onNavigate?: () => void;
 };
 
-/** A link of the menus that shows it is working, in `NavigationStatus` and in the `LinkPendingIcon` inside it. */
+/** A link of the menus, or to a page of a list, that shows it is working, in `NavigationStatus` and in the `LinkPendingIcon` inside it. */
 export function NavigationLink({ href, onNavigate, children, ...props }: NavigationLinkProps) {
-    const navigation = useContext(NavigationContext);
+    const navigation = use(NavigationContext);
     return (
         <Link
             {...props}
@@ -52,7 +68,7 @@ export function NavigationLink({ href, onNavigate, children, ...props }: Navigat
 
 /** The icon inside a `NavigationLink`: a spinner in its place from the click until the page opens. */
 export function LinkPendingIcon({ children }: { children: React.ReactNode }) {
-    return useContext(LinkPendingContext) ? <Spinner /> : children;
+    return use(LinkPendingContext) ? <Spinner /> : children;
 }
 
 /**
@@ -61,7 +77,7 @@ export function LinkPendingIcon({ children }: { children: React.ReactNode }) {
  */
 export function NavigationStatus() {
     const t = useTranslations("Common");
-    const pending = useContext(NavigationContext)?.pendingHref != null;
+    const pending = use(NavigationContext)?.pendingHref != null;
     return (
         <span aria-live="polite">
             {pending && (

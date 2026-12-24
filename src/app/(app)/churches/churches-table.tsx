@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo } from "react";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import type { Paginated } from "@/lib/api/pagination";
 import { ChurchActions } from "./church-actions";
@@ -132,12 +132,12 @@ export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessa
         [data, countryNames],
     );
     return (
-        <DataTable
+        <AddressDataTable
             columns={columns}
             data={rows}
             emptyMessage={emptyMessage}
-            serverPagination={pagination}
-            serverSort={{ value: sort, fields: ["name", "slug", "country", "createdAt"] }}
+            pagination={pagination}
+            sort={{ value: sort, fields: ["name", "slug", "country", "createdAt"] }}
         />
     );
 }

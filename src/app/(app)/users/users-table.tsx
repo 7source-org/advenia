@@ -6,7 +6,7 @@ import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -146,11 +146,11 @@ const columnsFor = (currentUserId: string, canManage: boolean): DataTableColumn<
 export function UsersTable({ data, pagination, currentUserId, canManage, sort }: UsersTableProps) {
     const columns = useMemo(() => columnsFor(currentUserId, canManage), [currentUserId, canManage]);
     return (
-        <DataTable
+        <AddressDataTable
             columns={columns}
             data={data}
-            serverPagination={pagination}
-            serverSort={{ value: sort, fields: ["name", "email", "role", "createdAt"] }}
+            pagination={pagination}
+            sort={{ value: sort, fields: ["name", "email", "role", "createdAt"] }}
         />
     );
 }

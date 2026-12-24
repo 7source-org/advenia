@@ -1,5 +1,6 @@
 import type { InvitationState, Person, PersonCounts, PersonMinistry } from "@/features/persons/schemas";
 import type { Paginated } from "@/lib/api/pagination";
+import { hrefWith } from "@/lib/href";
 
 /** The tabs of the Person dialog (`?tab=`); a tab the viewer may not see is absent. */
 export const PERSON_TABS = ["data", "ministries", "unavailability", "privacy", "access"] as const;
@@ -83,12 +84,4 @@ export const toPersonView = ({ invitation, consent, removalDate, ...person }: Pe
 });
 
 /** The People URL with these query parameters changed (null removes one), the rest kept. */
-export function peopleHref(path: string, current: URLSearchParams, changes: Record<string, string | null>): string {
-    const params = new URLSearchParams(current);
-    for (const [key, value] of Object.entries(changes)) {
-        if (value === null) params.delete(key);
-        else params.set(key, value);
-    }
-    const query = params.toString();
-    return query ? `${path}?${query}` : path;
-}
+export const peopleHref = hrefWith;

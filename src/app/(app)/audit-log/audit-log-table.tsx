@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import type { AuditLogEntry } from "@/features/audit/schemas";
 import type { Paginated } from "@/lib/api/pagination";
@@ -89,11 +89,11 @@ type AuditLogTableProps = { data: AuditLogEntry[]; pagination: Paginated<AuditLo
 export function AuditLogTable({ data, pagination, sort }: AuditLogTableProps) {
     const t = useTranslations("AuditLog");
     return (
-        <DataTable
+        <AddressDataTable
             columns={columns}
             data={data}
-            serverPagination={pagination}
-            serverSort={{ value: sort, fields: ["createdAt", "action"] }}
+            pagination={pagination}
+            sort={{ value: sort, fields: ["createdAt", "action"] }}
             emptyMessage={t("empty")}
         />
     );

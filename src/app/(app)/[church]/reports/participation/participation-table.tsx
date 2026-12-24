@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { PARTICIPATION_SORT_FIELDS, type ParticipationRow } from "@/features/reports/schemas";
 
@@ -47,12 +47,11 @@ export function ParticipationTable({ rows, sort }: { rows: ParticipationRow[]; s
     return (
         <>
             <div className="hidden sm:block">
-                <DataTable
+                <AddressDataTable
                     columns={columns}
                     data={rows}
-                    pageSize={Math.max(rows.length, 1)}
                     emptyMessage={t("empty")}
-                    serverSort={{ value: sort, fields: PARTICIPATION_SORT_FIELDS }}
+                    sort={{ value: sort, fields: PARTICIPATION_SORT_FIELDS }}
                 />
             </div>
             <ul className="flex flex-col gap-2 sm:hidden">

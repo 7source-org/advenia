@@ -9,7 +9,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -244,7 +244,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                     {t("verify")}
                 </Button>
             )}
-            <DataTable columns={columns} data={links.data} serverPagination={links.pagination} emptyMessage={t("empty")} />
+            <AddressDataTable columns={columns} data={links.data} pagination={links.pagination} emptyMessage={t("empty")} />
             {selected && (
                 <Dialog
                     open

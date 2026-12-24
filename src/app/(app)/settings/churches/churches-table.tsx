@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import type { MyChurch } from "@/features/privacy/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 
@@ -42,5 +42,5 @@ const columns: DataTableColumn<MyChurch>[] = [
 
 export function MyChurchesTable({ churches }: { churches: Paginated<MyChurch> }) {
     const t = useTranslations("MyChurches");
-    return <DataTable columns={columns} data={churches.data} serverPagination={churches.pagination} emptyMessage={t("empty")} />;
+    return <AddressDataTable columns={columns} data={churches.data} pagination={churches.pagination} emptyMessage={t("empty")} />;
 }

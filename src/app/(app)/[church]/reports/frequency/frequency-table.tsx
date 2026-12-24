@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { FREQUENCY_SORT_FIELDS, type FrequencyFigures, type FrequencyMinistry } from "@/features/reports/schemas";
 
@@ -89,12 +89,11 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
     return (
         <>
             <div className="hidden sm:block">
-                <DataTable
+                <AddressDataTable
                     columns={columns}
                     data={rows}
-                    pageSize={Math.max(rows.length, 1)}
                     emptyMessage={t("empty")}
-                    serverSort={{ value: sort, fields: FREQUENCY_SORT_FIELDS }}
+                    sort={{ value: sort, fields: FREQUENCY_SORT_FIELDS }}
                 />
             </div>
             <ul className="flex flex-col gap-2 sm:hidden">

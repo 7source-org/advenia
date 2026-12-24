@@ -2,7 +2,7 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { RichTextContent } from "@/components/privacy-notice-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -82,7 +82,7 @@ export function NoticeVersions({ data, pagination, defaultLanguage }: NoticeVers
                 <CardDescription>{t("versionsDescription")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <DataTable columns={columns} data={data} emptyMessage={t("notPublished")} serverPagination={pagination} />
+                <AddressDataTable columns={columns} data={data} emptyMessage={t("notPublished")} pagination={pagination} />
             </CardContent>
             <Dialog open={open !== null} onOpenChange={(value) => !value && setOpen(null)}>
                 {open && <VersionDialog version={open} defaultLanguage={defaultLanguage} />}

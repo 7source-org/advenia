@@ -4,7 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { DataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useServerAction } from "@/hooks/use-server-action";
@@ -106,5 +106,5 @@ type DeliveriesTableProps = {
 export function DeliveriesTable({ churchId, canManage, endpointId, data, pagination }: DeliveriesTableProps) {
     const t = useTranslations("Webhooks");
     const columns = useMemo(() => columnsFor(churchId, endpointId, canManage), [churchId, endpointId, canManage]);
-    return <DataTable columns={columns} data={data} serverPagination={pagination} emptyMessage={t("noDeliveries")} />;
+    return <AddressDataTable columns={columns} data={data} pagination={pagination} emptyMessage={t("noDeliveries")} />;
 }

@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/pending-button";
+import type { Button } from "@/components/ui/button";
 import type { ReportFileFormat } from "@/features/reports/schemas";
 import { useFileRequest } from "@/hooks/use-file-request";
 
@@ -20,15 +21,13 @@ type Props = {
     fallbackName: string;
     /** What the button and its refusals say, where the file is not a Report */
     texts?: { label: string; failed: string; tooMany: string };
-    /** The main action where it is, as in a dialog's footer */
-    primary?: boolean;
-};
+} & Pick<React.ComponentProps<typeof Button>, "variant" | "size">;
 
 /**
  * Downloads the Report on screen (or the Assignment history, or a notice-board sheet) from its `/api/v1` route; `path`
  * carries its filters and order.
  */
-export function FileDownload({ path, format, fallbackName, texts, primary = false }: Props) {
+export function FileDownload({ path, format, fallbackName, texts, variant = "outline", size = "sm" }: Props) {
     const t = useTranslations("Reports.download");
     const requestFile = useFileRequest(texts?.tooMany);
     const failed = texts?.failed ?? t("failed");
@@ -56,7 +55,7 @@ export function FileDownload({ path, format, fallbackName, texts, primary = fals
     }
 
     return (
-        <PendingButton variant={primary ? "default" : "outline"} size={primary ? "default" : "sm"} onClick={download} pending={busy}>
+        <PendingButton variant={variant} size={size} onClick={download} pending={busy}>
             <DownloadIcon />
             {texts?.label ?? t(format)}
         </PendingButton>
