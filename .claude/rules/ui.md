@@ -67,13 +67,29 @@ paths:
   through. So no `try`/`catch` around it, keep what was typed after any refusal, and never send again by itself.
   Show a refusal with `toastFailure(result)` or, in its place, `<ActionFailure failure={result} />`
   (`src/components/action-failure.tsx`): they add "Reload" after an update and "Sign in again" for an expired session, which an
-  action answers as `UNAUTHORIZED`. Better Auth's client returns `error` for a lost request too: `isLostRequest(error)`
-  (`src/lib/auth/client.ts`) tells it, with the text `Errors.noConnection`. A test that mocks `next/navigation` and makes a
-  call fail keeps the original's other exports.
+  action answers as `UNAUTHORIZED`. A test that mocks `next/navigation` and makes a call fail keeps the original's other
+  exports.
   Lint enforces it (`advenia/server-action-through-helper`): a name imported from a `"use server"` module is only ever the first
   argument of `call`, or a side of a condition there (`call(isNew ? createAction : updateAction, id)`). It is refused under another
   name, in an object or as a prop: pass a function that makes the call (`save={(input) => call(saveAction, id, input)}`), and the
   component that receives it does not wrap it again. What lint can't see is whether the refusal is shown.
+- The two other ways to call the server answer with the same shape, so their refusal is shown the same way. `/api/v1` with
+  `fetch`: `const request = useApiRequest()` (`src/hooks/use-api-request.ts`) sends JSON, `If-Match` from `version` and answers
+  with the refused fields in `fieldErrors`; a stream or a file reads its own body with `src/lib/api/browser.ts`. Better Auth's
+  client: `const authRefusal = useAuthRefusal()`, then `if (error) … authRefusal(error)`. Its `error.message` is always English,
+  so lint (`advenia/auth-error-through-helper`) lets the error only be tested, read for `code` and `status`, or passed there; a
+  code worth its own text goes in `AuthErrors`.
+- A form shows a refusal with `applyRefusal(form, result, { PHONE_INVALID: "phone" })` (`src/lib/form-refusal.ts`), where the map
+  says which field a code is about, and `<ActionFailure failure={failureOf(form)} />` above its button (`FormDialogFooter`
+  takes it as `failure`). Each error goes beside its field, the first takes the focus, which brings it into view, and the rest goes
+  in the alert; no toast. For that a field's `Controller` passes `field.ref` to the control that takes the focus (for a group,
+  its first checkbox): without one the error goes to the alert. Do not disable the fields while saving, or they can't be focused.
+- `Field` and `FieldSet` tie the error to the control for screen readers: `FieldError` inside them and `aria-invalid` on the
+  control are enough, with no id or `aria-describedby` by hand (that is for hints, and for an error outside a `Field`).
+- An error text says what happened in the person's words and what to do next, and names the field, the person or the date it is
+  about when that helps ("This backup code is wrong or was already used. Try another one."). After a limit it says how long to
+  wait. No code, no "Invalid data", no blame and nothing the reader may not know, such as whose e-mail it is outside their
+  Church. It is written in the three languages; an unknown code gets `Errors.internal`, never the server's English.
 - A confirmation is `ConfirmDialog`, or `TypedConfirmDialog` when something is erased for good and its name must be typed
   (`ignoreCase` only for an e-mail). `onConfirm` returns how the act ended (`ConfirmResult`, `src/hooks/use-confirm.ts`), which a
   Server Action's `ActionResult` already is: `ok` closes the dialog, a refusal keeps it open with its `error`. So return the

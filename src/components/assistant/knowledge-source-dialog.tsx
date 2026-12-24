@@ -15,7 +15,10 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { FileUpload } from "@/components/file-upload";
-import { ifMatch, knowledgeRequest, useErrorText, useRefusal, type KnowledgeCategory, type KnowledgeSourceSummary } from "./knowledge-api";
+import type { KnowledgeCategory, KnowledgeSourceSummary } from "./knowledge-api";
+import { useApiRequest } from "@/hooks/use-api-request";
+import { ActionFailure } from "@/components/action-failure";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { PersonSearch } from "./person-search";
 import { utcToZoned, zonedToUtc } from "./zoned-time";
 
@@ -73,24 +76,24 @@ export function KnowledgeSourceDialog({ open, opening, ...props }: SourceDialogP
 function SourceDialogBody({ source, title, ...props }: SourceDialogProps & { title: RefObject<HTMLHeadingElement | null> }) {
     const t = useTranslations("Knowledge");
     const common = useTranslations("Common");
-    const errorText = useErrorText();
+    const request = useApiRequest();
     const { root } = props;
     const [editing] = useState(source === "new" ? undefined : source?.id);
     // The source with its version, as read by this opening.
     const [record, setRecord] = useState<Source>();
-    const [failure, setFailure] = useState<{ code: string | null }>();
+    const [failure, setFailure] = useState<{ error: string; code?: string }>();
     const [attempt, setAttempt] = useState(0);
 
     useEffect(() => {
         if (!editing) return;
         const controller = new AbortController();
-        void knowledgeRequest<Source>(`${root}sources/${editing}`, { signal: controller.signal }).then((result) => {
+        void request<Source>(`${root}sources/${editing}`, { signal: controller.signal }).then((result) => {
             if (controller.signal.aborted) return;
-            if (result.ok) setRecord(result.body);
-            else setFailure({ code: result.code });
+            if (result.ok) setRecord(result.data);
+            else setFailure(result);
         });
         return () => controller.abort();
-    }, [editing, root, attempt]);
+    }, [editing, root, attempt, request]);
 
     return (
         <>
@@ -106,7 +109,7 @@ function SourceDialogBody({ source, title, ...props }: SourceDialogProps & { tit
                     {failure ? (
                         <div className="flex flex-col items-start gap-3">
                             <p role="alert" className="text-destructive text-sm">
-                                {t("loadFailed")} {errorText(failure.code)}
+                                {t("loadFailed")} {failure.error}
                             </p>
                             <Button
                                 type="button"
@@ -151,7 +154,7 @@ function SourceForm({
     const t = useTranslations("Knowledge");
     const validation = useTranslations("Validation");
     const zone = useTimeZone() ?? "UTC";
-    const refuse = useRefusal();
+    const request = useApiRequest();
     const id = useId();
     const [uploaded, setUploaded] = useState<string>();
     const [people, setPeople] = useState<Named[]>(record?.visibility === "persons" ? record.targetNames : []);
@@ -186,13 +189,13 @@ function SourceForm({
                 ([key]) => !record || (key === "targets" ? dirty.targets || dirty.visibility : dirty[key as keyof typeof all]),
             ),
         );
-        const result = await knowledgeRequest(root + "sources" + (record ? "/" + record.id : ""), {
+        const result = await request(root + "sources" + (record ? "/" + record.id : ""), {
             method: record ? "PATCH" : "POST",
-            headers: record ? ifMatch(record.updatedAt) : {},
-            body: JSON.stringify({ ...changed, ...((!record || contentChanged) && content) }),
+            version: record?.updatedAt,
+            body: { ...changed, ...((!record || contentChanged) && content) },
         });
         if (result.ok) onSaved();
-        else refuse(result.code);
+        else applyRefusal(form, result);
     }
 
     const visibility = useWatch({ control: form.control, name: "visibility" });
@@ -500,6 +503,7 @@ function SourceForm({
                     </Field>
                 )}
             />
+            <ActionFailure failure={failureOf(form)} />
             <DialogFooter>
                 <Button type="button" variant="outline" onClick={onClose}>
                     {t("cancel")}

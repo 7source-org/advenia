@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { NavigationLink } from "./link-pending";
 import type { Role } from "@/lib/auth/permissions";
 
@@ -25,7 +26,7 @@ export type SessionUser = { name: string; email: string; image?: string | null; 
 
 export function UserMenu({ user }: { user: SessionUser }) {
     const t = useTranslations("UserMenu");
-    const errors = useTranslations("Errors");
+    const authRefusal = useAuthRefusal();
     const router = useRouter();
     const confirmSignOut = useConfirmDialog();
     // On a phone this menu is inside the one that lies over the page: a choice closes both
@@ -80,9 +81,9 @@ export function UserMenu({ user }: { user: SessionUser }) {
                     description={t("signOutDescription")}
                     confirmLabel={t("signOut")}
                     onConfirm={async () => {
-                        const { isLostRequest, signOut } = await loadAuthClient();
+                        const { signOut } = await loadAuthClient();
                         const { error } = await signOut();
-                        if (error) return { ok: false, error: errors(isLostRequest(error) ? "noConnection" : "internal") };
+                        if (error) return authRefusal(error);
                         router.replace("/sign-in");
                         router.refresh();
                         return { ok: true };

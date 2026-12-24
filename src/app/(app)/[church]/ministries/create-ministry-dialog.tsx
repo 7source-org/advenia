@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -18,6 +18,7 @@ import {
     createMinistrySchema,
 } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { createMinistryAction } from "./actions";
 import { MinistryFormFields } from "./ministry-form-fields";
 
@@ -46,7 +47,7 @@ export function CreateMinistryDialog({ churchId, suggestedColor, label }: Create
 
     async function onSubmit(values: CreateMinistryInput) {
         const result = await call(createMinistryAction, churchId, values);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result, { MINISTRY_NAME_TAKEN: "name" });
         toast.success(t("created", { name: values.name }));
         setOpen(false);
     }
@@ -64,6 +65,7 @@ export function CreateMinistryDialog({ churchId, suggestedColor, label }: Create
                             <DialogDescription>{t("newDescription")}</DialogDescription>
                         </DialogHeader>
                         <MinistryFormFields fallbackColor={suggestedColor} />
+                        <ActionFailure failure={failureOf(form)} />
                         <DialogFooter>
                             <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("creating")}>
                                 {t("create")}

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useRef, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { PhoneInput } from "@/components/phone-input";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,7 @@ import { UserAvatar } from "@/components/user-avatar";
 import { AVATAR_MAX_BYTES, AVATAR_MAX_SIZE_MB, AVATAR_TYPES } from "@/features/avatars/schemas";
 import { type MyProfile, type ProfileFormValues, profileFormSchema, toUpdateProfileInput } from "@/features/persons/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { formatPhone } from "@/lib/phone";
 import { removeAvatarAction, saveProfileAction, uploadAvatarAction } from "./actions";
 import { EmailChangeDialog } from "./email-change-dialog";
@@ -52,12 +53,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
             toast.success(t("profileSaved"));
             return router.refresh();
         }
-        const field = result.code && fieldOfCode[result.code];
-        if (field) return form.setError(field, { message: result.error });
-        for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
-            form.setError(name as keyof ProfileFormValues, { message: messages?.[0] });
-        }
-        toastFailure(result);
+        applyRefusal(form, result, fieldOfCode);
     }
 
     return (
@@ -90,6 +86,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
                                         <FieldLabel htmlFor="profile-phone">{t("profilePhone")}</FieldLabel>
                                         <PhoneInput
                                             id="profile-phone"
+                                            ref={field.ref}
                                             country={profile.phoneCountry ?? ""}
                                             value={field.value}
                                             onChange={field.onChange}
@@ -117,6 +114,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
                             />
                         </div>
                     </FieldGroup>
+                    <ActionFailure failure={failureOf(form)} />
                     <div>
                         <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
                             {t("saveProfile")}

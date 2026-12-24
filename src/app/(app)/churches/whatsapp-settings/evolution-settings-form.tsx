@@ -5,59 +5,49 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldGroup, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useApiRequest } from "@/hooks/use-api-request";
 import { evolutionSettingsSchema, updateEvolutionSettingsSchema, type UpdateEvolutionSettings } from "@/features/whatsapp/schemas";
-import type { ApiErrorBody } from "@/lib/api/errors";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import type { z } from "zod";
 
 type Settings = z.infer<typeof evolutionSettingsSchema>;
 
 export function EvolutionSettingsForm({ initial }: { initial: Settings }) {
     const t = useTranslations("WhatsApp");
-    const tError = useTranslations("Errors");
+    const request = useApiRequest();
     const [settings, setSettings] = useState(initial);
     const [pending, startTransition] = useTransition();
+    const form = useForm<UpdateEvolutionSettings>({
+        resolver: zodResolver(updateEvolutionSettingsSchema),
+        defaultValues: { enabled: initial.enabled, serverUrl: initial.serverUrl },
+    });
     const {
         control,
         register,
         handleSubmit,
         reset,
-        setError,
         formState: { errors },
-    } = useForm<UpdateEvolutionSettings>({
-        resolver: zodResolver(updateEvolutionSettingsSchema),
-        defaultValues: { enabled: initial.enabled, serverUrl: initial.serverUrl },
-    });
+    } = form;
 
     const submit = handleSubmit((input) => {
         startTransition(async () => {
-            try {
-                // Use the API because the development server logs Server Action arguments.
-                const response = await fetch("/api/v1/instance/whatsapp-providers/evolution", {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json", "If-Match": `"${Date.parse(settings.updatedAt)}"` },
-                    body: JSON.stringify(input),
-                });
-                if (!response.ok) {
-                    const { error }: ApiErrorBody = await response.json();
-                    const key = `codes.${error.code}` as Parameters<typeof tError.has>[0];
-                    const details = error.details as { fieldErrors?: { serverUrl?: string[]; apiKey?: string[] } } | undefined;
-                    if (details?.fieldErrors?.serverUrl) setError("serverUrl", { type: "server" });
-                    if (details?.fieldErrors?.apiKey) setError("apiKey", { type: "server" });
-                    toast.error(tError.has(key) ? tError(key) : tError("invalidData"));
-                    return;
-                }
-                const saved = evolutionSettingsSchema.parse(await response.json());
-                setSettings(saved);
-                reset({ enabled: saved.enabled, serverUrl: saved.serverUrl, apiKey: undefined });
-                toast.success(t("saved"));
-            } catch {
-                toast.error(tError("internal"));
-            }
+            // Use the API because the development server logs Server Action arguments.
+            const result = await request<unknown>("/api/v1/instance/whatsapp-providers/evolution", {
+                method: "PATCH",
+                version: settings.updatedAt,
+                body: input,
+            });
+            if (!result.ok) return applyRefusal(form, result);
+            const saved = evolutionSettingsSchema.parse(result.data);
+            setSettings(saved);
+            reset({ enabled: saved.enabled, serverUrl: saved.serverUrl, apiKey: undefined });
+            toast.success(t("saved"));
         });
     });
 
@@ -111,10 +101,11 @@ export function EvolutionSettingsForm({ initial }: { initial: Settings }) {
                                 {t("enableEvolution")}
                             </FieldLabel>
                         </Field>
+                        <ActionFailure failure={failureOf(form)} />
                         <Field orientation="horizontal">
-                            <Button type="submit" disabled={pending}>
+                            <PendingButton type="submit" pending={pending}>
                                 {t("save")}
-                            </Button>
+                            </PendingButton>
                         </Field>
                     </FieldGroup>
                 </form>

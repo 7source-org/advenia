@@ -5,7 +5,8 @@ import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { AuthorizationState, showsWhatsAppAuthorization, useDestinationLabel } from "@/components/privacy/whatsapp-authorization-form";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -93,7 +94,7 @@ function RecordForm({
     });
     const onSubmit = async (values: RecordWhatsAppAuthorization) => {
         const result = await call(recordWhatsAppAuthorizationAction, churchId, personId, values);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result);
         onRecorded(result.data);
         toast.success(t("recorded"));
     };
@@ -127,6 +128,7 @@ function RecordForm({
                     </Field>
                 )}
             />
+            <ActionFailure failure={failureOf(form)} />
             <Button type="submit" className="self-start" disabled={form.formState.isSubmitting}>
                 {t("record")}
             </Button>

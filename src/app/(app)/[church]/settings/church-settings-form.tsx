@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -15,6 +15,7 @@ import { type ChurchSettingsInput, churchSettingsSchema } from "@/features/churc
 import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames } from "@/i18n/config";
 import type { CountryOption } from "@/i18n/countries";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { ChurchSettingsFields } from "../../churches/church-settings-fields";
 import { updateChurchSettingsAction } from "./actions";
 
@@ -83,13 +84,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
 
     async function onSubmit(values: ChurchSettingsInput) {
         const result = await call(updateChurchSettingsAction, church.id, values, church.version);
-        if (!result.ok) {
-            for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
-                form.setError(field as keyof ChurchSettingsInput, { message: messages?.[0] });
-            }
-            toastFailure(result);
-            return;
-        }
+        if (!result.ok) return applyRefusal(form, result);
         toast.success(t("saved"));
         form.reset(values);
         // New version, and the Church's language may have changed for whoever follows it
@@ -121,6 +116,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
                             detectedTimeZone={detectedTimeZone}
                             idPrefix="church-settings"
                         />
+                        <ActionFailure failure={failureOf(form)} />
                     </FieldGroup>
                 </CardContent>
                 <CardFooter>

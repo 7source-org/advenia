@@ -149,6 +149,15 @@ test.describe("Church settings (UI)", () => {
         await page.getByRole("button", { name: "Change address" }).click();
         await expect(page.getByText("This address is reserved by the app, choose another")).toBeVisible();
 
+        // Only the server knows that another Church has it: the question closes, and the field says so with the focus in it
+        const other = await (await request.post("/api/v1/churches", { data: kenyaChurch(unique()) })).json();
+        await page.getByLabel("Address").fill(other.slug);
+        await page.getByRole("button", { name: "Change address" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Change address" }).click();
+        await expect(page.getByRole("alertdialog")).toHaveCount(0);
+        await expect(page.getByLabel("Address")).toHaveAccessibleDescription("Another Church already uses this address, choose another");
+        await expect(page.getByLabel("Address")).toBeFocused();
+
         await page.getByLabel("Address").fill(`moved-${id}`);
         await page.getByRole("button", { name: "Change address" }).click();
         const dialog = page.getByRole("alertdialog");

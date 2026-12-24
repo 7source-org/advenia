@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { TriangleAlertIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -14,6 +14,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui
 import { Input } from "@/components/ui/input";
 import { type ChurchSlugInput, churchSlugSchema } from "@/features/churches/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal } from "@/lib/form-refusal";
 import { changeChurchSlugAction } from "./actions";
 import type { ChurchSettingsData } from "./church-settings-form";
 
@@ -24,6 +25,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
     const router = useRouter();
+    const input = useRef<HTMLInputElement>(null);
     const [confirming, setConfirming] = useState<string | null>(null);
     const schema = useMemo(() => churchSlugSchema(tValidation), [tValidation]);
     const form = useForm<ChurchSlugInput>({ resolver: zodResolver(schema), defaultValues: { slug: church.slug } });
@@ -37,12 +39,11 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     async function change() {
         const result = await call(changeChurchSlugAction, church.id, { slug: confirming ?? "" }, church.version);
         if (!result.ok) {
-            const [message] = result.fieldErrors?.slug ?? [];
-            if (message) {
-                // Another address has to be typed: back to the field, which says why
-                setConfirming(null);
-                form.setError("slug", { message });
-            }
+            applyRefusal(form, result, { CHURCH_SLUG_TAKEN: "slug", CHURCH_SLUG_RESERVED: "slug", CHURCH_SLUG_INVALID: "slug" });
+            // Another address has to be typed: back to the field, which says why
+            if (form.getFieldState("slug").invalid) setConfirming(null);
+            // Anything else is told in the question
+            else form.clearErrors();
             return result;
         }
         toast.success(t("slugChanged", { url: `${appUrl}/${result.data.slug}` }));
@@ -67,6 +68,10 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
                                 <FieldLabel htmlFor="church-settings-slug">{tChurches("slug")}</FieldLabel>
                                 <Input
                                     {...field}
+                                    ref={(element) => {
+                                        field.ref(element);
+                                        input.current = element;
+                                    }}
                                     id="church-settings-slug"
                                     autoComplete="off"
                                     spellCheck={false}
@@ -95,6 +100,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
                 description={t("slugConfirmDescription", { url: `${appUrl}/${church.slug}` })}
                 confirmLabel={t("changeSlug")}
                 destructive
+                finalFocus={() => (form.getFieldState("slug").invalid ? input.current : true)}
                 onConfirm={change}
             />
         </Card>

@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -17,6 +17,7 @@ import {
     addFromMinistryCatalogSchema,
 } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { addFromMinistryCatalogAction } from "./actions";
 import { MinistryCatalogChecklist, type MinistryCatalogOption } from "./ministry-catalog-checklist";
 
@@ -47,7 +48,7 @@ export function AddFromCatalogDialog({ churchId, available }: AddFromCatalogDial
 
     async function onSubmit(values: AddFromMinistryCatalogInput) {
         const result = await call(addFromMinistryCatalogAction, churchId, values);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result);
         toast.success(t("added", { count: values.keys.length }));
         setOpen(false);
     }
@@ -83,6 +84,7 @@ export function AddFromCatalogDialog({ churchId, available }: AddFromCatalogDial
                                     </FieldSet>
                                 )}
                             />
+                            <ActionFailure failure={failureOf(form)} />
                             <DialogFooter>
                                 <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("adding")}>
                                     {t("addSelected")}

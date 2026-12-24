@@ -5,13 +5,14 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ResolveServiceTimeInput, type Service, resolveServiceTimeSchema } from "@/features/services/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { resolveServiceTimeAction } from "./actions";
 
 type Props = {
@@ -39,7 +40,7 @@ export function ResolveTimeDialog({ churchId, service }: Props) {
 
     async function submit(input: ResolveServiceTimeInput) {
         const result = await call(resolveServiceTimeAction, churchId, service.id, input, version);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result, { INVALID_SERVICE_INTERVAL: "end" });
         toast.success(t(result.data === "resolved" ? "timeResolved" : "timeSaved"));
         setOpen(false);
     }
@@ -73,12 +74,11 @@ export function ResolveTimeDialog({ churchId, service }: Props) {
                                                 value={field.value?.kind === "time" ? field.value.time : ""}
                                                 ref={field.ref}
                                                 aria-invalid={fieldState.invalid}
-                                                aria-describedby={fieldState.invalid ? `${fieldId}-error` : undefined}
                                                 onChange={(event) =>
                                                     field.onChange(event.target.value ? { kind: "time", time: event.target.value } : null)
                                                 }
                                             />
-                                            <FieldError id={`${fieldId}-error`} errors={[fieldState.error]} />
+                                            <FieldError errors={[fieldState.error]} />
                                         </Field>
                                     ) : (
                                         <FieldSet className="gap-2">
@@ -101,6 +101,7 @@ export function ResolveTimeDialog({ churchId, service }: Props) {
                             />
                         );
                     })}
+                    <ActionFailure failure={failureOf(form)} />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting || (!start && !end)}>
                             {t("saveTime")}

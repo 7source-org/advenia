@@ -15,7 +15,4 @@ export const authClient = createAuthClient({
     fetchOptions: lostRequestsAsErrors,
 });
 
-/** Whether an `error` of the client means that the request got no answer: the text is then `Errors.noConnection`. */
-export const isLostRequest = (error: { statusText?: string }) => error.statusText === "Fetch Error";
-
 export const { signIn, signUp, signOut, useSession } = authClient;

@@ -104,7 +104,7 @@ test("Instance administrators verify a local model before activation", async ({ 
                 expect((await request.get(base + "/assistant")).status()).toBe(403);
                 const screen = await administrator.context.newPage();
                 await screen.goto("/" + church.slug + "/assistant");
-                await screen.getByLabel("Enable for this Church").check();
+                await screen.getByRole("checkbox", { name: "Enable for this Church" }).check();
                 await screen.getByLabel("Display name").fill("Daniel");
                 await screen.getByLabel("Human support contact").fill("help@example.org");
                 await screen.getByRole("button", { name: "Save changes" }).click();
@@ -2431,7 +2431,7 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
         }
         const page = await administrator.context.newPage();
         await page.goto("/" + church.slug + "/assistant");
-        await page.getByLabel("Enable Church knowledge").check();
+        await page.getByRole("checkbox", { name: "Enable Church knowledge" }).check();
         await page.getByRole("button", { name: "Save changes", exact: true }).first().click();
         await page.getByRole("button", { name: "New category" }).click();
         await page.getByRole("dialog").getByLabel("Category", { exact: true }).fill("Council");

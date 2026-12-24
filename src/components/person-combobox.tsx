@@ -17,6 +17,8 @@ type PersonComboboxProps<T extends Named> = Pick<ComponentProps<typeof ComboboxI
     onChoose: (person: T | null) => void;
     /** Said when the search worked and found nobody */
     emptyMessage: string;
+    /** The text field, where a form takes the focus for its error */
+    ref?: (field: HTMLInputElement | null) => void;
     /** How a person looks in the list (default: their name) */
     children?: (person: T) => ReactNode;
 };
@@ -28,6 +30,7 @@ export function PersonCombobox<T extends Named>({
     onChoose,
     emptyMessage,
     children = (person) => person.name,
+    ref,
     ...input
 }: PersonComboboxProps<T>) {
     const t = useTranslations("Common");
@@ -44,7 +47,10 @@ export function PersonCombobox<T extends Named>({
             isItemEqualToValue={(a, b) => a.id === b.id}>
             <ComboboxInput
                 {...input}
-                ref={field}
+                ref={(element) => {
+                    field.current = element;
+                    ref?.(element);
+                }}
                 onKeyDown={(event) => {
                     if (event.key !== "Tab" || event.shiftKey || !tryAgain.current) return;
                     // Tab closes the list and moves on; while the search failed, it goes to the button in the list instead

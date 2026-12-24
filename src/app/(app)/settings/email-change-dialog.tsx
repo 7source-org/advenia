@@ -4,6 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
+import { ActionFailure } from "@/components/action-failure";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
@@ -37,11 +39,11 @@ export function EmailChangeDialog({ email, error }: { email: string; error: stri
     async function submit(values: EmailChangeInput) {
         const result = await call(requestEmailChangeAction, values);
         if (result.ok) return setSent(true);
-        const message =
+        const refusal =
             result.code === "EMAIL_TAKEN"
-                ? t("emailTakenInChurch", { church: (result.details as EmailChangeTakenDetails).church })
-                : (result.fieldErrors?.email?.[0] ?? result.error);
-        form.setError("email", { message });
+                ? { ...result, error: t("emailTakenInChurch", { church: (result.details as EmailChangeTakenDetails).church }) }
+                : result;
+        applyRefusal(form, refusal, { EMAIL_TAKEN: "email", EMAIL_UNCHANGED: "email", EMAIL_INVALID: "email" });
     }
 
     return (
@@ -89,6 +91,7 @@ export function EmailChangeDialog({ email, error }: { email: string; error: stri
                                         </Field>
                                     )}
                                 />
+                                <ActionFailure failure={failureOf(form)} />
                                 <DialogFooter>
                                     <Button type="submit" disabled={pending}>
                                         {pending ? t("sending") : t("sendEmailChange")}

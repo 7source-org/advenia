@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -15,6 +15,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { type InviteUserInput, inviteUserSchema } from "@/features/users/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { ROLES } from "@/lib/auth/permissions";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { inviteUserAction } from "./actions";
 
 export function InviteUserDialog() {
@@ -31,13 +32,7 @@ export function InviteUserDialog() {
 
     async function onSubmit(values: InviteUserInput) {
         const result = await call(inviteUserAction, values);
-        if (!result.ok) {
-            for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
-                form.setError(field as keyof InviteUserInput, { message: messages?.[0] });
-            }
-            toastFailure(result);
-            return;
-        }
+        if (!result.ok) return applyRefusal(form, result, { EMAIL_TAKEN: "email" });
         toast.success(t("invited", { email: values.email }));
         setOpen(false);
         form.reset();
@@ -99,6 +94,7 @@ export function InviteUserDialog() {
                             )}
                         />
                     </FieldGroup>
+                    <ActionFailure failure={failureOf(form)} />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {form.formState.isSubmitting ? t("inviting") : t("sendInvite")}

@@ -1,24 +1,33 @@
 "use client";
 
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { type FormEvent, useState } from "react";
+import { useMemo, useState } from "react";
+import { Controller, useForm } from "react-hook-form";
 import QRCode from "react-qr-code";
 import { toast } from "sonner";
+import { z } from "zod";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient, isLostRequest } from "@/lib/auth/client";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { authClient } from "@/lib/auth/client";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 
 // Two-factor authentication is Better Auth's own API (/api/auth/two-factor/*), called directly like sign-in and
 // change password. Every change asks for the password again.
 
+type Purpose = "enable" | "disable" | "backup-codes";
+
 type Step =
     | { name: "idle" }
-    | { name: "password"; purpose: "enable" | "disable" | "backup-codes" }
+    | { name: "password"; purpose: Purpose }
     | { name: "scan"; totpURI: string; backupCodes: string[] }
     | { name: "backup-codes"; backupCodes: string[] };
 
@@ -27,59 +36,20 @@ const secretOf = (totpURI: string) => new URL(totpURI).searchParams.get("secret"
 
 export function TwoFactorCard({ enabled }: { enabled: boolean }) {
     const t = useTranslations("Settings");
-    const tErrors = useTranslations("Errors");
     const router = useRouter();
     const [step, setStep] = useState<Step>({ name: "idle" });
-    const [password, setPassword] = useState("");
-    const [code, setCode] = useState("");
+    /** A step is asking the server: the dialog can't be closed meanwhile */
     const [pending, setPending] = useState(false);
+    const close = () => setStep({ name: "idle" });
 
-    const close = () => {
-        setStep({ name: "idle" });
-        setPassword("");
-        setCode("");
-    };
-
-    async function submitPassword(event: FormEvent) {
-        event.preventDefault();
-        if (step.name !== "password") return;
-        setPending(true);
-        const result =
-            step.purpose === "enable"
-                ? await authClient.twoFactor.enable({ password })
-                : step.purpose === "disable"
-                  ? await authClient.twoFactor.disable({ password })
-                  : await authClient.twoFactor.generateBackupCodes({ password });
-        setPending(false);
-        if (result.error && isLostRequest(result.error)) return void toast.error(tErrors("noConnection"));
-        setPassword("");
-        if (result.error) return void toast.error(result.error.status === 400 ? t("wrongPassword") : result.error.message);
-
-        if (step.purpose === "disable") {
+    function accepted(purpose: Purpose, data: { totpURI?: string; backupCodes?: string[] }) {
+        if (purpose === "disable") {
             toast.success(t("twoFactorDisabled"));
             close();
             return router.refresh();
         }
-        const data = result.data as { totpURI?: string; backupCodes: string[] };
-        setStep(
-            data.totpURI
-                ? { name: "scan", totpURI: data.totpURI, backupCodes: data.backupCodes }
-                : { name: "backup-codes", backupCodes: data.backupCodes },
-        );
-    }
-
-    // Enabling only completes after a first valid code: proof that the app was set up correctly
-    async function confirmCode(event: FormEvent) {
-        event.preventDefault();
-        if (step.name !== "scan") return;
-        setPending(true);
-        const { error } = await authClient.twoFactor.verifyTotp({ code: code.trim() });
-        setPending(false);
-        if (error) return void toast.error(isLostRequest(error) ? tErrors("noConnection") : t("twoFactorInvalidCode"));
-        toast.success(t("twoFactorEnabled"));
-        setCode("");
-        setStep({ name: "backup-codes", backupCodes: step.backupCodes });
-        router.refresh();
+        const backupCodes = data.backupCodes ?? [];
+        setStep(data.totpURI ? { name: "scan", totpURI: data.totpURI, backupCodes } : { name: "backup-codes", backupCodes });
     }
 
     return (
@@ -109,66 +79,19 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
             <Dialog open={step.name !== "idle"} onOpenChange={(open) => !open && !pending && close()}>
                 <DialogContent>
                     {step.name === "password" && (
-                        <form method="post" onSubmit={submitPassword} className="grid gap-4">
-                            <DialogHeader>
-                                <DialogTitle>{t("confirmPasswordTitle")}</DialogTitle>
-                                <DialogDescription>{t("confirmPasswordDescription")}</DialogDescription>
-                            </DialogHeader>
-                            <Field>
-                                <FieldLabel htmlFor="two-factor-password">{t("currentPassword")}</FieldLabel>
-                                <Input
-                                    id="two-factor-password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    value={password}
-                                    onChange={(event) => setPassword(event.target.value)}
-                                    autoFocus
-                                    required
-                                />
-                            </Field>
-                            <DialogFooter>
-                                <Button type="submit" disabled={pending || !password}>
-                                    {pending ? t("saving") : t("proceed")}
-                                </Button>
-                            </DialogFooter>
-                        </form>
+                        <PasswordStep purpose={step.purpose} onPending={setPending} onAccepted={(data) => accepted(step.purpose, data)} />
                     )}
 
                     {step.name === "scan" && (
-                        <form method="post" onSubmit={confirmCode} className="grid gap-4">
-                            <DialogHeader>
-                                <DialogTitle>{t("scanTitle")}</DialogTitle>
-                                <DialogDescription>{t("scanDescription")}</DialogDescription>
-                            </DialogHeader>
-                            {/* Scanners need dark modules on a light quiet zone, also in dark mode: a fixed white is intentional */}
-                            {/* eslint-disable-next-line no-restricted-syntax -- QR codes need a white background to scan */}
-                            <div className="mx-auto rounded-md bg-white p-3">
-                                <QRCode value={step.totpURI} size={176} aria-label={t("qrCodeLabel")} />
-                            </div>
-                            <FieldGroup>
-                                <Field>
-                                    <FieldLabel htmlFor="two-factor-secret">{t("manualKey")}</FieldLabel>
-                                    <Input id="two-factor-secret" readOnly value={secretOf(step.totpURI)} className="font-mono" />
-                                </Field>
-                                <Field>
-                                    <FieldLabel htmlFor="two-factor-code">{t("twoFactorCode")}</FieldLabel>
-                                    <Input
-                                        id="two-factor-code"
-                                        inputMode="numeric"
-                                        autoComplete="one-time-code"
-                                        value={code}
-                                        onChange={(event) => setCode(event.target.value)}
-                                        required
-                                    />
-                                    <FieldDescription>{t("twoFactorCodeHint")}</FieldDescription>
-                                </Field>
-                            </FieldGroup>
-                            <DialogFooter>
-                                <Button type="submit" disabled={pending || !code.trim()}>
-                                    {pending ? t("saving") : t("activate")}
-                                </Button>
-                            </DialogFooter>
-                        </form>
+                        <CodeStep
+                            totpURI={step.totpURI}
+                            onPending={setPending}
+                            onAccepted={() => {
+                                toast.success(t("twoFactorEnabled"));
+                                setStep({ name: "backup-codes", backupCodes: step.backupCodes });
+                                router.refresh();
+                            }}
+                        />
                     )}
 
                     {step.name === "backup-codes" && (
@@ -200,5 +123,124 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
                 </DialogContent>
             </Dialog>
         </Card>
+    );
+}
+
+type StepProps<Answer> = { onPending: (pending: boolean) => void; onAccepted: (answer: Answer) => void };
+
+/** The password, asked again before every change; it stays typed after a refusal. */
+function PasswordStep({ purpose, onPending, onAccepted }: StepProps<{ totpURI?: string; backupCodes?: string[] }> & { purpose: Purpose }) {
+    const t = useTranslations("Settings");
+    const tValidation = useTranslations("Validation");
+    const authRefusal = useAuthRefusal();
+    const schema = useMemo(() => z.object({ password: z.string().min(1, tValidation("passwordRequired")) }), [tValidation]);
+    const form = useForm({ resolver: zodResolver(schema), defaultValues: { password: "" } });
+
+    async function submit(input: { password: string }) {
+        onPending(true);
+        const { data, error } =
+            purpose === "enable"
+                ? await authClient.twoFactor.enable(input)
+                : purpose === "disable"
+                  ? await authClient.twoFactor.disable(input)
+                  : await authClient.twoFactor.generateBackupCodes(input);
+        onPending(false);
+        if (error) return applyRefusal(form, authRefusal(error), { INVALID_PASSWORD: "password" });
+        // Better Auth's type is the union of what the three calls answer
+        onAccepted(data as { totpURI?: string; backupCodes?: string[] });
+    }
+
+    return (
+        <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle>{t("confirmPasswordTitle")}</DialogTitle>
+                <DialogDescription>{t("confirmPasswordDescription")}</DialogDescription>
+            </DialogHeader>
+            <Controller
+                name="password"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor="two-factor-password">{t("currentPassword")}</FieldLabel>
+                        <Input
+                            {...field}
+                            id="two-factor-password"
+                            type="password"
+                            autoComplete="current-password"
+                            autoFocus
+                            aria-invalid={fieldState.invalid}
+                        />
+                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                    </Field>
+                )}
+            />
+            <ActionFailure failure={failureOf(form)} />
+            <DialogFooter>
+                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
+                    {t("proceed")}
+                </PendingButton>
+            </DialogFooter>
+        </form>
+    );
+}
+
+/** Enabling only completes after a first valid code: proof that the app was set up correctly. */
+function CodeStep({ totpURI, onPending, onAccepted }: StepProps<void> & { totpURI: string }) {
+    const t = useTranslations("Settings");
+    const tValidation = useTranslations("Validation");
+    const authRefusal = useAuthRefusal();
+    const schema = useMemo(() => z.object({ code: z.string().trim().min(1, tValidation("required")) }), [tValidation]);
+    const form = useForm({ resolver: zodResolver(schema), defaultValues: { code: "" } });
+
+    async function submit(input: { code: string }) {
+        onPending(true);
+        const { error } = await authClient.twoFactor.verifyTotp(input);
+        onPending(false);
+        if (error) return applyRefusal(form, authRefusal(error), { INVALID_CODE: "code" });
+        onAccepted();
+    }
+
+    return (
+        <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle>{t("scanTitle")}</DialogTitle>
+                <DialogDescription>{t("scanDescription")}</DialogDescription>
+            </DialogHeader>
+            {/* Scanners need dark modules on a light quiet zone, also in dark mode: a fixed white is intentional */}
+            {/* eslint-disable-next-line no-restricted-syntax -- QR codes need a white background to scan */}
+            <div className="mx-auto rounded-md bg-white p-3">
+                <QRCode value={totpURI} size={176} aria-label={t("qrCodeLabel")} />
+            </div>
+            <FieldGroup>
+                <Field>
+                    <FieldLabel htmlFor="two-factor-secret">{t("manualKey")}</FieldLabel>
+                    <Input id="two-factor-secret" readOnly value={secretOf(totpURI)} className="font-mono" />
+                </Field>
+                <Controller
+                    name="code"
+                    control={form.control}
+                    render={({ field, fieldState }) => (
+                        <Field data-invalid={fieldState.invalid}>
+                            <FieldLabel htmlFor="two-factor-code">{t("twoFactorCode")}</FieldLabel>
+                            <Input
+                                {...field}
+                                id="two-factor-code"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                aria-invalid={fieldState.invalid}
+                            />
+                            <FieldDescription>{t("twoFactorCodeHint")}</FieldDescription>
+                            {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                        </Field>
+                    )}
+                />
+            </FieldGroup>
+            <ActionFailure failure={failureOf(form)} />
+            <DialogFooter>
+                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
+                    {t("activate")}
+                </PendingButton>
+            </DialogFooter>
+        </form>
     );
 }

@@ -5,13 +5,14 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type CreatePositionInput, createPositionSchema } from "@/features/positions/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { savePositionAction } from "./position-actions";
 
 type Props = {
@@ -48,7 +49,7 @@ export function PositionDialog({ churchId, ministryId, current }: Props) {
             input,
             current && version ? { id: current.id, version } : undefined,
         );
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result, { POSITION_NAME_TAKEN: "name" });
         toast.success(t(current ? "updated" : "created"));
         setOpen(false);
     }
@@ -83,14 +84,14 @@ export function PositionDialog({ churchId, ministryId, current }: Props) {
                                             value={Number.isNaN(field.value) ? "" : field.value}
                                             onChange={(event) => field.onChange(numeric ? event.target.valueAsNumber : event.target.value)}
                                             aria-invalid={!!error}
-                                            aria-describedby={error ? `${fieldId}-error` : undefined}
                                         />
-                                        <FieldError id={`${fieldId}-error`} errors={[error]} />
+                                        <FieldError errors={[error]} />
                                     </Field>
                                 )}
                             />
                         );
                     })}
+                    <ActionFailure failure={failureOf(form)} />
                     <DialogFooter>
                         <Button type="submit" disabled={form.formState.isSubmitting}>
                             {t(current ? "save" : "create")}

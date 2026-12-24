@@ -103,6 +103,54 @@ test.describe("People (UI)", () => {
         await administrator.context.close();
     });
 
+    test("a phone or an e-mail refused out of view comes back into it, with the reason beside it and the focus in it", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const id = unique();
+        const page = await administrator.context.newPage();
+        await page.setViewportSize({ width: 390, height: 500 });
+        await page.goto(`/${church.slug}/people`);
+        await page.getByRole("button", { name: "Register person" }).click();
+        const dialog = page.getByRole("dialog", { name: "Register person" });
+        const phone = dialog.getByLabel("Phone (WhatsApp)");
+        const email = dialog.getByLabel("E-mail");
+        const register = dialog.getByRole("button", { name: "Register", exact: true });
+        await dialog.getByLabel("Full name").fill(`Davi ${id}`);
+        await phone.fill("0712 345 678");
+        await email.fill(`davi-${id}@example.com`);
+        await register.click();
+        await expect(page.getByText(`Davi ${id} was registered`)).toBeVisible();
+        await page
+            .getByRole("dialog", { name: `Davi ${id}` })
+            .getByRole("button", { name: "Close" })
+            .click();
+
+        await page.getByRole("button", { name: "Register person" }).click();
+        await dialog.getByLabel("Full name").fill(`Grace ${id}`);
+        await phone.fill("0712 345 678");
+        await register.scrollIntoViewIfNeeded();
+        await expect(phone).not.toBeInViewport();
+        await register.click();
+        await expect(phone).toBeFocused();
+        await expect(phone).toBeInViewport({ ratio: 1 });
+        await expect(phone).toHaveAccessibleDescription(new RegExp(`Already with this phone: Davi ${id}`));
+        await expect(dialog.getByText(`Already with this phone: Davi ${id}`)).toBeInViewport();
+
+        await phone.fill("0712 345 679");
+        await email.fill(`davi-${id}@example.com`);
+        await register.scrollIntoViewIfNeeded();
+        await expect(email).not.toBeInViewport();
+        await register.click();
+        await expect(email).toBeFocused();
+        await expect(email).toBeInViewport({ ratio: 1 });
+        await expect(email).toHaveAccessibleDescription(new RegExp(`Davi ${id} already uses this e-mail in this Church`));
+        await expect(dialog.getByText(`Davi ${id} already uses this e-mail in this Church.`)).toBeInViewport();
+        await administrator.context.close();
+    });
+
     test("a Church administrator edits a Person, a login's Person only in what the Church keeps", async ({ request, browser, baseURL }) => {
         const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
         const id = unique();

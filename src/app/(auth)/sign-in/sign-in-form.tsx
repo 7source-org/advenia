@@ -7,11 +7,13 @@ import { useTranslations } from "next-intl";
 import { useEffect, useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { isLostRequest, signIn } from "@/lib/auth/client";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { signIn } from "@/lib/auth/client";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
 import { type SignInInput, signInSchema } from "@/lib/auth/schemas";
 import type { SocialProvider } from "@/lib/auth/constants";
@@ -22,7 +24,7 @@ const providerLabel = { google: "continueWithGoogle", microsoft: "continueWithMi
 
 export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) {
     const t = useTranslations("SignIn");
-    const tErrors = useTranslations("Errors");
+    const authRefusal = useAuthRefusal();
     const tValidation = useTranslations("Validation");
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -47,20 +49,14 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
             callbackURL: callbackUrl,
             errorCallbackURL: `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}`,
         });
-        if (error) toast.error(isLostRequest(error) ? tErrors("noConnection") : t("socialFailed"));
+        if (!error) return;
+        const refusal = authRefusal(error);
+        toastFailure(refusal.code === "NO_CONNECTION" ? refusal : { error: t("socialFailed") });
     }
 
     async function onSubmit(values: SignInInput) {
         const { data, error } = await signIn.email(values);
-        if (error) {
-            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
-            const messages: Record<string, string> = {
-                EMAIL_NOT_VERIFIED: t("emailNotVerified"),
-                BANNED_USER: t("deactivated"),
-            };
-            toast.error((error.code && messages[error.code]) ?? (error.status === 401 ? t("invalidCredentials") : t("failed")));
-            return;
-        }
+        if (error) return toastFailure(authRefusal(error));
         // Two-factor authentication on: the second step happens on /two-factor
         if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
             router.push(`/two-factor?callbackUrl=${encodeURIComponent(callbackUrl)}`);

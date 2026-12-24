@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PersonCombobox } from "@/components/person-combobox";
 import { Badge } from "@/components/ui/badge";
 import { PendingButton } from "@/components/pending-button";
@@ -21,6 +21,7 @@ import {
     nameMinistryLeaderSchema,
 } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import {
     type PersonCandidate,
     addMinistryPersonAction,
@@ -90,7 +91,12 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
 
     async function onSubmit(values: NameMinistryLeaderInput) {
         const result = await call(kind === "leader" ? nameMinistryLeaderAction : addMinistryPersonAction, churchId, ministryId, values);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok)
+            return applyRefusal(form, result, {
+                LEADER_CANDIDATE_NOT_FOUND: "personId",
+                MINISTRY_PERSON_CANDIDATE_NOT_FOUND: "personId",
+                PERSON_WITHOUT_LOGIN: "personId",
+            });
         toast.success(t(text.done, { name: chosen?.name ?? "", ministry: ministryName }));
         setOpen(false);
     }
@@ -114,6 +120,7 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
                                 <FieldLabel htmlFor={inputId}>{t("leaderPerson")}</FieldLabel>
                                 <PersonCombobox
                                     id={inputId}
+                                    ref={field.ref}
                                     placeholder={t("leaderSearchPlaceholder")}
                                     aria-invalid={fieldState.invalid}
                                     onBlur={field.onBlur}
@@ -143,6 +150,7 @@ export function PersonPickerDialog({ kind, churchId, ministryId, ministryName }:
                             </Field>
                         )}
                     />
+                    <ActionFailure failure={failureOf(form)} />
                     <DialogFooter>
                         <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t(text.submitting)}>
                             {t(text.confirm)}

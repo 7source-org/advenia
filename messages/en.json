@@ -31,7 +31,9 @@
         "passwordMin": "Password must be at least {min} characters",
         "passwordMax": "Password must be at most {max} characters",
         "passwordsMismatch": "Passwords do not match",
+        "passwordReused": "Choose a password different from the current one",
         "required": "This field is required",
+        "invalid": "Check this value",
         "maxLength": "Use at most {max} characters",
         "urlInvalid": "Enter a valid URL (https://...)",
         "eventsRequired": "Choose at least one event",
@@ -87,7 +89,7 @@
         "code": "Code: {digest}",
         "notFoundTitle": "Page not found",
         "notFoundDescription": "The page you are looking for does not exist or was removed.",
-        "invalidData": "Invalid data",
+        "invalidData": "Some of the data isn't valid. Check it and try again.",
         "internal": "Internal error, please try again later",
         "noConnection": "No connection. Try again.",
         "appUpdated": "Advenia was updated while this page was open. Reload to continue.",
@@ -352,6 +354,19 @@
             "KNOWLEDGE_QUOTA_EMBEDDING": "The Church's knowledge used this month's embeddings. New and changed sources can be indexed next month."
         }
     },
+    "AuthErrors": {
+        "INVALID_EMAIL_OR_PASSWORD": "Incorrect email or password",
+        "EMAIL_NOT_VERIFIED": "Confirm your e-mail before signing in — we sent you a new link.",
+        "BANNED_USER": "This account is deactivated. Contact an administrator.",
+        "USER_ALREADY_EXISTS": "An account with this email already exists",
+        "INVALID_PASSWORD": "The current password is incorrect",
+        "CREDENTIAL_ACCOUNT_NOT_FOUND": "This account has no password yet. Create one with “Forgot password?” on the sign-in page.",
+        "INVALID_CODE": "Invalid code. Check the time of your phone and try again.",
+        "INVALID_BACKUP_CODE": "This backup code is wrong or was already used. Try another one.",
+        "INVALID_TWO_FACTOR_COOKIE": "The sign-in expired. Sign in again.",
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Too many wrong codes. Sign in again.",
+        "ACCOUNT_TEMPORARILY_LOCKED": "Too many wrong codes. Wait a few minutes and try again."
+    },
     "SignIn": {
         "metaTitle": "Sign in",
         "title": "Sign in",
@@ -362,11 +377,7 @@
         "submitting": "Signing in...",
         "noAccount": "Don't have an account?",
         "signUpLink": "Sign up",
-        "invalidCredentials": "Incorrect email or password",
-        "failed": "Could not sign in",
         "forgotPassword": "Forgot password?",
-        "emailNotVerified": "Confirm your e-mail before signing in — we sent you a new link.",
-        "deactivated": "This account is deactivated. Contact an administrator.",
         "orContinueWith": "Or continue with",
         "continueWithGoogle": "Continue with Google",
         "continueWithMicrosoft": "Continue with Microsoft",
@@ -386,8 +397,6 @@
         "submitting": "Signing up...",
         "hasAccount": "Already have an account?",
         "signInLink": "Sign in",
-        "emailTaken": "An account with this email already exists",
-        "failed": "Could not sign up",
         "success": "Account created successfully",
         "checkInbox": "Account created! Check your inbox to confirm your e-mail."
     },
@@ -538,7 +547,6 @@
         "changePassword": "Change password",
         "changingPassword": "Changing...",
         "passwordChanged": "Password changed",
-        "wrongPassword": "The current password is incorrect",
         "preferencesTitle": "Display",
         "avatarDescription": "PNG, JPEG or WebP, up to {max} MB.",
         "uploadAvatar": "Upload picture",
@@ -580,7 +588,6 @@
         "activate": "Turn on",
         "twoFactorEnabled": "Two-factor authentication is on",
         "twoFactorDisabled": "Two-factor authentication is off",
-        "twoFactorInvalidCode": "Invalid code. Check the time of your phone and try again.",
         "backupCodesTitle": "Backup codes",
         "backupCodesDescription": "Save them somewhere safe: each one signs you in once if you lose your phone. They won't be shown again.",
         "copy": "Copy",
@@ -1132,11 +1139,7 @@
         "verifying": "Verifying...",
         "useBackupCode": "Use a backup code instead",
         "useApp": "Use the authenticator app instead",
-        "backToSignIn": "Back to sign in",
-        "invalidCode": "Invalid code. Try again.",
-        "tooManyAttempts": "Too many attempts. Wait a few minutes and try again.",
-        "expired": "The sign-in expired. Sign in again.",
-        "tooManyCodes": "Too many wrong codes. Sign in again."
+        "backToSignIn": "Back to sign in"
     },
     "FileUpload": {
         "choose": "Choose file",

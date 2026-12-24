@@ -125,7 +125,7 @@ registry.registerPath({
     security: [{ sessionCookie: [] }],
     summary: "Change the current login's password",
     description:
-        "Send this Instance's session cookie and expo-origin: advenia:// from Expo. A successful change revokes all previous sessions, including the caller's. Store the replacement cookies before the next request. Responses are never replayed. If the response is lost, sign in again.",
+        "Send this Instance's session cookie and expo-origin: advenia:// from Expo. A new password equal to the current one is refused (400). A successful change revokes all previous sessions, including the caller's. Store the replacement cookies before the next request. Responses are never replayed. If the response is lost, sign in again.",
     request: {
         ...common.request,
         body: { required: true, content: json(passwordChangeSchema(validation).meta({ id: "PasswordChange" })) },

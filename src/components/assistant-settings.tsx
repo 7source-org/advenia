@@ -1,11 +1,12 @@
 "use client";
+import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { useAssistantSave } from "@/components/use-assistant-save";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -13,12 +14,14 @@ import { AddressDataTable, type DataTableColumn } from "@/components/data-table"
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
     assistantAccessSchema,
-    churchAssistantChange,
+    assistantIdentityForm,
+    assistantPreferencesForm,
     type AccessChange,
     type Identity,
     type Safeguards,
@@ -29,7 +32,10 @@ import { BudgetForm } from "@/components/assistant/budget-form";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
 import { RetentionForm } from "@/components/assistant/retention-form";
 import type { Paginated } from "@/lib/api/pagination";
-import { authClient, isLostRequest } from "@/lib/auth/client";
+import { authClient } from "@/lib/auth/client";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 
 type Access = z.infer<typeof assistantAccessSchema>;
 export function IdentityForm({
@@ -48,57 +54,71 @@ export function IdentityForm({
     const k = useTranslations("Knowledge");
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
-    const { busy, save } = useAssistantSave();
+    const validation = useTranslations("Validation");
+    const { send } = useAssistantSave();
     const router = useRouter();
-    const { register, handleSubmit } = useForm({ resolver: zodResolver(churchAssistantChange), defaultValues: initial });
+    const form = useForm({ resolver: zodResolver(assistantIdentityForm(validation)), defaultValues: initial });
+    async function submit(input: Partial<Identity>) {
+        const result = await send("/api/v1/churches/" + churchId + "/assistant", version, input, () => router.refresh());
+        if (!result.ok) applyRefusal(form, result, { AI_EMBEDDING_REQUIRED: "knowledge", AI_VECTOR_REQUIRED: "knowledge" });
+    }
+    const checkbox = (name: "enabled" | "knowledge", label: string, disabled: boolean) => (
+        <Controller
+            name={name}
+            control={form.control}
+            render={({ field, fieldState }) => (
+                <Field data-invalid={fieldState.invalid}>
+                    <div className="flex items-center gap-2">
+                        <Checkbox
+                            id={name}
+                            ref={field.ref}
+                            aria-labelledby={`${name}-label`}
+                            aria-invalid={fieldState.invalid}
+                            disabled={disabled}
+                            checked={field.value}
+                            onCheckedChange={(checked) => field.onChange(checked === true)}
+                            onBlur={field.onBlur}
+                        />
+                        <FieldLabel id={`${name}-label`} htmlFor={name}>
+                            {label}
+                        </FieldLabel>
+                    </div>
+                    <FieldError errors={[fieldState.error]} />
+                </Field>
+            )}
+        />
+    );
     return (
         <Card className="max-w-2xl">
             <CardContent>
-                <form
-                    method="post"
-                    onSubmit={handleSubmit(
-                        // Only what this form shows: limits and policies have forms of their own.
-                        ({ enabled, knowledge, name, greeting, tone, instructions, information, support }) =>
-                            save(
-                                "/api/v1/churches/" + churchId + "/assistant",
-                                version,
-                                { enabled, knowledge, name, greeting, tone, instructions, information, support },
-                                () => router.refresh(),
-                            ),
-                        () => toast.error(errors("invalidData")),
-                    )}>
-                    <fieldset disabled={busy} className="space-y-4">
-                        {!instanceEnabled && <p>{errors("codes.AI_DISABLED")}</p>}
-                        <label className="flex gap-2">
-                            <input type="checkbox" {...register("enabled")} disabled={!instanceEnabled && !initial.enabled} />
-                            {t("enabled")}
-                        </label>
-                        <label className="flex gap-2">
-                            <input
-                                type="checkbox"
-                                {...register("knowledge")}
-                                disabled={knowledgeStatus !== "ready" && !initial.knowledge}
-                            />
-                            {k("enable")}
-                        </label>
-                        {knowledgeStatus !== "ready" && (
-                            <p className="text-muted-foreground text-sm">
-                                {errors(knowledgeStatus === "modelRequired" ? "codes.AI_EMBEDDING_REQUIRED" : "codes.AI_VECTOR_REQUIRED")}
-                            </p>
-                        )}
-                        {(["name", "greeting", "tone", "instructions", "information", "support"] as const).map((key) => (
-                            <Field key={key}>
-                                <FieldLabel htmlFor={key}>{t(key)}</FieldLabel>
-                                {key === "instructions" || key === "information" ? (
-                                    <Textarea id={key} maxLength={4000} {...register(key)} />
-                                ) : (
-                                    <Input id={key} required={key === "name"} {...register(key)} />
-                                )}
-                            </Field>
-                        ))}
-                    </fieldset>
-                    {/* Outside the fieldset, whose disabling would take the focus from it */}
-                    <PendingButton type="submit" pending={busy} className="mt-4 hover:bg-primary hover:underline">
+                <form method="post" noValidate onSubmit={form.handleSubmit(submit)} className="space-y-4">
+                    {!instanceEnabled && <p>{errors("codes.AI_DISABLED")}</p>}
+                    {checkbox("enabled", t("enabled"), !instanceEnabled && !initial.enabled)}
+                    {checkbox("knowledge", k("enable"), knowledgeStatus !== "ready" && !initial.knowledge)}
+                    {knowledgeStatus !== "ready" && (
+                        <p className="text-muted-foreground text-sm">
+                            {errors(knowledgeStatus === "modelRequired" ? "codes.AI_EMBEDDING_REQUIRED" : "codes.AI_VECTOR_REQUIRED")}
+                        </p>
+                    )}
+                    {(["name", "greeting", "tone", "instructions", "information", "support"] as const).map((key) => (
+                        <Controller
+                            key={key}
+                            name={key}
+                            control={form.control}
+                            render={({ field, fieldState }) => {
+                                const Control = key === "instructions" || key === "information" ? Textarea : Input;
+                                return (
+                                    <Field data-invalid={fieldState.invalid}>
+                                        <FieldLabel htmlFor={key}>{t(key)}</FieldLabel>
+                                        <Control {...field} id={key} required={key === "name"} aria-invalid={fieldState.invalid} />
+                                        <FieldError errors={[fieldState.error]} />
+                                    </Field>
+                                );
+                            }}
+                        />
+                    ))}
+                    <ActionFailure failure={failureOf(form)} />
+                    <PendingButton type="submit" pending={form.formState.isSubmitting} className="hover:bg-primary hover:underline">
                         {t("save")}
                     </PendingButton>
                 </form>
@@ -189,6 +209,77 @@ const confirmations = {
     revoke: { description: "revokeHelp", change: { accepted: false } },
 } as const satisfies Record<string, { description: string; change: AccessChange }>;
 
+function PreferencesForm({
+    preferences,
+    busy,
+    onSave,
+    onConfirm,
+}: {
+    preferences: string;
+    busy: boolean;
+    onSave: (preferences: string) => Promise<ConfirmResult>;
+    onConfirm: (confirmation: "clear" | "clearMemory") => void;
+}) {
+    const t = useTranslations("Assistant");
+    const validation = useTranslations("Validation");
+    const form = useForm({ resolver: zodResolver(assistantPreferencesForm(validation)), values: { preferences } });
+    const { isSubmitting } = form.formState;
+    async function submit(input: { preferences: string }) {
+        if (!input.preferences) return onConfirm("clear");
+        const result = await onSave(input.preferences);
+        if (!result.ok) applyRefusal(form, result);
+    }
+    return (
+        <form method="post" noValidate className="space-y-3" onSubmit={form.handleSubmit(submit)}>
+            <Controller
+                name="preferences"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel htmlFor="preferences">{t("preferences")}</FieldLabel>
+                        <Textarea {...field} id="preferences" aria-invalid={fieldState.invalid} />
+                        <FieldError errors={[fieldState.error]} />
+                    </Field>
+                )}
+            />
+            <ActionFailure failure={failureOf(form)} />
+            <div className="flex flex-wrap gap-2">
+                <PendingButton type="submit" pending={isSubmitting} disabled={busy} className="hover:bg-primary hover:underline">
+                    {t("save")}
+                </PendingButton>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => onConfirm("clear")}>
+                    {t("clear")}
+                </Button>
+                <Button type="button" variant="outline" disabled={busy} onClick={() => onConfirm("clearMemory")}>
+                    {t("clearMemory")}
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+/** Sends the e-mail that verifies the person's address, once at a time. */
+function VerifyEmail({ email }: { email: string }) {
+    const t = useTranslations("Assistant");
+    const authRefusal = useAuthRefusal();
+    const [pending, start] = useTransition();
+    return (
+        <PendingButton
+            variant="outline"
+            className="self-start"
+            pending={pending}
+            onClick={() =>
+                start(async () => {
+                    const { error } = await authClient.sendVerificationEmail({ email, callbackURL: "/settings/assistant" });
+                    if (error) toastFailure(authRefusal(error));
+                    else toast.success(t("sent"));
+                })
+            }>
+            {t("verify")}
+        </PendingButton>
+    );
+}
+
 function AccessHeader({ column }: { column: "church" | "person" | "manage" }) {
     const t = useTranslations("Assistant");
     return t(column);
@@ -212,11 +303,13 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const [selected, setSelected] = useState<Access>();
-    const { busy, save, send } = useAssistantSave();
+    const { busy: changing, save, send } = useAssistantSave();
+    const [saving, setSaving] = useState(false);
+    const busy = changing || saving;
     const router = useRouter();
     const [confirmation, setConfirmation] = useState<keyof typeof confirmations>();
     // The button that started what is saving: only it shows so
-    const [acting, setActing] = useState<"access" | "pause" | "preferences">();
+    const [acting, setActing] = useState<"access" | "pause">();
     const url = "/api/v1/me/assistant/" + selected?.id;
     function changed(body: unknown) {
         const next = assistantAccessSchema.parse(body);
@@ -232,18 +325,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
     return (
         <>
             <p>{t("guardianHelp")}</p>
-            {unverified && (
-                <Button
-                    variant="outline"
-                    className="self-start"
-                    onClick={async () => {
-                        const result = await authClient.sendVerificationEmail({ email: unverified, callbackURL: "/settings/assistant" });
-                        if (result.error) toast.error(errors(isLostRequest(result.error) ? "noConnection" : "internal"));
-                        else toast.success(t("sent"));
-                    }}>
-                    {t("verify")}
-                </Button>
-            )}
+            {unverified && <VerifyEmail email={unverified} />}
             <AddressDataTable columns={columns} data={links.data} pagination={links.pagination} emptyMessage={t("empty")} />
             {selected && (
                 <Dialog
@@ -298,50 +380,17 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                                         </PendingButton>
                                     </div>
                                     {selected.accepted && (
-                                        <form
-                                            key={selected.updatedAt}
-                                            method="post"
-                                            className="space-y-3"
-                                            onSubmit={(event) => {
-                                                event.preventDefault();
-                                                const preferences = String(new FormData(event.currentTarget).get("preferences")).trim();
-                                                if (preferences) change("preferences", { preferences });
-                                                else setConfirmation("clear");
-                                            }}>
-                                            <Field>
-                                                <FieldLabel htmlFor="preferences">{t("preferences")}</FieldLabel>
-                                                <Textarea
-                                                    name="preferences"
-                                                    id="preferences"
-                                                    disabled={busy}
-                                                    maxLength={2000}
-                                                    defaultValue={selected.preferences ?? ""}
-                                                />
-                                            </Field>
-                                            <div className="flex flex-wrap gap-2">
-                                                <PendingButton
-                                                    type="submit"
-                                                    pending={busy && acting === "preferences"}
-                                                    disabled={busy}
-                                                    className="hover:bg-primary hover:underline">
-                                                    {t("save")}
-                                                </PendingButton>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    disabled={busy}
-                                                    onClick={() => setConfirmation("clear")}>
-                                                    {t("clear")}
-                                                </Button>
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    disabled={busy}
-                                                    onClick={() => setConfirmation("clearMemory")}>
-                                                    {t("clearMemory")}
-                                                </Button>
-                                            </div>
-                                        </form>
+                                        <PreferencesForm
+                                            preferences={selected.preferences ?? ""}
+                                            busy={busy}
+                                            onSave={async (preferences) => {
+                                                setSaving(true);
+                                                const result = await send(url, selected.updatedAt, { preferences }, changed);
+                                                setSaving(false);
+                                                return result;
+                                            }}
+                                            onConfirm={setConfirmation}
+                                        />
                                     )}
                                 </>
                             )}

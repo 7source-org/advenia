@@ -10,6 +10,7 @@ import type {
     MessageJson,
     PageContext,
 } from "@/features/assistant/schemas";
+import { readFailure, versionHeader } from "@/lib/api/browser";
 
 export type ChatMessage = MessageJson;
 export type Conversation = ConversationJson;
@@ -35,12 +36,9 @@ export class ChatApiError extends Error {
 
 /** The API's error answer as a `ChatApiError` (its body may be missing or not JSON). */
 async function failure(response: Response) {
-    const body = await response.json().catch(() => null);
-    return new ChatApiError(response.status, body?.error?.code ?? "internal", body?.error?.details);
+    const { status, code, details } = await readFailure(response);
+    return new ChatApiError(status, code, details as ChatApiError["details"]);
 }
-
-/** `If-Match` for a row read as JSON: the format of `etagOf` (`@/lib/api/concurrency`, server-only). */
-const etag = (updatedAt: string) => `"${Date.parse(updatedAt)}"`;
 
 export function chatApi(linkId: string) {
     const base = `/api/v1/me/assistant/${linkId}/conversations`;
@@ -48,7 +46,7 @@ export function chatApi(linkId: string) {
         const { version, ...rest } = init;
         const response = await fetch(base + path, {
             ...rest,
-            headers: { "Content-Type": "application/json", ...(version ? { "If-Match": etag(version) } : {}) },
+            headers: { "Content-Type": "application/json", ...(version && versionHeader(version)) },
         });
         if (!response.ok) throw await failure(response);
         if (response.status === 204) return undefined as T;

@@ -1,5 +1,6 @@
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
+import { readFailure } from "@/lib/api/browser";
 import { REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/constants";
 
 /**
@@ -20,9 +21,9 @@ export function useFileRequest(tooMany?: string) {
             const response = await fetch(path, { headers: { Accept: REPORT_MEDIA_TYPES[format] }, signal });
             if (response.ok) return { response };
             if (response.status === 429) return { error: tooMany ?? t("tooMany") };
-            const code = ((await response.json().catch(() => null)) as { error?: { code?: string } } | null)?.error?.code;
+            const { code } = await readFailure(response);
             const key = `codes.${code}` as Parameters<typeof tErrors.has>[0];
-            return { error: code && tErrors.has(key) ? tErrors(key) : null };
+            return { error: tErrors.has(key) ? tErrors(key) : null };
         },
         [t, tErrors, tooMany],
     );

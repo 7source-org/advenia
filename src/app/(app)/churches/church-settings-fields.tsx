@@ -64,6 +64,7 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                             itemToStringLabel={(code: string) => countryByCode.get(code)?.name ?? code}>
                             <ComboboxInput
                                 id={`${idPrefix}-country`}
+                                ref={field.ref}
                                 placeholder={t("countryPlaceholder")}
                                 aria-invalid={fieldState.invalid}
                                 className="w-full"
@@ -97,6 +98,7 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                             disabled={timeZones.length === 0}>
                             <ComboboxInput
                                 id={`${idPrefix}-time-zone`}
+                                ref={field.ref}
                                 placeholder={t("timeZonePlaceholder")}
                                 aria-invalid={fieldState.invalid}
                                 className="w-full"

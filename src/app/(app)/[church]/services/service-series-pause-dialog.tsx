@@ -14,8 +14,8 @@ import {
     pauseServiceSeriesFormSchema,
     resumeServiceSeriesSchema,
 } from "@/features/services/schemas";
-import type { Refusal } from "@/hooks/use-confirm";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { pauseServiceSeriesAction, resumeServiceSeriesAction } from "./actions";
 import { ServiceInput } from "./service-fields";
 
@@ -40,7 +40,6 @@ function PauseServiceSeriesForm({ churchId, today, series: current }: PauseServi
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const [series] = useState(current);
-    const [failure, setFailure] = useState<Refusal>();
     const id = useId();
     const earliest = series.effectiveStartDate > today ? series.effectiveStartDate : today;
     const defaultValues = { pauseDate: earliest, resumeDate: "" };
@@ -51,12 +50,12 @@ function PauseServiceSeriesForm({ churchId, today, series: current }: PauseServi
     const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(values: PauseServiceSeriesFormInput) {
-        setFailure(undefined);
         const payload = values.resumeDate
             ? { pauseDate: values.pauseDate, resumeDate: values.resumeDate }
             : { pauseDate: values.pauseDate };
         const result = await call(pauseServiceSeriesAction, churchId, series.id, payload, series.version);
-        if (!result.ok) return setFailure(result);
+        if (!result.ok)
+            return applyRefusal(form, result, { INVALID_SERIES_PAUSE_DATE: "pauseDate", INVALID_SERIES_PAUSE_RESUME_DATE: "resumeDate" });
         toast.success(t("seriesPaused"));
         close();
     }
@@ -81,7 +80,7 @@ function PauseServiceSeriesForm({ churchId, today, series: current }: PauseServi
                     <ServiceInput {...field} id={`${id}-resume-date`} label={t("resumeDateOptional")} type="date" error={error} />
                 )}
             />
-            <FormDialogFooter submitLabel={t("confirmPause")} failure={failure} />
+            <FormDialogFooter submitLabel={t("confirmPause")} failure={failureOf(form)} />
         </form>
     );
 }
@@ -107,7 +106,6 @@ function ResumeServiceSeriesForm({ churchId, today, series: current }: ResumeSer
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const [series] = useState(current);
-    const [failure, setFailure] = useState<Refusal>();
     const id = useId();
     const defaultResumeDate = series.resumesOn ?? (series.pausedFrom > today ? series.pausedFrom : today);
     const defaultValues = { resumeDate: defaultResumeDate };
@@ -118,9 +116,9 @@ function ResumeServiceSeriesForm({ churchId, today, series: current }: ResumeSer
     const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(values: ResumeServiceSeriesInput) {
-        setFailure(undefined);
         const result = await call(resumeServiceSeriesAction, churchId, series.id, values, series.version);
-        if (!result.ok) return setFailure(result);
+        if (!result.ok)
+            return applyRefusal(form, result, { INVALID_SERIES_RESUME_DATE: "resumeDate", INVALID_SERIES_PAUSE_RESUME_DATE: "resumeDate" });
         toast.success(t("seriesResumed"));
         close();
     }
@@ -138,7 +136,7 @@ function ResumeServiceSeriesForm({ churchId, today, series: current }: ResumeSer
                     <ServiceInput {...field} id={`${id}-resume-date`} label={t("resumeDate")} type="date" error={error} />
                 )}
             />
-            <FormDialogFooter submitLabel={t("confirmResume")} failure={failure} />
+            <FormDialogFooter submitLabel={t("confirmResume")} failure={failureOf(form)} />
         </form>
     );
 }

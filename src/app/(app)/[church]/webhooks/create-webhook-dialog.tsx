@@ -5,7 +5,7 @@ import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { type WebhookEndpointFormValues, type WebhookEndpointInput, webhookEndpointInputSchema } from "@/features/webhooks/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { WEBHOOK_EVENT_TYPES } from "@/lib/webhooks/events";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { createWebhookAction } from "./actions";
 import { EventLabel } from "./event-label";
 
@@ -43,7 +44,7 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
 
     async function onSubmit(values: WebhookEndpointInput) {
         const result = await call(createWebhookAction, churchId, values);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result, { WEBHOOK_URL_NOT_ALLOWED: "url" });
         setSecret(result.data.secret);
     }
 
@@ -106,7 +107,13 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
                                 render={({ field, fieldState }) => (
                                     <Field data-invalid={fieldState.invalid}>
                                         <FieldLabel htmlFor="webhook-description">{t("descriptionLabel")}</FieldLabel>
-                                        <Input {...field} value={field.value ?? ""} id="webhook-description" autoComplete="off" />
+                                        <Input
+                                            {...field}
+                                            value={field.value ?? ""}
+                                            id="webhook-description"
+                                            autoComplete="off"
+                                            aria-invalid={fieldState.invalid}
+                                        />
                                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                                     </Field>
                                 )}
@@ -117,10 +124,11 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
                                 render={({ field, fieldState }) => (
                                     <FieldSet data-invalid={fieldState.invalid}>
                                         <FieldLegend variant="label">{t("events")}</FieldLegend>
-                                        {WEBHOOK_EVENT_TYPES.map((type) => (
+                                        {WEBHOOK_EVENT_TYPES.map((type, index) => (
                                             <Field key={type} orientation="horizontal">
                                                 {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
                                                 <Checkbox
+                                                    ref={index === 0 ? field.ref : undefined}
                                                     id={`webhook-event-${type}`}
                                                     aria-labelledby={`webhook-event-${type}-label`}
                                                     checked={field.value.includes(type)}
@@ -143,6 +151,7 @@ export function CreateWebhookDialog({ churchId }: { churchId: string }) {
                                 )}
                             />
                         </FieldGroup>
+                        <ActionFailure failure={failureOf(form)} />
                         <DialogFooter>
                             <Button type="submit" disabled={form.formState.isSubmitting}>
                                 {form.formState.isSubmitting ? t("creating") : t("create")}

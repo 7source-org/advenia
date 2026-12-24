@@ -7,7 +7,7 @@ export type ConfirmResult =
     /** Refused: the dialog stays open and shows `error`; without one, it stays as it is, asking something new */
     | Refusal;
 
-export type Refusal = { ok: false; error?: string; code?: string };
+export type Refusal = { ok: false; error?: string; code?: string; fieldErrors?: Record<string, string[] | undefined> };
 
 /**
  * The life of a confirmation dialog, one place for `ConfirmDialog` and `TypedConfirmDialog`: it can't be closed while the

@@ -6,7 +6,8 @@ import { Spinner } from "@/components/ui/spinner";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import { toastFailure } from "@/components/action-failure";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -200,10 +201,10 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
     async function onSubmit({ password }: ExportPasswordForm) {
         const result = await call(requestChurchExportAction, churchId, { acknowledged: true, password });
         if (result.ok) return onRequested(result.data);
-        toastFailure(result);
-        // Someone else's request came first: follow that one
         const { exportId } = (result.details ?? {}) as { exportId?: string };
-        if (result.code !== "CHURCH_EXPORT_IN_PROGRESS" || !exportId) return;
+        if (result.code !== "CHURCH_EXPORT_IN_PROGRESS" || !exportId) return applyRefusal(form, result);
+        // Someone else's request came first: follow that one
+        toastFailure(result);
         const running = await call(readChurchExportAction, churchId, exportId);
         if (running.ok) onRequested(running.data);
     }
@@ -238,6 +239,7 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
                         )}
                     />
                 ))}
+                <ActionFailure failure={failureOf(form)} />
                 <div className="flex flex-wrap gap-2">
                     <Button type="button" variant="outline" disabled={isSubmitting} onClick={onBack}>
                         {t("back")}

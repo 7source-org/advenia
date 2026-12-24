@@ -22,10 +22,11 @@ import {
     serviceSeriesEditFormSchema,
 } from "@/features/services/schemas";
 import { createServiceSeriesAction, updateServiceSeriesAction } from "./actions";
-import type { ConfirmResult, Refusal } from "@/hooks/use-confirm";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
-import { ServiceInput, ServiceNextDay } from "./service-fields";
+import { SERVICE_FIELD_OF_CODE, ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput, sameServiceForm } from "./service-plan-editor";
 
 type Choice = ServiceSeriesSuggestion["key"] | "custom";
@@ -144,7 +145,6 @@ function CreateServiceSeriesForm({ churchId, timeZone, today, suggestions, weekd
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const [choice, setChoice] = useState<Choice>("custom");
-    const [failure, setFailure] = useState<Refusal>();
     const id = useId();
     const [initial] = useState<CreateServiceSeriesInput>({
         ...filledBy("custom"),
@@ -172,9 +172,9 @@ function CreateServiceSeriesForm({ churchId, timeZone, today, suggestions, weekd
     }
 
     async function submit(values: CreateServiceSeriesInput) {
-        setFailure(undefined);
         const result = await call(createServiceSeriesAction, churchId, values);
-        if (!result.ok) return setFailure(result);
+        if (!result.ok)
+            return applyRefusal(form, result, { ...SERVICE_FIELD_OF_CODE, INVALID_SERIES_EFFECTIVE_DATE: "effectiveStartDate" });
         toast.success(t("seriesCreated"));
         close();
     }
@@ -226,7 +226,7 @@ function CreateServiceSeriesForm({ churchId, timeZone, today, suggestions, weekd
                     />
                 )}
             />
-            <FormDialogFooter submitLabel={t("createSeries")} failure={failure} />
+            <FormDialogFooter submitLabel={t("createSeries")} failure={failureOf(form)} />
         </form>
     );
 }
@@ -266,7 +266,6 @@ function EditServiceSeriesForm({
     const [series] = useState(current);
     const id = useId();
     const confirmation = useDraftDiscardConfirmation();
-    const [failure, setFailure] = useState<Refusal>();
     const defaultEffectiveDate = series.effectiveStartDate > today ? series.effectiveStartDate : today;
     const patternAt = (date: string) => series.patterns.findLast(({ effectiveDate }) => effectiveDate <= date) ?? series.patterns[0];
     const scalarFields = ["name", "weekday", "startTime", "endTime", "endsNextDay"] as const;
@@ -310,9 +309,8 @@ function EditServiceSeriesForm({
     }
 
     async function save(values: ServiceSeriesEditFormInput) {
-        setFailure(undefined);
         const result = await submit(values);
-        if (!result.ok) setFailure(result);
+        if (!result.ok) applyRefusal(form, result, { ...SERVICE_FIELD_OF_CODE, INVALID_SERIES_EFFECTIVE_DATE: "effectiveDate" });
     }
 
     return (
@@ -345,7 +343,7 @@ function EditServiceSeriesForm({
                     />
                 )}
             />
-            <FormDialogFooter submitLabel={t("save")} failure={failure} />
+            <FormDialogFooter submitLabel={t("save")} failure={failureOf(form)} />
             <DraftDiscardConfirmation confirmation={confirmation} />
         </form>
     );

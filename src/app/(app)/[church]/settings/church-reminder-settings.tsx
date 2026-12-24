@@ -6,13 +6,14 @@ import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT, reminderDaysInputSchema } from "@/features/churches/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { updateReminderDaysAction } from "./actions";
 
 const SLOTS = Array.from({ length: REMINDER_DAYS_MAX_COUNT }, (_, index) => index);
@@ -61,10 +62,7 @@ export function ChurchReminderSettings({
 
     async function submit(values: FormValues) {
         const result = await call(updateReminderDaysAction, churchId, enteredDays(values.days), version);
-        if (!result.ok) {
-            toastFailure(result);
-            return;
-        }
+        if (!result.ok) return applyRefusal(form, result);
         toast.success(t("reminderDaysSaved"));
         router.refresh();
     }
@@ -92,6 +90,7 @@ export function ChurchReminderSettings({
                                                 <Input
                                                     id={`reminder-days-${index}`}
                                                     name={field.name}
+                                                    ref={field.ref}
                                                     type="number"
                                                     min={1}
                                                     max={REMINDER_DAYS_MAX}
@@ -101,7 +100,6 @@ export function ChurchReminderSettings({
                                                     onBlur={field.onBlur}
                                                     aria-invalid={error !== undefined}
                                                     aria-describedby="reminder-days-hint"
-                                                    disabled={pending}
                                                 />
                                             )}
                                         />
@@ -113,6 +111,7 @@ export function ChurchReminderSettings({
                         <p id="reminder-days-hint" className="text-sm text-muted-foreground">
                             {t("reminderDaysHint")}
                         </p>
+                        <ActionFailure failure={failureOf(form)} />
                         <div>
                             <PendingButton type="submit" pending={pending} pendingLabel={t("saving")} disabled={!isDirty}>
                                 {t("reminderDaysSave")}

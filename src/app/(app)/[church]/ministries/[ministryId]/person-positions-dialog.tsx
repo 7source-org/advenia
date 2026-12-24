@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -18,6 +18,7 @@ import {
     updateMinistryPersonPositionsSchema,
 } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { updateMinistryPersonPositionsAction } from "../actions";
 
 type PersonPositionsDialogProps = {
@@ -64,7 +65,11 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
 
     async function onSubmit(values: UpdateMinistryPersonPositionsInput) {
         const result = await call(updateMinistryPersonPositionsAction, churchId, ministryId, person.personId, values, version);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok)
+            return applyRefusal(form, result, {
+                MINISTRY_PERSON_POSITION_INVALID: "positionIds",
+                MINISTRY_PERSON_POSITIONS_REQUIRED: "positionIds",
+            });
         toast.success(t("personPositionsSaved", { name: person.name }));
         setOpen(false);
     }
@@ -140,7 +145,7 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
                                     <FieldSet data-invalid={fieldState.invalid} className="gap-2">
                                         <FieldLegend variant="label">{t("specificPositionsLegend")}</FieldLegend>
                                         <div className="divide-y rounded-lg border">
-                                            {activePositions.map((position) => {
+                                            {activePositions.map((position, index) => {
                                                 const checkboxId = `${id}-pos-${position.id}`;
                                                 const labelId = `${checkboxId}-label`;
                                                 const checked = selected.includes(position.id);
@@ -148,6 +153,7 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
                                                     <Field key={position.id} orientation="horizontal" className="px-3 py-2.5">
                                                         {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
                                                         <Checkbox
+                                                            ref={index === 0 ? field.ref : undefined}
                                                             id={checkboxId}
                                                             aria-labelledby={labelId}
                                                             checked={checked}
@@ -172,6 +178,7 @@ export function PersonPositionsDialog({ churchId, ministryId, ministryName, pers
                             }}
                         />
                     )}
+                    <ActionFailure failure={failureOf(form)} />
                     <DialogFooter>
                         <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("savingPersonPositions")}>
                             {t("savePersonPositions")}

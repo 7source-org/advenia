@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PhoneInput } from "@/components/phone-input";
 import { PendingButton } from "@/components/pending-button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input";
 import { type DataProtectionContact, type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatPhone } from "@/lib/phone";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { updateDataProtectionContactAction } from "./settings/actions";
 
 export type ContactFormProps = {
@@ -48,13 +49,7 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
 
     async function onSubmit(values: DataProtectionContactInput) {
         const result = await call(updateDataProtectionContactAction, churchId, values, version);
-        if (!result.ok) {
-            for (const [field, messages] of Object.entries(result.fieldErrors ?? {})) {
-                form.setError(field as keyof DataProtectionContactInput, { message: messages?.[0] });
-            }
-            toastFailure(result);
-            return;
-        }
+        if (!result.ok) return applyRefusal(form, result);
         toast.success(t("contactSaved"));
         form.reset(values);
         onSaved?.();
@@ -109,6 +104,7 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
                             <FieldLabel htmlFor={`${idPrefix}-phone`}>{t("contactPhone")}</FieldLabel>
                             <PhoneInput
                                 id={`${idPrefix}-phone`}
+                                ref={field.ref}
                                 country={country}
                                 value={field.value ?? ""}
                                 onChange={field.onChange}
@@ -121,6 +117,7 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
                     )}
                 />
             </FieldGroup>
+            <ActionFailure failure={failureOf(form)} />
             <div className="flex flex-wrap justify-end gap-2">
                 {secondaryAction}
                 <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("contactSaving")}>

@@ -100,9 +100,8 @@ export function ExchangeRates({ rows, refusals, fieldId, addId, change, add, rem
                     spellCheck={false}
                     {...(column === "code" ? { autoCapitalize: "characters" } : { inputMode: "decimal" })}
                     aria-invalid={!!refusal}
-                    aria-describedby={refusal ? `${id}-error` : undefined}
                 />
-                {refusal && <FieldError id={`${id}-error`}>{t(refusal.reason)}</FieldError>}
+                {refusal && <FieldError>{t(refusal.reason)}</FieldError>}
             </Field>
         );
     }

@@ -43,11 +43,20 @@ export const newPasswordSchema = (t: ValidationT) =>
         .object({ password: newPassword(t), confirmPassword: z.string() })
         .refine((data) => data.password === data.confirmPassword, { message: t("passwordsMismatch"), path: ["confirmPassword"] });
 
+/** Changing a password for the same one would change nothing, and sign the other devices out. */
+export const differentPassword = (
+    t: ValidationT,
+): [check: (data: { currentPassword: string; newPassword: string }) => boolean, error: { message: string; path: string[] }] => [
+    (data) => data.newPassword !== data.currentPassword,
+    { message: t("passwordReused"), path: ["newPassword"] },
+];
+
 /** Settings: change the password while signed in */
 export const changePasswordSchema = (t: ValidationT) =>
     z
         .object({ currentPassword: z.string().min(1, t("passwordRequired")), newPassword: newPassword(t), confirmPassword: z.string() })
-        .refine((data) => data.newPassword === data.confirmPassword, { message: t("passwordsMismatch"), path: ["confirmPassword"] });
+        .refine((data) => data.newPassword === data.confirmPassword, { message: t("passwordsMismatch"), path: ["confirmPassword"] })
+        .refine(...differentPassword(t));
 
 export type ForgotPasswordInput = z.infer<ReturnType<typeof forgotPasswordSchema>>;
 export type NewPasswordInput = z.infer<ReturnType<typeof newPasswordSchema>>;

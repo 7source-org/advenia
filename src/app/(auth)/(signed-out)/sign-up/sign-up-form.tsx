@@ -7,11 +7,13 @@ import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { isLostRequest, signUp } from "@/lib/auth/client";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { signUp } from "@/lib/auth/client";
 import { type SignUpInput, signUpSchema } from "@/lib/auth/schemas";
 
 const fields = [
@@ -23,7 +25,7 @@ const fields = [
 
 export function SignUpForm({ requireVerification }: { requireVerification: boolean }) {
     const t = useTranslations("SignUp");
-    const tErrors = useTranslations("Errors");
+    const authRefusal = useAuthRefusal();
     const tValidation = useTranslations("Validation");
     const router = useRouter();
     const schema = useMemo(() => signUpSchema(tValidation), [tValidation]);
@@ -34,11 +36,7 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
 
     async function onSubmit({ name, email, password }: SignUpInput) {
         const { error } = await signUp.email({ name, email, password });
-        if (error) {
-            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
-            toast.error(error.code === "USER_ALREADY_EXISTS" ? t("emailTaken") : t("failed"));
-            return;
-        }
+        if (error) return toastFailure(authRefusal(error));
         if (requireVerification) {
             // No session until the e-mail is confirmed: the link in the e-mail signs the user in
             toast.success(t("checkInbox"), { duration: 10_000 });

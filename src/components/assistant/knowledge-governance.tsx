@@ -9,11 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useApiRequest } from "@/hooks/use-api-request";
+import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CallbackDataTable, ClientDataTable, type DataTableColumn } from "@/components/data-table";
 import { PersonSearch } from "./person-search";
 import type { ConfirmResult } from "@/hooks/use-confirm";
-import { ifMatch, knowledgeRequest, useRefusal, useRefusalText, type KnowledgeCategory } from "./knowledge-api";
+import type { KnowledgeCategory } from "./knowledge-api";
 
 export type KnowledgeDelegate = z.infer<typeof delegateView>;
 type HistoryEntry = z.infer<typeof knowledgeHistoryEntry>;
@@ -112,28 +114,27 @@ export function KnowledgeDelegates({
     onChanged: () => void;
 }) {
     const t = useTranslations("Knowledge");
-    const refuse = useRefusal();
-    const refusalText = useRefusalText();
+    const request = useApiRequest();
     const [adding, setAdding] = useState(false);
     const [withdraw, setWithdraw] = useState<KnowledgeDelegate>();
     const titles = new Map(categories.map((category) => [category.id, category.title]));
 
     async function changeMode(delegate: KnowledgeDelegate, mode: Mode) {
-        const result = await knowledgeRequest(`${root}delegates/${delegate.id}`, {
+        const result = await request(`${root}delegates/${delegate.id}`, {
             method: "PATCH",
-            headers: ifMatch(delegate.updatedAt),
-            body: JSON.stringify({ mode }),
+            version: delegate.updatedAt,
+            body: { mode },
         });
         if (result.ok) onChanged();
-        else refuse(result.code);
+        else toastFailure(result);
     }
     async function confirmWithdraw(): Promise<ConfirmResult> {
         if (!withdraw) return { ok: true };
-        const result = await knowledgeRequest(`${root}delegates/${withdraw.id}`, {
+        const result = await request(`${root}delegates/${withdraw.id}`, {
             method: "DELETE",
-            headers: ifMatch(withdraw.updatedAt),
+            version: withdraw.updatedAt,
         });
-        if (!result.ok) return { ok: false, error: refusalText(result.code) };
+        if (!result.ok) return result;
         onChanged();
         return { ok: true };
     }
@@ -190,25 +191,27 @@ function DelegateDialog({
     onSaved: () => void;
 }) {
     const t = useTranslations("Knowledge");
-    const refuse = useRefusal();
+    const request = useApiRequest();
     const id = useId();
     const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
     const [person, setPerson] = useState<{ id: string; name: string }>();
     const [mode, setMode] = useState<Mode>("approval");
     const [missing, setMissing] = useState(false);
     const [saving, setSaving] = useState(false);
+    const [failure, setFailure] = useState<{ error: string; code?: string }>();
 
     async function submit(event: React.FormEvent) {
         event.preventDefault();
         if (!person || !categoryId) return setMissing(true);
+        setFailure(undefined);
         setSaving(true);
-        const result = await knowledgeRequest(`${root}delegates`, {
+        const result = await request(`${root}delegates`, {
             method: "POST",
-            body: JSON.stringify({ categoryId, personId: person.id, mode }),
+            body: { categoryId, personId: person.id, mode },
         });
         setSaving(false);
         if (result.ok) onSaved();
-        else refuse(result.code);
+        else setFailure(result);
     }
 
     return (
@@ -269,6 +272,7 @@ function DelegateDialog({
                             </SelectContent>
                         </Select>
                     </Field>
+                    <ActionFailure failure={failure} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t("cancel")}
@@ -311,16 +315,16 @@ const historyColumns: DataTableColumn<HistoryEntry>[] = [
 /** The change history of the Church's knowledge, read page by page on request. */
 export function KnowledgeHistory({ root }: { root: string }) {
     const t = useTranslations("Knowledge");
-    const refuse = useRefusal();
+    const request = useApiRequest();
     const [page, setPage] = useState<Page<HistoryEntry>>();
     const [loading, setLoading] = useState(false);
 
     async function load(number: number) {
         setLoading(true);
-        const result = await knowledgeRequest<Page<HistoryEntry>>(`${root}history?page=${number}&pageSize=${historyPageSize}`);
+        const result = await request<Page<HistoryEntry>>(`${root}history?page=${number}&pageSize=${historyPageSize}`);
         setLoading(false);
-        if (result.ok) setPage(result.body);
-        else refuse(result.code);
+        if (result.ok) setPage(result.data);
+        else toastFailure(result);
     }
 
     return (

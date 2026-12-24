@@ -31,7 +31,9 @@
         "passwordMin": "La contraseña debe tener al menos {min} caracteres",
         "passwordMax": "La contraseña debe tener como máximo {max} caracteres",
         "passwordsMismatch": "Las contraseñas no coinciden",
+        "passwordReused": "Elige una contraseña distinta de la actual",
         "required": "Este campo es obligatorio",
+        "invalid": "Revisa este valor",
         "maxLength": "Usa como máximo {max} caracteres",
         "urlInvalid": "Ingresa una URL válida (https://...)",
         "eventsRequired": "Elige al menos un evento",
@@ -87,7 +89,7 @@
         "code": "Código: {digest}",
         "notFoundTitle": "Página no encontrada",
         "notFoundDescription": "La página que buscas no existe o fue eliminada.",
-        "invalidData": "Datos inválidos",
+        "invalidData": "Algunos datos no son válidos. Revísalos e inténtalo de nuevo.",
         "internal": "Error interno, intenta de nuevo más tarde",
         "noConnection": "Sin conexión. Intenta de nuevo.",
         "appUpdated": "Advenia se actualizó mientras esta página estaba abierta. Recarga para continuar.",
@@ -352,6 +354,19 @@
             "KNOWLEDGE_QUOTA_EMBEDDING": "El conocimiento de la Iglesia usó la indexación de este mes. Las fuentes nuevas y modificadas podrán indexarse el próximo mes."
         }
     },
+    "AuthErrors": {
+        "INVALID_EMAIL_OR_PASSWORD": "Correo electrónico o contraseña incorrectos",
+        "EMAIL_NOT_VERIFIED": "Confirma tu correo antes de iniciar sesión: te enviamos un nuevo enlace.",
+        "BANNED_USER": "Esta cuenta está desactivada. Contacta a un administrador.",
+        "USER_ALREADY_EXISTS": "Ya existe una cuenta con este correo electrónico",
+        "INVALID_PASSWORD": "La contraseña actual es incorrecta",
+        "CREDENTIAL_ACCOUNT_NOT_FOUND": "Este acceso aún no tiene contraseña. Crea una en “¿Olvidaste tu contraseña?”, en la página de inicio de sesión.",
+        "INVALID_CODE": "Código no válido. Revisa la hora de tu teléfono e inténtalo de nuevo.",
+        "INVALID_BACKUP_CODE": "Este código de respaldo es incorrecto o ya se usó. Prueba con otro.",
+        "INVALID_TWO_FACTOR_COOKIE": "El inicio de sesión expiró. Vuelve a iniciar sesión.",
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Demasiados códigos incorrectos. Vuelve a iniciar sesión.",
+        "ACCOUNT_TEMPORARILY_LOCKED": "Demasiados códigos incorrectos. Espera unos minutos e inténtalo de nuevo."
+    },
     "SignIn": {
         "metaTitle": "Iniciar sesión",
         "title": "Iniciar sesión",
@@ -362,11 +377,7 @@
         "submitting": "Iniciando sesión...",
         "noAccount": "¿No tienes una cuenta?",
         "signUpLink": "Regístrate",
-        "invalidCredentials": "Correo electrónico o contraseña incorrectos",
-        "failed": "No fue posible iniciar sesión",
         "forgotPassword": "¿Olvidaste tu contraseña?",
-        "emailNotVerified": "Confirma tu correo antes de iniciar sesión: te enviamos un nuevo enlace.",
-        "deactivated": "Esta cuenta está desactivada. Contacta a un administrador.",
         "orContinueWith": "O continúa con",
         "continueWithGoogle": "Continuar con Google",
         "continueWithMicrosoft": "Continuar con Microsoft",
@@ -386,8 +397,6 @@
         "submitting": "Registrando...",
         "hasAccount": "¿Ya tienes una cuenta?",
         "signInLink": "Iniciar sesión",
-        "emailTaken": "Ya existe una cuenta con este correo electrónico",
-        "failed": "No fue posible registrarte",
         "success": "Cuenta creada con éxito",
         "checkInbox": "¡Cuenta creada! Revisa tu bandeja de entrada para confirmar tu correo."
     },
@@ -538,7 +547,6 @@
         "changePassword": "Cambiar contraseña",
         "changingPassword": "Cambiando...",
         "passwordChanged": "Contraseña cambiada",
-        "wrongPassword": "La contraseña actual es incorrecta",
         "preferencesTitle": "Visualización",
         "avatarDescription": "PNG, JPEG o WebP, hasta {max} MB.",
         "uploadAvatar": "Subir foto",
@@ -580,7 +588,6 @@
         "activate": "Activar",
         "twoFactorEnabled": "Verificación en dos pasos activada",
         "twoFactorDisabled": "Verificación en dos pasos desactivada",
-        "twoFactorInvalidCode": "Código no válido. Revisa la hora de tu teléfono e inténtalo de nuevo.",
         "backupCodesTitle": "Códigos de respaldo",
         "backupCodesDescription": "Guárdalos en un lugar seguro: cada uno permite iniciar sesión una vez si pierdes el teléfono. No se volverán a mostrar.",
         "copy": "Copiar",
@@ -1132,11 +1139,7 @@
         "verifying": "Verificando...",
         "useBackupCode": "Usar un código de respaldo",
         "useApp": "Usar la app de autenticación",
-        "backToSignIn": "Volver al inicio de sesión",
-        "invalidCode": "Código no válido. Inténtalo de nuevo.",
-        "tooManyAttempts": "Demasiados intentos. Espera unos minutos e inténtalo de nuevo.",
-        "expired": "El inicio de sesión expiró. Vuelve a iniciar sesión.",
-        "tooManyCodes": "Demasiados códigos incorrectos. Vuelve a iniciar sesión."
+        "backToSignIn": "Volver al inicio de sesión"
     },
     "FileUpload": {
         "choose": "Elegir archivo",

@@ -18,10 +18,11 @@ import {
     createServiceSchema,
 } from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
-import type { ConfirmResult, Refusal } from "@/hooks/use-confirm";
+import type { ConfirmResult } from "@/hooks/use-confirm";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
-import { ServiceInput, ServiceNextDay } from "./service-fields";
+import { SERVICE_FIELD_OF_CODE, ServiceInput, ServiceNextDay } from "./service-fields";
 import { ServicePlanEditor, planToInput, samePlanInput, sameServiceForm } from "./service-plan-editor";
 
 type ServiceDialogProps = {
@@ -65,7 +66,6 @@ function ServiceForm({ churchId, href, month, timeZone, availableMinistries, ser
     const id = useId();
     const router = useRouter();
     const confirmation = useDraftDiscardConfirmation();
-    const [failure, setFailure] = useState<Refusal>();
     const initialPlan = service ? planToInput(service.ministries) : [];
     const initial: CreateServiceInput = service
         ? {
@@ -110,9 +110,8 @@ function ServiceForm({ churchId, href, month, timeZone, availableMinistries, ser
     }
 
     async function save(values: CreateServiceInput) {
-        setFailure(undefined);
         const result = await submit(values);
-        if (!result.ok) setFailure(result);
+        if (!result.ok) applyRefusal(form, result, SERVICE_FIELD_OF_CODE);
     }
 
     return (
@@ -165,7 +164,7 @@ function ServiceForm({ churchId, href, month, timeZone, availableMinistries, ser
                     />
                 )}
             />
-            <FormDialogFooter submitLabel={t(service ? "save" : "create")} failure={failure} />
+            <FormDialogFooter submitLabel={t(service ? "save" : "create")} failure={failureOf(form)} />
             <DraftDiscardConfirmation confirmation={confirmation} />
         </form>
     );

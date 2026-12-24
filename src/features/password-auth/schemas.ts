@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { newPassword, PASSWORD_MAX_LENGTH, signInSchema as webSignInSchema } from "@/lib/auth/schemas";
+import { differentPassword, newPassword, PASSWORD_MAX_LENGTH, signInSchema as webSignInSchema } from "@/lib/auth/schemas";
 
 type ValidationT = Parameters<typeof webSignInSchema>[0];
 
@@ -40,6 +40,6 @@ export type SecondFactor = z.infer<ReturnType<typeof secondFactorSchema>>;
 export const secondFactorOutcome = z.object({ status: z.literal("authenticated") }).meta({ id: "SecondFactorOutcome" });
 
 export const passwordChangeSchema = (t: ValidationT) =>
-    z.object({ currentPassword: signInSchema(t).shape.password, newPassword: newPassword(t) });
+    z.object({ currentPassword: signInSchema(t).shape.password, newPassword: newPassword(t) }).refine(...differentPassword(t));
 export type PasswordChange = z.infer<ReturnType<typeof passwordChangeSchema>>;
 export const passwordChanged = z.object({ status: z.literal("authenticated") }).meta({ id: "PasswordChangeOutcome" });

@@ -1,7 +1,11 @@
+"use client";
+
 import * as React from "react";
 import { cn } from "cn";
+import { useErrorDescription } from "@/components/ui/field-error-context";
 
 function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
+    const describedBy = useErrorDescription(props);
     return (
         <textarea
             data-slot="textarea"
@@ -10,6 +14,7 @@ function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
                 className,
             )}
             {...props}
+            aria-describedby={describedBy}
         />
     );
 }

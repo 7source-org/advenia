@@ -6,7 +6,7 @@ import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CONFIRMATION_DEADLINE_MAX_DAYS, confirmationDeadlineInputSchema } from "@/features/churches/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { updateConfirmationDeadlineAction } from "./actions";
 
 const DEFAULT_DEADLINE_DAYS = 2;
@@ -69,10 +70,7 @@ export function ChurchConfirmationDeadlineSettings({
 
     async function submit(values: FormValues) {
         const result = await call(updateConfirmationDeadlineAction, churchId, values.enabled ? values.days : null, version);
-        if (!result.ok) {
-            toastFailure(result);
-            return;
-        }
+        if (!result.ok) return applyRefusal(form, result);
         toast.success(t("confirmationDeadlineSaved"));
         router.refresh();
     }
@@ -121,6 +119,7 @@ export function ChurchConfirmationDeadlineSettings({
                                         <Input
                                             id="confirmation-deadline-days"
                                             name={field.name}
+                                            ref={field.ref}
                                             type="number"
                                             min={1}
                                             max={CONFIRMATION_DEADLINE_MAX_DAYS}
@@ -132,7 +131,6 @@ export function ChurchConfirmationDeadlineSettings({
                                                 field.onChange(raw === "" ? null : Number(raw));
                                             }}
                                             aria-invalid={fieldState.invalid}
-                                            disabled={form.formState.isSubmitting}
                                         />
                                         <FieldError errors={[fieldState.error]} />
                                     </Field>
@@ -140,6 +138,7 @@ export function ChurchConfirmationDeadlineSettings({
                             />
                         )}
                         <p className="text-sm text-muted-foreground">{t("confirmationDeadlineHint")}</p>
+                        <ActionFailure failure={failureOf(form)} />
                         <div>
                             <PendingButton
                                 type="submit"

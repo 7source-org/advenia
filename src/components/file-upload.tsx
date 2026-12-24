@@ -2,7 +2,7 @@
 
 import { UploadIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useRef, useState } from "react";
+import { type Ref, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { Upload, UploadPurpose } from "@/features/uploads/schemas";
 
@@ -14,6 +14,8 @@ type FileUploadProps = {
     disabled?: boolean;
     /** What the file is for, when its rules aren't every upload's (`UPLOAD_PURPOSES`) */
     purpose?: UploadPurpose;
+    /** The button that opens the file chooser: where a form takes the focus for an error of the file */
+    ref?: Ref<HTMLButtonElement>;
 };
 
 export type UploadOutcome = { ok: true; upload: Upload } | { ok: false; code: string };
@@ -44,7 +46,7 @@ export function sendUpload(file: File, onProgress: (percent: number) => void = (
  * Uploads a file through the application to private storage (`POST /api/v1/uploads`), with progress. Up to
  * STORAGE_MAX_FILE_SIZE_MB (or its purpose's own limit); the file streams to storage, it is never held whole in the server's memory.
  */
-export function FileUpload({ onUploaded, accept, disabled, purpose }: FileUploadProps) {
+export function FileUpload({ onUploaded, accept, disabled, purpose, ref }: FileUploadProps) {
     const t = useTranslations("FileUpload");
     const tErrors = useTranslations("Errors.codes");
     const input = useRef<HTMLInputElement>(null);
@@ -75,6 +77,7 @@ export function FileUpload({ onUploaded, accept, disabled, purpose }: FileUpload
                 }}
             />
             <Button
+                ref={ref}
                 type="button"
                 variant="outline"
                 className="self-start"

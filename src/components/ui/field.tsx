@@ -1,20 +1,36 @@
 "use client";
 
-import { useMemo } from "react";
+import { use, useId, useMemo } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "cn";
 
+import { FieldErrorContext, useErrorDescription } from "@/components/ui/field-error-context";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 
-function FieldSet({ className, ...props }: React.ComponentProps<"fieldset">) {
+// Not shadcn's: `Field` and `FieldSet` give their `FieldError` an id, and the invalid control inside (or the fieldset itself,
+// invalid as a whole) is described by it. So no form ties an error to its field by hand.
+type FieldSetProps = React.ComponentProps<"fieldset"> & { "data-invalid"?: boolean };
+
+function FieldSet({ className, ...props }: FieldSetProps) {
+    const errorId = useId();
     return (
-        <fieldset
-            data-slot="field-set"
-            className={cn("flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3", className)}
-            {...props}
-        />
+        <FieldErrorContext value={errorId}>
+            <DescribedFieldSet
+                data-slot="field-set"
+                className={cn(
+                    "flex flex-col gap-4 has-[>[data-slot=checkbox-group]]:gap-3 has-[>[data-slot=radio-group]]:gap-3",
+                    className,
+                )}
+                {...props}
+            />
+        </FieldErrorContext>
     );
+}
+
+function DescribedFieldSet(props: FieldSetProps) {
+    const describedBy = useErrorDescription({ "aria-invalid": props["data-invalid"], "aria-describedby": props["aria-describedby"] });
+    return <fieldset {...props} aria-describedby={describedBy} />;
 }
 
 function FieldLegend({ className, variant = "legend", ...props }: React.ComponentProps<"legend"> & { variant?: "legend" | "label" }) {
@@ -57,14 +73,17 @@ const fieldVariants = cva("group/field flex w-full gap-2 data-[invalid=true]:tex
 });
 
 function Field({ className, orientation = "vertical", ...props }: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+    const errorId = useId();
     return (
-        <div
-            role="group"
-            data-slot="field"
-            data-orientation={orientation}
-            className={cn(fieldVariants({ orientation }), className)}
-            {...props}
-        />
+        <FieldErrorContext value={errorId}>
+            <div
+                role="group"
+                data-slot="field"
+                data-orientation={orientation}
+                className={cn(fieldVariants({ orientation }), className)}
+                {...props}
+            />
+        </FieldErrorContext>
     );
 }
 
@@ -148,6 +167,7 @@ function FieldError({
 }: React.ComponentProps<"div"> & {
     errors?: Array<{ message?: string } | undefined>;
 }) {
+    const id = use(FieldErrorContext);
     const content = useMemo(() => {
         if (children) {
             return children;
@@ -175,7 +195,7 @@ function FieldError({
     }
 
     return (
-        <div role="alert" data-slot="field-error" className={cn("text-sm font-normal text-destructive", className)} {...props}>
+        <div id={id} role="alert" data-slot="field-error" className={cn("text-sm font-normal text-destructive", className)} {...props}>
             {content}
         </div>
     );

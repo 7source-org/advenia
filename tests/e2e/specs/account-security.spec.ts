@@ -1,4 +1,5 @@
 import { type Browser, expect, test } from "@playwright/test";
+import { withoutConnection } from "../setup/lost-connection";
 import { totp } from "../setup/totp";
 import { newUserContext, signedInContext } from "../setup/users";
 
@@ -84,7 +85,7 @@ test("two-factor authentication: turn on, sign in with the app code or a backup 
     expect((await other.request.get("/api/v1/me", { headers: { "expo-origin": "advenia://" } })).status()).toBe(401);
     await other.getByLabel("Authentication code").fill("000000");
     await other.getByRole("button", { name: "Verify" }).click();
-    await expect(other.getByText("Invalid code. Try again.")).toBeVisible();
+    await expect(other.getByText("Invalid code. Check the time of your phone and try again.")).toBeVisible();
     await other.getByLabel("Authentication code").fill(totp(secret));
     await other.getByRole("button", { name: "Verify" }).click();
     await expect(other).toHaveURL("/settings");
@@ -100,9 +101,16 @@ test("two-factor authentication: turn on, sign in with the app code or a backup 
     await third.getByRole("button", { name: "Verify" }).click();
     await expect(third).toHaveURL("/");
 
-    // Turn off
+    // Turn off: a wrong password and a lost connection leave the dialog usable, and what was typed in it
     await page.getByRole("button", { name: "Turn off" }).click();
-    await page.getByRole("dialog").getByLabel("Current password").fill(user.password);
+    const password = page.getByRole("dialog").getByLabel("Current password");
+    await password.fill("not-the-password");
+    await page.getByRole("button", { name: "Continue" }).click();
+    await expect(password).toHaveAccessibleDescription("The current password is incorrect");
+    await expect(password).toBeFocused();
+    await password.fill(user.password);
+    await withoutConnection(page, () => page.getByRole("button", { name: "Continue" }).click());
+    await expect(password).toHaveValue(user.password);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByText("Two-factor authentication is off")).toBeVisible();
     await context.close();
@@ -129,7 +137,7 @@ test("a wrong backup code keeps the sign-in; an expired challenge or too many wr
 
     await challenge();
     expect(await verify("wrong-codes")).toBe(401);
-    await expect(page.getByText("Invalid code. Try again.")).toBeVisible();
+    await expect(page.getByText("This backup code is wrong or was already used. Try another one.")).toBeVisible();
     await expect(page).toHaveURL(/\/two-factor/);
     await verify(backupCodes[0]!);
     await expect(page).toHaveURL("/");

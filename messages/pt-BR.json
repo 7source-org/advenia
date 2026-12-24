@@ -31,7 +31,9 @@
         "passwordMin": "A senha deve ter pelo menos {min} caracteres",
         "passwordMax": "A senha deve ter no máximo {max} caracteres",
         "passwordsMismatch": "As senhas não conferem",
+        "passwordReused": "Escolha uma senha diferente da atual",
         "required": "Campo obrigatório",
+        "invalid": "Confira este valor",
         "maxLength": "Use no máximo {max} caracteres",
         "urlInvalid": "Informe uma URL válida (https://...)",
         "eventsRequired": "Escolha pelo menos um evento",
@@ -87,7 +89,7 @@
         "code": "Código: {digest}",
         "notFoundTitle": "Página não encontrada",
         "notFoundDescription": "O endereço acessado não existe ou foi removido.",
-        "invalidData": "Dados inválidos",
+        "invalidData": "Alguns dados não são válidos. Confira e tente de novo.",
         "internal": "Erro interno, tente novamente mais tarde",
         "noConnection": "Sem conexão. Tente novamente.",
         "appUpdated": "O Advenia foi atualizado enquanto esta página estava aberta. Recarregue para continuar.",
@@ -352,6 +354,19 @@
             "KNOWLEDGE_QUOTA_EMBEDDING": "O conhecimento da Igreja usou a indexação deste mês. Fontes novas e alteradas poderão ser indexadas no próximo mês."
         }
     },
+    "AuthErrors": {
+        "INVALID_EMAIL_OR_PASSWORD": "E-mail ou senha incorretos",
+        "EMAIL_NOT_VERIFIED": "Confirme seu e-mail antes de entrar — enviamos um novo link.",
+        "BANNED_USER": "Esta conta está desativada. Fale com um administrador.",
+        "USER_ALREADY_EXISTS": "Já existe uma conta com este e-mail",
+        "INVALID_PASSWORD": "A senha atual está incorreta",
+        "CREDENTIAL_ACCOUNT_NOT_FOUND": "Este login ainda não tem senha. Crie uma em “Esqueceu a senha?”, na página de entrada.",
+        "INVALID_CODE": "Código inválido. Confira a hora do celular e tente de novo.",
+        "INVALID_BACKUP_CODE": "Este código de backup está errado ou já foi usado. Tente outro.",
+        "INVALID_TWO_FACTOR_COOKIE": "O login expirou. Entre novamente.",
+        "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Muitos códigos errados. Entre novamente.",
+        "ACCOUNT_TEMPORARILY_LOCKED": "Muitos códigos errados. Aguarde alguns minutos e tente de novo."
+    },
     "SignIn": {
         "metaTitle": "Entrar",
         "title": "Entrar",
@@ -362,11 +377,7 @@
         "submitting": "Entrando...",
         "noAccount": "Não tem conta?",
         "signUpLink": "Cadastre-se",
-        "invalidCredentials": "E-mail ou senha incorretos",
-        "failed": "Não foi possível entrar",
         "forgotPassword": "Esqueceu a senha?",
-        "emailNotVerified": "Confirme seu e-mail antes de entrar — enviamos um novo link.",
-        "deactivated": "Esta conta está desativada. Fale com um administrador.",
         "orContinueWith": "Ou continue com",
         "continueWithGoogle": "Continuar com Google",
         "continueWithMicrosoft": "Continuar com Microsoft",
@@ -386,8 +397,6 @@
         "submitting": "Cadastrando...",
         "hasAccount": "Já tem conta?",
         "signInLink": "Entrar",
-        "emailTaken": "Já existe uma conta com este e-mail",
-        "failed": "Não foi possível cadastrar",
         "success": "Conta criada com sucesso",
         "checkInbox": "Conta criada! Verifique sua caixa de entrada para confirmar o e-mail."
     },
@@ -538,7 +547,6 @@
         "changePassword": "Trocar senha",
         "changingPassword": "Trocando...",
         "passwordChanged": "Senha alterada",
-        "wrongPassword": "A senha atual está incorreta",
         "preferencesTitle": "Exibição",
         "avatarDescription": "PNG, JPEG ou WebP, até {max} MB.",
         "uploadAvatar": "Enviar foto",
@@ -580,7 +588,6 @@
         "activate": "Ativar",
         "twoFactorEnabled": "Verificação em duas etapas ativada",
         "twoFactorDisabled": "Verificação em duas etapas desativada",
-        "twoFactorInvalidCode": "Código inválido. Confira a hora do celular e tente de novo.",
         "backupCodesTitle": "Códigos de backup",
         "backupCodesDescription": "Guarde-os em local seguro: cada um permite entrar uma vez se você perder o celular. Eles não serão mostrados de novo.",
         "copy": "Copiar",
@@ -1132,11 +1139,7 @@
         "verifying": "Verificando...",
         "useBackupCode": "Usar um código de backup",
         "useApp": "Usar o app autenticador",
-        "backToSignIn": "Voltar para o login",
-        "invalidCode": "Código inválido. Tente novamente.",
-        "tooManyAttempts": "Muitas tentativas. Aguarde alguns minutos e tente de novo.",
-        "expired": "O login expirou. Entre novamente.",
-        "tooManyCodes": "Muitos códigos errados. Entre novamente."
+        "backToSignIn": "Voltar para o login"
     },
     "FileUpload": {
         "choose": "Escolher arquivo",

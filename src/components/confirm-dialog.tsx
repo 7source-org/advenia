@@ -23,6 +23,8 @@ type ConfirmDialogProps = {
     confirmLabel?: string;
     /** Red confirm button (deletions, irreversible actions) */
     destructive?: boolean;
+    /** Where the focus goes when it closes, as Base UI takes it (default: back to what opened it) */
+    finalFocus?: React.ComponentProps<typeof AlertDialogContent>["finalFocus"];
     /** The act, whose end decides: `ok` closes the dialog; a refusal keeps it open with its `error`, never a toast too */
     onConfirm: () => Promise<ConfirmResult>;
 };
@@ -41,6 +43,7 @@ export function ConfirmDialog({
     description,
     confirmLabel,
     destructive = false,
+    finalFocus,
     onConfirm,
 }: ConfirmDialogProps) {
     const t = useTranslations("Common");
@@ -48,7 +51,7 @@ export function ConfirmDialog({
 
     return (
         <AlertDialog open={open} onOpenChange={change}>
-            <AlertDialogContent>
+            <AlertDialogContent finalFocus={finalFocus}>
                 <AlertDialogHeader>
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     {description && <AlertDialogDescription>{description}</AlertDialogDescription>}

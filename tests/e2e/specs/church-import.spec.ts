@@ -110,6 +110,7 @@ test("the Instance administrator imports a Church, which arrives deactivated wit
     await password.fill("not this password");
     await dialog.getByRole("button", { name: "Import Church" }).click();
     await expect(dialog.getByText("This file is not a Church export")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Choose file" })).toBeFocused();
     await input.setInputFiles({ name: "central.advenia", mimeType: "", buffer: file });
     await expect(dialog.getByText("central.advenia was uploaded")).toBeVisible();
 
@@ -119,6 +120,7 @@ test("the Instance administrator imports a Church, which arrives deactivated wit
     await password.fill(PASSWORD);
     await dialog.getByRole("button", { name: "Import Church" }).click();
     await expect(dialog.getByText(`The address /${church.slug} of ${church.name} is already in use`)).toBeVisible();
+    await expect(dialog.getByLabel("New address")).toBeFocused();
     await page.mouse.move(0, 0);
     await expectAccessible(page, { label: "Import, address taken" });
     const slug = `moved-${unique()}`;

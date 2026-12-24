@@ -7,7 +7,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -29,6 +29,7 @@ import {
     updateMinistrySchema,
 } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { deleteMinistryAction, updateMinistryAction } from "./actions";
 import { MinistryFormFields } from "./ministry-form-fields";
 
@@ -212,7 +213,7 @@ function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistry
 
     async function onSubmit(values: UpdateMinistryInput) {
         const result = await call(updateMinistryAction, churchId, ministry.id, values, ministry.updatedAt);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return applyRefusal(form, result, { MINISTRY_NAME_TAKEN: "name" });
         toast.success(t("updated", { name: values.name ?? ministry.name }));
         onClose();
     }
@@ -225,6 +226,7 @@ function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistry
                     <DialogDescription>{t("editDescription")}</DialogDescription>
                 </DialogHeader>
                 <MinistryFormFields fallbackColor={ministry.color} />
+                <ActionFailure failure={failureOf(form)} />
                 <DialogFooter>
                     <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
                         {t("save")}

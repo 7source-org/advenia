@@ -10,6 +10,7 @@ import vitest from "@vitest/eslint-plugin";
 import nextConfig from "eslint-config-next";
 import prettier from "eslint-config-prettier";
 import globals from "globals";
+import { authErrorThroughHelper } from "./eslint/auth-error-through-helper.mjs";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
 import { serverActionThroughHelper } from "./eslint/server-action-through-helper.mjs";
@@ -88,6 +89,7 @@ const noDirectRoleChecks = [
 // One object for every block below: ESLint refuses two plugins with the same name on a file
 const advenia = {
     rules: {
+        "auth-error-through-helper": authErrorThroughHelper,
         "no-query-in-loop": noQueryInLoop,
         "no-transition-all": noTransitionAll,
         "server-action-through-helper": serverActionThroughHelper,
@@ -268,11 +270,12 @@ const config = [
         rules: { "advenia/no-query-in-loop": "error" },
     },
     {
-        // the browser calls Server Actions through useServerAction, which survives a lost connection (.claude/rules/ui.md)
+        // the browser calls Server Actions through useServerAction, which survives a lost connection, and never shows what Better
+        // Auth writes in English (.claude/rules/ui.md)
         files: ["src/**/*.{ts,tsx}"],
         ignores: ["src/**/*.test.{ts,tsx}"],
         plugins: { advenia },
-        rules: { "advenia/server-action-through-helper": "error" },
+        rules: { "advenia/server-action-through-helper": "error", "advenia/auth-error-through-helper": "error" },
     },
     {
         files: ["src/**/*.{ts,tsx}"],

@@ -3,6 +3,8 @@ import { useId, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
+import { useApiRequest } from "@/hooks/use-api-request";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +40,7 @@ export function AssistantGroups({
     ministries: { id: string; name: string }[];
 }) {
     const t = useTranslations("AssistantGroups");
-    const errors = useTranslations("Errors");
+    const request = useApiRequest();
     const router = useRouter();
     const id = useId();
     const [busy, start] = useTransition();
@@ -47,34 +49,22 @@ export function AssistantGroups({
     const url = `/api/v1/churches/${churchId}/assistant/`;
 
     /** Calls the API; refreshes the page after a change, and reports a refusal in a toast. */
-    function call(path: string, init: RequestInit, done?: (body: unknown) => void) {
+    function call(path: string, init: { method: string; version?: string; body?: object }, done?: (body: unknown) => void) {
         start(async () => {
-            try {
-                const response = await fetch(url + path, {
-                    ...init,
-                    headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID(), ...init.headers },
-                });
-                const body = await response.json();
-                if (!response.ok) {
-                    const key = ("codes." + body.error?.code) as Parameters<typeof errors.has>[0];
-                    toast.error(errors.has(key) ? errors(key) : errors("invalidData"));
-                    return;
-                }
-                done?.(body);
-                if (init.method !== "GET") {
-                    toast.success(t("saved"));
-                    router.refresh();
-                }
-            } catch {
-                toast.error(errors("internal"));
+            const result = await request<unknown>(url + path, { ...init, headers: { "Idempotency-Key": crypto.randomUUID() } });
+            if (!result.ok) return toastFailure(result);
+            done?.(result.data);
+            if (init.method !== "GET") {
+                toast.success(t("saved"));
+                router.refresh();
             }
         });
     }
     const change = (group: RegisteredGroup, body: object) =>
         call(`groups/${group.id}`, {
             method: "PATCH",
-            headers: { "If-Match": '"' + Date.parse(group.updatedAt) + '"' },
-            body: JSON.stringify(body),
+            version: group.updatedAt,
+            body,
         });
     const find = () => call("provider-groups", { method: "GET" }, (body) => setFound((body as { data: ProviderGroup[] }).data));
 
@@ -147,17 +137,12 @@ export function AssistantGroups({
                                                     size="sm"
                                                     disabled={busy}
                                                     onClick={() =>
-                                                        call(
-                                                            "groups",
-                                                            { method: "POST", body: JSON.stringify({ providerId: group.providerId }) },
-                                                            () =>
-                                                                setFound((list) =>
-                                                                    (list ?? []).map((g) =>
-                                                                        g.providerId === group.providerId
-                                                                            ? { ...g, groupId: "registered" }
-                                                                            : g,
-                                                                    ),
+                                                        call("groups", { method: "POST", body: { providerId: group.providerId } }, () =>
+                                                            setFound((list) =>
+                                                                (list ?? []).map((g) =>
+                                                                    g.providerId === group.providerId ? { ...g, groupId: "registered" } : g,
                                                                 ),
+                                                            ),
                                                         )
                                                     }>
                                                     {t("register", { name: group.name || group.providerId })}

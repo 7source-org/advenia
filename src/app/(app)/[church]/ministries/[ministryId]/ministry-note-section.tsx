@@ -5,12 +5,13 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { MINISTRY_NOTE_MAX_LENGTH, type MinistryNoteInput, ministryNoteSchema } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { updateMinistryNoteAction } from "../actions";
 
 type FormValues = { note: string | null };
@@ -43,10 +44,7 @@ export function MinistryNoteSection({
 
     async function submit(values: MinistryNoteInput) {
         const result = await call(updateMinistryNoteAction, churchId, ministryId, values, version);
-        if (!result.ok) {
-            toastFailure(result);
-            return;
-        }
+        if (!result.ok) return applyRefusal(form, result);
         toast.success(t("noteSaved"));
         router.refresh();
     }
@@ -78,13 +76,13 @@ export function MinistryNoteSection({
                                     maxLength={MINISTRY_NOTE_MAX_LENGTH}
                                     placeholder={t("notePlaceholder")}
                                     aria-invalid={fieldState.invalid}
-                                    disabled={form.formState.isSubmitting}
                                 />
                                 <FieldDescription>{t("noteHint", { max: MINISTRY_NOTE_MAX_LENGTH })}</FieldDescription>
                                 <FieldError errors={[fieldState.error]} />
                             </Field>
                         )}
                     />
+                    <ActionFailure failure={failureOf(form)} />
                     <div>
                         <Button type="submit" disabled={form.formState.isSubmitting || !form.formState.isDirty}>
                             {t("noteSave")}

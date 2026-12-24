@@ -2,7 +2,7 @@
 
 import { ImageIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, type Ref, useEffect, useRef, useState } from "react";
 import { sendUpload } from "@/components/file-upload";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
@@ -70,13 +70,15 @@ type PhotoFieldProps = {
     onChange: (choice: PhotoChoice) => void;
     /** A refusal of the photo by the server */
     error?: string;
+    /** "Choose photo", where a refusal of the photo takes the focus */
+    chooseRef?: Ref<HTMLButtonElement>;
 };
 
 /**
  * An optional photo: chosen, framed in a square (drag, zoom) and uploaded through the application
  * (`POST /api/v1/uploads`) as soon as it is framed; the form then sends the upload's id. Only the framed square is sent.
  */
-export function PhotoField({ id, name, current, value, onChange, error }: PhotoFieldProps) {
+export function PhotoField({ id, name, current, value, onChange, error, chooseRef }: PhotoFieldProps) {
     const t = useTranslations("PhotoField");
     const tErrors = useTranslations("Errors.codes");
     const input = useRef<HTMLInputElement>(null);
@@ -229,7 +231,13 @@ export function PhotoField({ id, name, current, value, onChange, error }: PhotoF
             ) : (
                 <div className="flex flex-wrap items-center gap-3">
                     <UserAvatar user={{ name: name || "?", image: shown }} className="size-14 text-lg" />
-                    <Button type="button" variant="outline" size="sm" onClick={() => input.current?.click()}>
+                    <Button
+                        ref={chooseRef}
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        aria-describedby={shownError ? `${id}-error` : undefined}
+                        onClick={() => input.current?.click()}>
                         <ImageIcon /> {shown ? t("change") : t("choose")}
                     </Button>
                     {shown && (
@@ -248,7 +256,7 @@ export function PhotoField({ id, name, current, value, onChange, error }: PhotoF
                 </div>
             )}
             {!crop && <FieldDescription>{t("hint")}</FieldDescription>}
-            {shownError && <FieldError>{shownError}</FieldError>}
+            {shownError && <FieldError id={`${id}-error`}>{shownError}</FieldError>}
         </div>
     );
 }

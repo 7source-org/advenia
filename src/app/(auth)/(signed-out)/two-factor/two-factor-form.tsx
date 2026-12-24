@@ -4,21 +4,22 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type FormEvent, useState } from "react";
-import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { authClient, isLostRequest } from "@/lib/auth/client";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { authClient } from "@/lib/auth/client";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
 
 /** The refusals that end the sign-in, by code: a wrong code answers 401 too, and may be typed again. */
-const ENDED = { INVALID_TWO_FACTOR_COOKIE: "expired", TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE: "tooManyCodes" } as const;
+const ENDED = ["INVALID_TWO_FACTOR_COOKIE", "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE"];
 
 export function TwoFactorForm() {
     const t = useTranslations("TwoFactor");
-    const tErrors = useTranslations("Errors");
+    const authRefusal = useAuthRefusal();
     const router = useRouter();
     const searchParams = useSearchParams();
     const [useBackupCode, setUseBackupCode] = useState(false);
@@ -33,13 +34,10 @@ export function TwoFactorForm() {
         const { error } = useBackupCode ? await authClient.twoFactor.verifyBackupCode(body) : await authClient.twoFactor.verifyTotp(body);
         setPending(false);
         if (error) {
-            if (isLostRequest(error)) return void toast.error(tErrors("noConnection"));
+            toastFailure(authRefusal(error));
             // The first step expired (10 minutes) or was used up by wrong codes: start over
-            if (error.code && error.code in ENDED) {
-                toast.error(t(ENDED[error.code as keyof typeof ENDED]));
-                return router.replace("/sign-in");
-            }
-            return void toast.error(error.status === 429 ? t("tooManyAttempts") : t("invalidCode"));
+            if (error.code && ENDED.includes(error.code)) router.replace("/sign-in");
+            return;
         }
         router.replace(safeCallbackUrl(searchParams.get("callbackUrl")));
         router.refresh();

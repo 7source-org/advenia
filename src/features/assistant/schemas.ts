@@ -756,6 +756,27 @@ export const sourceSummaryView = sourceView
 export const knowledgeAnswerView = z.object({ content: z.string(), blocks: z.array(blockSchema) }).meta({ id: "KnowledgeAnswer" });
 
 type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
+/** What the form of the Church's assistant shows: its limits and policies have forms of their own. */
+export const assistantIdentityForm = (t: ValidationT) => {
+    const text = (max: number) => z.string().trim().max(max, t("maxLength", { max }));
+    return z.object({
+        enabled: z.boolean(),
+        knowledge: z.boolean(),
+        name: text(80).min(1, t("required")),
+        greeting: text(500),
+        tone: text(250),
+        instructions: text(4000),
+        information: text(4000),
+        support: text(300),
+    });
+};
+export const assistantPreferencesForm = (t: ValidationT) =>
+    z.object({
+        preferences: z
+            .string()
+            .trim()
+            .max(2000, t("maxLength", { max: 2000 })),
+    });
 export const knowledgeCategoryForm = (t: ValidationT) =>
     z.object({
         title: z

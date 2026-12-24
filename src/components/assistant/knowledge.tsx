@@ -15,19 +15,15 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useApiRequest } from "@/hooks/use-api-request";
 import { useFormDialog } from "@/hooks/use-form-dialog";
+import { ActionFailure, toastFailure } from "@/components/action-failure";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AddressDataTable, CallbackDataTable, type DataTableColumn } from "@/components/data-table";
 import { KnowledgeSourceDialog } from "./knowledge-source-dialog";
 import type { ConfirmResult } from "@/hooks/use-confirm";
-import {
-    ifMatch,
-    knowledgeRequest,
-    useRefusal,
-    useRefusalText,
-    type KnowledgeCategory,
-    type KnowledgeSourceSummary,
-} from "./knowledge-api";
+import type { KnowledgeCategory, KnowledgeSourceSummary } from "./knowledge-api";
 import {
     KnowledgeDelegates,
     KnowledgeHeader,
@@ -200,8 +196,7 @@ export function Knowledge({
 }) {
     const t = useTranslations("Knowledge");
     const router = useRouter();
-    const refuse = useRefusal();
-    const refusalText = useRefusalText();
+    const request = useApiRequest();
     const root = `/api/v1/churches/${churchId}/assistant/knowledge/`;
     const [shown, setShown] = useState(categories);
     const [received, setReceived] = useState(categories);
@@ -221,23 +216,21 @@ export function Knowledge({
     const editable = (source: KnowledgeSourceSummary) => removable(source.categoryId) || !source.published || source.approval === "pending";
 
     async function act(source: KnowledgeSourceSummary, action: "approve" | "refresh") {
-        const result = await knowledgeRequest(`${root}sources/${source.id}/${action}`, {
+        const result = await request(`${root}sources/${source.id}/${action}`, {
             method: "POST",
-            headers: action === "approve" ? ifMatch(source.updatedAt) : {},
+            ...(action === "approve" && { version: source.updatedAt }),
         });
-        if (!result.ok) return refuse(result.code);
+        if (!result.ok) return toastFailure(result);
         toast.success(t(action === "approve" ? "approved" : "refreshQueued"));
         router.refresh();
     }
 
     async function categoryPage(page: number) {
         setLoading(true);
-        const result = await knowledgeRequest<Page<KnowledgeCategory>>(
-            `${root}categories?page=${page}&pageSize=${categoryPageSize}&sort=title:asc`,
-        );
+        const result = await request<Page<KnowledgeCategory>>(`${root}categories?page=${page}&pageSize=${categoryPageSize}&sort=title:asc`);
         setLoading(false);
-        if (result.ok) setShown(result.body);
-        else refuse(result.code);
+        if (result.ok) setShown(result.data);
+        else toastFailure(result);
     }
     function openSource(next: KnowledgeSourceSummary | "new") {
         setSource(next);
@@ -249,11 +242,11 @@ export function Knowledge({
     }
     async function confirmRemove(): Promise<ConfirmResult> {
         if (!remove) return { ok: true };
-        const result = await knowledgeRequest(`${root}${remove.kind}/${remove.item.id}`, {
+        const result = await request(`${root}${remove.kind}/${remove.item.id}`, {
             method: "DELETE",
-            headers: ifMatch(remove.item.updatedAt),
+            version: remove.item.updatedAt,
         });
-        if (!result.ok) return { ok: false, error: refusalText(result.code) };
+        if (!result.ok) return result;
         saved();
         return { ok: true };
     }
@@ -394,18 +387,18 @@ function CategoryDialog({
 }) {
     const t = useTranslations("Knowledge");
     const validation = useTranslations("Validation");
-    const refuse = useRefusal();
+    const request = useApiRequest();
     const editing = category && category !== "new" ? category : undefined;
     const form = useForm({ resolver: zodResolver(knowledgeCategoryForm(validation)), values: { title: editing?.title ?? "" } });
 
     async function submit(values: { title: string }) {
-        const result = await knowledgeRequest(root + "categories" + (editing ? "/" + editing.id : ""), {
+        const result = await request(root + "categories" + (editing ? "/" + editing.id : ""), {
             method: editing ? "PATCH" : "POST",
-            headers: editing ? ifMatch(editing.updatedAt) : {},
-            body: JSON.stringify(values),
+            version: editing?.updatedAt,
+            body: values,
         });
         if (result.ok) onSaved();
-        else refuse(result.code);
+        else applyRefusal(form, result);
     }
 
     return (
@@ -426,6 +419,7 @@ function CategoryDialog({
                             </Field>
                         )}
                     />
+                    <ActionFailure failure={failureOf(form)} />
                     <DialogFooter>
                         <Button type="button" variant="outline" onClick={onClose}>
                             {t("cancel")}
@@ -444,19 +438,19 @@ function KnowledgePreview({ root }: { root: string }) {
     const t = useTranslations("Knowledge");
     const validation = useTranslations("Validation");
     const locale = useLocale();
-    const refuse = useRefusal();
+    const request = useApiRequest();
     const [answer, setAnswer] = useState<Answer>();
     const form = useForm({ resolver: zodResolver(knowledgePreviewForm(validation)), defaultValues: { question: "", drafts: true } });
 
     async function ask(values: { question: string; drafts: boolean }) {
         setAnswer(undefined);
-        const result = await knowledgeRequest<Answer>(root + "preview", {
+        const result = await request<Answer>(root + "preview", {
             method: "POST",
             headers: { "Accept-Language": locale },
-            body: JSON.stringify(values),
+            body: values,
         });
-        if (result.ok) setAnswer(result.body);
-        else refuse(result.code);
+        if (result.ok) setAnswer(result.data);
+        else applyRefusal(form, result);
     }
 
     return (
@@ -493,6 +487,7 @@ function KnowledgePreview({ root }: { root: string }) {
                         </Field>
                     )}
                 />
+                <ActionFailure failure={failureOf(form)} />
                 <Button
                     type="submit"
                     className="justify-self-start"

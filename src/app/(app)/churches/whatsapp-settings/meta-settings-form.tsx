@@ -6,13 +6,15 @@ import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useApiRequest } from "@/hooks/use-api-request";
 import { metaSettingsSchema, updateMetaSettingsSchema, type UpdateMetaSettings } from "@/features/whatsapp/schemas";
-import type { ApiErrorBody } from "@/lib/api/errors";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import type { z } from "zod";
 
 type Settings = z.infer<typeof metaSettingsSchema>;
@@ -26,7 +28,8 @@ const keep = (value: string | null | undefined) => value?.trim() || undefined;
 
 export function MetaSettingsForm({ initial }: { initial: Settings }) {
     const t = useTranslations("WhatsApp");
-    const tError = useTranslations("Errors");
+    const tValidation = useTranslations("Validation");
+    const request = useApiRequest();
     const [settings, setSettings] = useState(initial);
     const [pending, startTransition] = useTransition();
     const router = useRouter();
@@ -35,43 +38,30 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
         businessAccountId: from.businessAccountId,
         phoneNumberId: from.phoneNumberId,
     });
+    const form = useForm<UpdateMetaSettings>({ resolver: zodResolver(updateMetaSettingsSchema), defaultValues: defaults(initial) });
     const {
         control,
         register,
         handleSubmit,
         reset,
-        setError,
         formState: { errors },
-    } = useForm<UpdateMetaSettings>({ resolver: zodResolver(updateMetaSettingsSchema), defaultValues: defaults(initial) });
+    } = form;
 
     const submit = handleSubmit((input) => {
         startTransition(async () => {
-            try {
-                // Use the API because the development server logs Server Action arguments.
-                const response = await fetch("/api/v1/instance/whatsapp-providers/meta", {
-                    method: "PATCH",
-                    headers: { "Content-Type": "application/json", "If-Match": `"${Date.parse(settings.updatedAt)}"` },
-                    body: JSON.stringify(input),
-                });
-                if (!response.ok) {
-                    const { error }: ApiErrorBody = await response.json();
-                    const key = `codes.${error.code}` as Parameters<typeof tError.has>[0];
-                    const fieldErrors = (error.details as { fieldErrors?: Record<string, string[]> } | undefined)?.fieldErrors ?? {};
-                    for (const field of [...ids, ...secrets.map(([name]) => name)]) {
-                        if (fieldErrors[field]) setError(field, { type: "server" });
-                    }
-                    toast.error(tError.has(key) ? tError(key) : tError("invalidData"));
-                    return;
-                }
-                const saved = metaSettingsSchema.parse(await response.json());
-                setSettings(saved);
-                reset(defaults(saved));
-                toast.success(t("saved"));
-                // Saved credentials change which templates can be submitted
-                router.refresh();
-            } catch {
-                toast.error(tError("internal"));
-            }
+            // Use the API because the development server logs Server Action arguments.
+            const result = await request<unknown>("/api/v1/instance/whatsapp-providers/meta", {
+                method: "PATCH",
+                version: settings.updatedAt,
+                body: input,
+            });
+            if (!result.ok) return applyRefusal(form, result);
+            const saved = metaSettingsSchema.parse(result.data);
+            setSettings(saved);
+            reset(defaults(saved));
+            toast.success(t("saved"));
+            // Saved credentials change which templates can be submitted
+            router.refresh();
         });
     });
 
@@ -117,6 +107,7 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
                                 <FieldDescription id={`meta-${field}-help`}>
                                     {t(settings[saved] ? "secretSaved" : "secretNeeded")}
                                 </FieldDescription>
+                                {errors[field] && <FieldError>{tValidation("invalid")}</FieldError>}
                             </Field>
                         ))}
                         <Field>
@@ -143,10 +134,11 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
                                 {t("enableMeta")}
                             </FieldLabel>
                         </Field>
+                        <ActionFailure failure={failureOf(form)} />
                         <Field orientation="horizontal">
-                            <Button type="submit" disabled={pending}>
+                            <PendingButton type="submit" pending={pending}>
                                 {t("save")}
-                            </Button>
+                            </PendingButton>
                         </Field>
                     </FieldGroup>
                 </form>

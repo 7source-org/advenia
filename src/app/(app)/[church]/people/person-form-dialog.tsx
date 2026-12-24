@@ -8,14 +8,14 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PhoneInput } from "@/components/phone-input";
 import { type PhotoChoice, PhotoField, photoUploadIdOf } from "@/components/photo-field";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
@@ -32,7 +32,8 @@ import {
 import type { MinistryColor } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames, locales } from "@/i18n/config";
-import { formatPhone } from "@/lib/phone";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { formatPhone, normalizePhone } from "@/lib/phone";
 import { registerPersonAction, updatePersonAction } from "./actions";
 import { type PersonView, peopleHref } from "./person-view";
 
@@ -72,6 +73,8 @@ const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
     EMAIL_REQUIRED: "email",
     BIRTH_DATE_INVALID: "birthDate",
     MINISTRY_REQUIRED: "ministryIds",
+    EMAIL_TAKEN: "email",
+    POSSIBLE_DUPLICATE: "phone",
 };
 
 /** The form filled with a Person as the Church keeps them, for editing. */
@@ -186,6 +189,8 @@ function PersonForm({
     const [stale, setStale] = useState(false);
     const [photo, setPhoto] = useState<PhotoChoice>({ kind: "keep" });
     const [photoError, setPhotoError] = useState<string>();
+    // In state, not a ref: `save` is read while rendering
+    const [choosePhoto, setChoosePhoto] = useState<HTMLButtonElement | null>(null);
     const editing = person !== undefined;
     /** Editing is the administrators'; a Ministry leader's registration needs one of their Ministries */
     const manages = editing || canManage;
@@ -222,7 +227,6 @@ function PersonForm({
     };
 
     async function save(values: RegisterPersonFormValues, confirmDuplicate = false) {
-        clearWarnings();
         // A login's Person keeps their own photo: only a Person without a login sends one
         const photoUploadId = linkOnly ? undefined : photoUploadIdOf(photo);
         const result = person
@@ -248,18 +252,28 @@ function PersonForm({
                 router.push(peopleHref(pathname, searchParams, { person: result.data.id, tab: "data" }), { scroll: false });
             return;
         }
+        // Only now: "Register anyway" keeps its place, and the focus, while it works
+        clearWarnings();
         if (result.code === "STALE_RESOURCE") return setStale(true);
-        if (result.code === "EMAIL_TAKEN") return setEmailTaken(result.details as EmailTakenDetails);
-        if (result.code === "POSSIBLE_DUPLICATE") return setDuplicate(result.details as PossibleDuplicateDetails);
-        if (result.code && PHOTO_CODES.has(result.code)) return setPhotoError(result.error);
+        if (result.code && PHOTO_CODES.has(result.code)) {
+            setPhotoError(result.error);
+            choosePhoto?.focus();
+            return;
+        }
+        let { error } = result;
+        if (result.code === "EMAIL_TAKEN") {
+            const taken = result.details as EmailTakenDetails;
+            setEmailTaken(taken);
+            error = t(taken.inactive ? "emailTakenInactive" : "emailTaken", { name: taken.name });
+        }
+        if (result.code === "POSSIBLE_DUPLICATE") {
+            const found = result.details as PossibleDuplicateDetails;
+            setDuplicate(found);
+            error = t("duplicate", { names: found.names.join(", ") });
+        }
         const details = result.details;
         const sourceField = details && typeof details === "object" && "field" in details ? guardianFormField(details.field) : undefined;
-        const field = sourceField ?? (result.code && fieldOfCode[result.code]);
-        if (field) return form.setError(field, { message: result.error });
-        for (const [name, messages] of Object.entries(result.fieldErrors ?? {})) {
-            form.setError(name as keyof RegisterPersonFormValues, { message: messages?.[0] });
-        }
-        toastFailure(result);
+        applyRefusal(form, { ...result, error }, sourceField && result.code ? { [result.code]: sourceField } : fieldOfCode);
     }
 
     const submitting = form.formState.isSubmitting;
@@ -286,6 +300,7 @@ function PersonForm({
                                 setPhotoError(undefined);
                             }}
                             error={photoError}
+                            chooseRef={setChoosePhoto}
                         />
                         <Controller
                             name="name"
@@ -306,19 +321,32 @@ function PersonForm({
                                     <Field data-invalid={fieldState.invalid}>
                                         <FieldLabel htmlFor="person-phone">{t("phone")}</FieldLabel>
                                         <PhoneInput
+                                            {...field}
                                             id="person-phone"
                                             country={country}
-                                            value={field.value}
                                             onChange={(value) => {
+                                                // Leaving the field rewrites the number: the same one is refused still
+                                                if (duplicate && normalizePhone(value, country) === normalizePhone(field.value, country))
+                                                    return form.setValue("phone", value);
                                                 field.onChange(value);
                                                 setDuplicate(undefined);
                                             }}
-                                            onBlur={field.onBlur}
                                             aria-invalid={fieldState.invalid}
                                             aria-describedby="person-phone-hint"
                                         />
                                         <FieldDescription id="person-phone-hint">{t("phoneHint")}</FieldDescription>
                                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                        {duplicate && (
+                                            <PendingButton
+                                                type="button"
+                                                variant="outline"
+                                                size="sm"
+                                                className="self-start"
+                                                pending={submitting}
+                                                onClick={form.handleSubmit((values) => save(values, true))}>
+                                                {editing ? t("saveAnyway") : t("registerAnyway")}
+                                            </PendingButton>
+                                        )}
                                     </Field>
                                 )}
                             />
@@ -326,7 +354,7 @@ function PersonForm({
                                 name="email"
                                 control={form.control}
                                 render={({ field, fieldState }) => (
-                                    <Field data-invalid={fieldState.invalid || Boolean(emailTaken)}>
+                                    <Field data-invalid={fieldState.invalid}>
                                         <FieldLabel htmlFor="person-email">{t("email")}</FieldLabel>
                                         <Input
                                             {...field}
@@ -337,15 +365,12 @@ function PersonForm({
                                             id="person-email"
                                             type="email"
                                             autoComplete="off"
-                                            aria-invalid={fieldState.invalid || Boolean(emailTaken)}
+                                            aria-invalid={fieldState.invalid}
                                         />
-                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                        {emailTaken && (
+                                        {fieldState.invalid && (
                                             <FieldError>
-                                                {emailTaken.inactive
-                                                    ? t("emailTakenInactive", { name: emailTaken.name })
-                                                    : t("emailTaken", { name: emailTaken.name })}{" "}
-                                                {emailTaken.personId && (
+                                                {fieldState.error?.message}{" "}
+                                                {emailTaken?.personId && (
                                                     <Link
                                                         href={peopleHref(pathname, searchParams, {
                                                             person: emailTaken.personId,
@@ -550,19 +575,21 @@ function PersonForm({
                         name="ministryIds"
                         control={form.control}
                         render={({ field, fieldState }) => (
-                            <fieldset
-                                className="flex flex-col gap-2"
-                                aria-invalid={fieldState.invalid}
+                            <FieldSet
+                                className="gap-2"
+                                data-invalid={fieldState.invalid}
                                 aria-describedby={manages ? undefined : "person-ministries-hint"}>
                                 <legend className="mb-2 text-sm font-medium">
                                     {t(manages ? "ministriesField" : "ministriesFieldRequired")}
                                 </legend>
                                 <div className="flex flex-wrap gap-x-4 gap-y-2">
-                                    {ministries.map((ministry) => {
+                                    {ministries.map((ministry, index) => {
                                         const id = `person-ministry-${ministry.id}`;
                                         return (
                                             <Field key={ministry.id} orientation="horizontal" className="w-auto">
                                                 <Checkbox
+                                                    // Where a refusal of the whole group takes the focus
+                                                    ref={index === 0 ? field.ref : undefined}
                                                     id={id}
                                                     aria-labelledby={`${id}-label`}
                                                     checked={field.value.includes(ministry.id)}
@@ -583,7 +610,7 @@ function PersonForm({
                                 </div>
                                 {!manages && <FieldDescription id="person-ministries-hint">{t("ministriesFieldHint")}</FieldDescription>}
                                 {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                            </fieldset>
+                            </FieldSet>
                         )}
                     />
                 )}
@@ -639,21 +666,6 @@ function PersonForm({
                         <p>{t(sent ? "emailCancelsInvitation" : "noEmailCancelsInvitation", { name: person?.name ?? "" })}</p>
                     </div>
                 )}
-                {duplicate && (
-                    <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                        <p>{t("duplicate", { names: duplicate.names.join(", ") })}</p>
-                        <div>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                disabled={submitting}
-                                onClick={form.handleSubmit((values) => save(values, true))}>
-                                {editing ? t("saveAnyway") : t("registerAnyway")}
-                            </Button>
-                        </div>
-                    </div>
-                )}
                 {stale && (
                     <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
                         <p>{t("stale", { name: person?.name ?? "" })}</p>
@@ -665,6 +677,7 @@ function PersonForm({
                     </div>
                 )}
             </FieldGroup>
+            <ActionFailure failure={failureOf(form)} />
             <DialogFooter>
                 <Button type="button" variant="outline" onClick={onClose}>
                     {t("cancel")}

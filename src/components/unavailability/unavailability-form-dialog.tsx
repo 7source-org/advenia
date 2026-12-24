@@ -19,7 +19,8 @@ import {
     type UnavailabilityFormValues,
     unavailabilityFormSchema,
 } from "@/features/unavailability/schemas";
-import type { ConfirmResult, Refusal } from "@/hooks/use-confirm";
+import type { ConfirmResult } from "@/hooks/use-confirm";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { cn } from "@/lib/utils";
 import { weekdayName } from "./describe-unavailability";
 
@@ -36,6 +37,15 @@ type UnavailabilityFormDialogProps = {
     /** Saves, telling a success itself; a refusal keeps the dialog open and is shown in it */
     onSave: (values: UnavailabilityFormOutput) => Promise<ConfirmResult>;
 };
+
+/** The service's codes that belong to one field of the form. */
+const fieldOfCode = {
+    UNAVAILABILITY_START_DATE_REQUIRED: "startDate",
+    UNAVAILABILITY_END_BEFORE_START: "endDate",
+    UNAVAILABILITY_WEEKDAY_REQUIRED: "weekday",
+    UNAVAILABILITY_HOURS_INCOMPLETE: "endTime",
+    UNAVAILABILITY_HOURS_ORDER: "endTime",
+} as const;
 
 const valuesOf = (initial?: Unavailability): UnavailabilityFormValues => ({
     kind: initial?.kind ?? "dates",
@@ -72,16 +82,14 @@ function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogP
         resolver: zodResolver(schema),
         defaultValues: valuesOf(initial),
     });
-    const [failure, setFailure] = useState<Refusal>();
     const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
     const [kind, allDay] = useWatch({ control: form.control, name: ["kind", "allDay"] });
     const weekdays = Object.fromEntries(Array.from({ length: 7 }, (_, day) => [day, weekdayName(format, day)]));
 
     async function onSubmit(values: UnavailabilityFormOutput) {
-        setFailure(undefined);
         const result = await onSave(values);
         if (result.ok) close();
-        else setFailure(result);
+        else applyRefusal(form, result, fieldOfCode);
     }
 
     const text = (name: "startDate" | "endDate" | "startTime" | "endTime", label: string, type: "date" | "time", hint?: string) => (
@@ -143,7 +151,11 @@ function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogP
                                 <Field data-invalid={fieldState.invalid}>
                                     <FieldLabel htmlFor={`${id}-weekday`}>{t("weekday")}</FieldLabel>
                                     <Select items={weekdays} value={field.value} onValueChange={(value) => field.onChange(Number(value))}>
-                                        <SelectTrigger id={`${id}-weekday`} className="w-full">
+                                        <SelectTrigger
+                                            id={`${id}-weekday`}
+                                            ref={field.ref}
+                                            className="w-full"
+                                            aria-invalid={fieldState.invalid}>
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
@@ -206,7 +218,7 @@ function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogP
                     )}
                 />
             </FieldGroup>
-            <FormDialogFooter submitLabel={t("save")} failure={failure} />
+            <FormDialogFooter submitLabel={t("save")} failure={failureOf(form)} />
         </form>
     );
 }

@@ -16,7 +16,8 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import type { InvitationDetails } from "@/features/persons/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
-import { isLostRequest, signOut } from "@/lib/auth/client";
+import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { signOut } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 import { acceptInvitationAction, declineInvitationAction } from "./actions";
 
@@ -55,7 +56,7 @@ type InvitationCardProps = {
  */
 export function InvitationCard({ token, invitation, signedInAs, signedInAsInvitee }: InvitationCardProps) {
     const t = useTranslations("Invitation");
-    const tErrors = useTranslations("Errors");
+    const authRefusal = useAuthRefusal();
     const tValidation = useTranslations("Validation");
     const format = useFormatter();
     const router = useRouter();
@@ -108,7 +109,8 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
         try {
             const { error } = await signOut();
             if (error) {
-                toast.error(isLostRequest(error) ? tErrors("noConnection") : t("signOutFailed"));
+                const refusal = authRefusal(error);
+                toastFailure(refusal.code === "NO_CONNECTION" ? refusal : { error: t("signOutFailed") });
                 return;
             }
             router.refresh();

@@ -11,7 +11,7 @@ vi.mock("next/navigation", async (original) => ({ ...(await original<object>()),
 const client = vi.hoisted(() => ({ loaded: false, signOut: vi.fn() }));
 vi.mock("@/lib/auth/client", () => {
     client.loaded = true;
-    return { signOut: client.signOut, isLostRequest: (error: { statusText?: string }) => error.statusText === "Fetch Error" };
+    return { signOut: client.signOut };
 });
 
 beforeEach(() => {

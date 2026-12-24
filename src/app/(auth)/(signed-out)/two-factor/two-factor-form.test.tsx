@@ -41,7 +41,7 @@ describe("TwoFactorForm", () => {
         answer(401, { code: "INVALID_BACKUP_CODE", message: "Invalid backup code" });
         await sendBackupCode();
 
-        expect(toast.error).toHaveBeenCalledWith("Invalid code. Try again.");
+        expect(toast.error).toHaveBeenCalledWith("This backup code is wrong or was already used. Try another one.");
         expect(replace).not.toHaveBeenCalled();
         expect(screen.getByLabelText("Backup code")).toHaveValue("aaaaa-bbbbb");
     });
@@ -83,7 +83,7 @@ describe("TwoFactorForm", () => {
         answer(429, { code: "ACCOUNT_TEMPORARILY_LOCKED", message: "Too many failed verification attempts." });
         await sendBackupCode();
 
-        expect(toast.error).toHaveBeenCalledWith("Too many attempts. Wait a few minutes and try again.");
+        expect(toast.error).toHaveBeenCalledWith("Too many wrong codes. Wait a few minutes and try again.");
         expect(replace).not.toHaveBeenCalled();
     });
 });

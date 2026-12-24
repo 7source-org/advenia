@@ -1,6 +1,7 @@
 "use client";
 import { createContext, type ReactNode, useCallback, useContext, useState } from "react";
 import useSWR, { SWRConfig, type SWRConfiguration, useSWRConfig } from "swr";
+import { readFailure } from "@/lib/api/browser";
 
 // The only module that imports SWR (lint): what it reads is private to a person and to a Church, and SWR's own defaults
 // would show it to the next one. See .claude/rules/ui.md.
@@ -40,8 +41,8 @@ export function PrivateReads({ userId, children }: { userId: string; children: R
 async function read([, path]: Key): Promise<Answer> {
     const response = await fetch(path, { cache: "no-store" });
     if (response.ok) return { data: await response.json() };
-    const body = await response.json().catch(() => null);
-    const error = new ReadError(response.status, body?.error?.code ?? "internal");
+    const { status, code } = await readFailure(response);
+    const error = new ReadError(status, code);
     if (refusals.includes(error.status)) return { denied: error };
     throw error;
 }

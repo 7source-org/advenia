@@ -6,6 +6,12 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+/** The service's codes that belong to one field of its forms; one that is not in the form is told above its buttons. */
+export const SERVICE_FIELD_OF_CODE = {
+    SERVICE_TIME_NOT_UNIQUE: "startTime",
+    INVALID_SERVICE_INTERVAL: "endTime",
+} as const;
+
 export function ServiceInput({
     id,
     label,
@@ -19,8 +25,8 @@ export function ServiceInput({
     return (
         <Field data-invalid={!!error}>
             <FieldLabel htmlFor={id}>{label}</FieldLabel>
-            <Input {...input} id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined} />
-            <FieldError id={`${id}-error`} errors={[error]} />
+            <Input {...input} id={id} aria-invalid={!!error} />
+            <FieldError errors={[error]} />
         </Field>
     );
 }

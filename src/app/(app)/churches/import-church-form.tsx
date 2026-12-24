@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
+import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { FileUpload } from "@/components/file-upload";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -14,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
 import type { Upload } from "@/features/uploads/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { startChurchImportAction } from "./actions";
 
 type ImportChurchFormProps = {
@@ -25,6 +27,12 @@ type ImportChurchFormProps = {
 
 /** The refusals about the file itself: another file is needed. */
 const FILE_REFUSALS = ["CHURCH_IMPORT_NOT_AN_EXPORT", "CHURCH_IMPORT_FORMAT_TOO_NEW", "CHURCH_IMPORT_CORRUPTED", "UPLOAD_NOT_CLAIMABLE"];
+
+const fieldOfCode: Partial<Record<string, keyof StartChurchImportInput>> = {
+    CHURCH_IMPORT_SLUG_TAKEN: "slug",
+    CHURCH_IMPORT_WRONG_PASSWORD: "password",
+    ...Object.fromEntries(FILE_REFUSALS.map((code) => [code, "uploadId"])),
+};
 
 /** Brings a Church from another Instance: its export, the password, and another address once the exported one is refused. */
 export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchFormProps) {
@@ -54,20 +62,16 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
             toast.success(t("started", { church: result.data.sourceChurchName }));
             return onStarted();
         }
-        const { code, details, error: message } = result;
+        const { code, details } = result;
         if (code === "CHURCH_IMPORT_SLUG_TAKEN") {
             const refused = details as { slug: string; sourceChurchName: string };
-            setTaken({ slug: refused.slug, church: refused.sourceChurchName });
+            // At once: the refusal is shown at the field this brings, which takes the focus
+            flushSync(() => setTaken({ slug: refused.slug, church: refused.sourceChurchName }));
             form.setValue("slug", refused.slug);
-            form.setError("slug", { message });
-        } else if (code === "CHURCH_IMPORT_WRONG_PASSWORD") {
-            form.setError("password", { message }, { shouldFocus: true });
         } else if (code && FILE_REFUSALS.includes(code)) {
-            choose(null);
-            form.setError("uploadId", { message });
-        } else {
-            toastFailure(result);
+            flushSync(() => choose(null));
         }
+        applyRefusal(form, result, fieldOfCode);
     }
 
     return (
@@ -77,7 +81,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
                 <Controller
                     name="uploadId"
                     control={form.control}
-                    render={({ fieldState }) => (
+                    render={({ field, fieldState }) => (
                         <Field data-invalid={fieldState.invalid} role="group" aria-labelledby="import-file-label">
                             <FieldTitle id="import-file-label">{t("file")}</FieldTitle>
                             {file ? (
@@ -88,7 +92,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
                                     </Button>
                                 </div>
                             ) : (
-                                <FileUpload purpose="churchImport" accept=".advenia" onUploaded={choose} />
+                                <FileUpload ref={field.ref} purpose="churchImport" accept=".advenia" onUploaded={choose} />
                             )}
                             <FieldDescription>{t("fileHint", { max: maxSizeMb })}</FieldDescription>
                             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
@@ -137,6 +141,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
                     />
                 )}
             </FieldGroup>
+            <ActionFailure failure={failureOf(form)} />
             <DialogFooter>
                 <Button type="submit" disabled={isSubmitting}>
                     {isSubmitting ? t("starting") : t("start")}
