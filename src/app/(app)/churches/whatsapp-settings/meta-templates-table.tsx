@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
+import { type Dispatch, type SetStateAction, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -15,7 +15,10 @@ import { submitTemplateVariantAction } from "./actions";
 
 type Catalogue = { origin: string | null; variants: MetaTemplateVariant[] };
 
-function SubmitButton({ variant, onSubmitted }: { variant: MetaTemplateVariant; onSubmitted: (next: MetaTemplateVariant) => void }) {
+type SetVariants = Dispatch<SetStateAction<MetaTemplateVariant[]>>;
+type Row = MetaTemplateVariant & { templateName: string };
+
+function SubmitButton({ variant, setVariants }: { variant: MetaTemplateVariant; setVariants: SetVariants }) {
     const t = useTranslations("WhatsApp");
     const call = useServerAction();
     const [pending, startTransition] = useTransition();
@@ -32,7 +35,8 @@ function SubmitButton({ variant, onSubmitted }: { variant: MetaTemplateVariant; 
                         toastFailure(result);
                         return;
                     }
-                    onSubmitted(result.data);
+                    const next = result.data;
+                    setVariants((current) => current.map((row) => (row.name === next.name && row.locale === next.locale ? next : row)));
                     toast.success(t("submitted"));
                 })
             }>
@@ -45,44 +49,53 @@ function SubmitButton({ variant, onSubmitted }: { variant: MetaTemplateVariant; 
     );
 }
 
+function Header({ column }: { column: "template" | "language" | "status" | "category" | "note" | "submit" }) {
+    const t = useTranslations("WhatsApp");
+    return t(column);
+}
+
+function Status({ variant }: { variant: MetaTemplateVariant }) {
+    const t = useTranslations("WhatsApp");
+    return <Badge variant={variant.sendable ? "default" : "outline"}>{t(`templateStatus.${variant.status}`)}</Badge>;
+}
+
+function Note({ variant }: { variant: MetaTemplateVariant }) {
+    const t = useTranslations("WhatsApp");
+    return (
+        <div className="max-w-sm text-sm text-muted-foreground">
+            {variant.reason && <p>{t(`templateReason.${variant.reason}`)}</p>}
+            {variant.providerReason && <p>{variant.providerReason}</p>}
+        </div>
+    );
+}
+
+const columnsFor = (setVariants: SetVariants): DataTableColumn<Row>[] => [
+    { accessorKey: "templateName", header: () => <Header column="template" /> },
+    { id: "language", header: () => <Header column="language" />, accessorFn: (row) => `${localeNames[row.locale]} (${row.metaLanguage})` },
+    { accessorKey: "status", header: () => <Header column="status" />, cell: ({ row }) => <Status variant={row.original} /> },
+    { id: "category", header: () => <Header column="category" />, accessorFn: (row) => row.category ?? "—" },
+    { id: "note", header: () => <Header column="note" />, enableSorting: false, cell: ({ row }) => <Note variant={row.original} /> },
+    {
+        id: "actions",
+        header: () => (
+            <span className="sr-only">
+                <Header column="submit" />
+            </span>
+        ),
+        enableSorting: false,
+        cell: ({ row }) => <SubmitButton variant={row.original} setVariants={setVariants} />,
+    },
+];
+
 export function MetaTemplatesTable({ catalogue, needsCredentials }: { catalogue: Catalogue; needsCredentials: boolean }) {
     const t = useTranslations("WhatsApp");
     const [variants, setVariants] = useState(catalogue.variants);
-    const replace = (next: MetaTemplateVariant) =>
-        setVariants((current) => current.map((row) => (row.name === next.name && row.locale === next.locale ? next : row)));
-    const columns = useMemo<DataTableColumn<MetaTemplateVariant>[]>(
-        () => [
-            { id: "template", header: t("template"), accessorFn: (row) => t(`templateNames.${row.name}`) },
-            { id: "language", header: t("language"), accessorFn: (row) => `${localeNames[row.locale]} (${row.metaLanguage})` },
-            {
-                id: "status",
-                header: t("status"),
-                accessorKey: "status",
-                cell: ({ row }) => (
-                    <Badge variant={row.original.sendable ? "default" : "outline"}>{t(`templateStatus.${row.original.status}`)}</Badge>
-                ),
-            },
-            { id: "category", header: t("category"), accessorFn: (row) => row.category ?? "—" },
-            {
-                id: "note",
-                header: t("note"),
-                enableSorting: false,
-                cell: ({ row }) => (
-                    <div className="max-w-sm text-sm text-muted-foreground">
-                        {row.original.reason && <p>{t(`templateReason.${row.original.reason}`)}</p>}
-                        {row.original.providerReason && <p>{row.original.providerReason}</p>}
-                    </div>
-                ),
-            },
-            {
-                id: "actions",
-                header: () => <span className="sr-only">{t("submit")}</span>,
-                enableSorting: false,
-                cell: ({ row }) => <SubmitButton variant={row.original} onSubmitted={replace} />,
-            },
-        ],
-        [t],
+    // The translated name is in the data: the table sorts by it
+    const rows = useMemo(
+        () => variants.map((variant): Row => ({ ...variant, templateName: t(`templateNames.${variant.name}`) })),
+        [variants, t],
     );
+    const columns = useMemo(() => columnsFor(setVariants), []);
     return (
         <Card>
             <CardHeader>
@@ -94,7 +107,7 @@ export function MetaTemplatesTable({ catalogue, needsCredentials }: { catalogue:
                 </CardDescription>
             </CardHeader>
             <CardContent>
-                <DataTable columns={columns} data={variants} pageSize={20} />
+                <DataTable columns={columns} data={rows} pageSize={20} />
             </CardContent>
         </Card>
     );

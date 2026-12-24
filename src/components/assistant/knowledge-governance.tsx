@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState } from "react";
+import { createContext, use, useId, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -22,6 +22,81 @@ const modes = ["direct", "approval"] as const;
 type Mode = (typeof modes)[number];
 const historyPageSize = 10;
 
+type HeaderKey =
+    "category" | "actions" | "source" | "status" | "priorityColumn" | "updated" | "delegate" | "publishing" | "when" | "change" | "by";
+
+/** The title of a column of the Knowledge tables. */
+export function KnowledgeHeader({ column }: { column: HeaderKey }) {
+    const t = useTranslations("Knowledge");
+    return t(column);
+}
+
+/** A moment, in the person's language and time zone. */
+export function Moment({ value }: { value: string }) {
+    const format = useFormatter();
+    return format.dateTime(new Date(value), { dateStyle: "medium", timeStyle: "short" });
+}
+
+type DelegateActs = {
+    /** The titles of the categories, by id */
+    titles: Map<string, string>;
+    changeMode: (delegate: KnowledgeDelegate, mode: Mode) => void;
+    withdraw: (delegate: KnowledgeDelegate) => void;
+};
+/** What the rows need from the section. In a context, not in the columns, because it is new on each render. */
+const DelegatesContext = createContext<DelegateActs | null>(null);
+
+function DelegateCategory({ delegate }: { delegate: KnowledgeDelegate }) {
+    return use(DelegatesContext)!.titles.get(delegate.categoryId) ?? "";
+}
+
+function DelegateMode({ delegate }: { delegate: KnowledgeDelegate }) {
+    const t = useTranslations("Knowledge");
+    const { changeMode } = use(DelegatesContext)!;
+    return (
+        <Select
+            items={Object.fromEntries(modes.map((mode) => [mode, t(`modes.${mode}`)]))}
+            value={delegate.mode}
+            onValueChange={(value) => value && changeMode(delegate, value as Mode)}>
+            <SelectTrigger className="w-full min-w-44" aria-label={t("publishingOf", { name: delegate.name })}>
+                <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+                {modes.map((mode) => (
+                    <SelectItem key={mode} value={mode}>
+                        {t(`modes.${mode}`)}
+                    </SelectItem>
+                ))}
+            </SelectContent>
+        </Select>
+    );
+}
+
+function WithdrawButton({ delegate }: { delegate: KnowledgeDelegate }) {
+    const t = useTranslations("Knowledge");
+    const { withdraw } = use(DelegatesContext)!;
+    return (
+        <Button size="sm" variant="ghost" onClick={() => withdraw(delegate)}>
+            {t("withdraw", { name: delegate.name })}
+        </Button>
+    );
+}
+
+const delegateColumns: DataTableColumn<KnowledgeDelegate>[] = [
+    { accessorKey: "name", header: () => <KnowledgeHeader column="delegate" /> },
+    {
+        id: "category",
+        header: () => <KnowledgeHeader column="category" />,
+        cell: ({ row }) => <DelegateCategory delegate={row.original} />,
+    },
+    {
+        accessorKey: "mode",
+        header: () => <KnowledgeHeader column="publishing" />,
+        cell: ({ row }) => <DelegateMode delegate={row.original} />,
+    },
+    { id: "actions", header: () => <KnowledgeHeader column="actions" />, cell: ({ row }) => <WithdrawButton delegate={row.original} /> },
+];
+
 /** The Persons knowledge categories are delegated to, how each publishes, and a dialog to delegate another. */
 export function KnowledgeDelegates({
     root,
@@ -42,7 +117,6 @@ export function KnowledgeDelegates({
     const [adding, setAdding] = useState(false);
     const [withdraw, setWithdraw] = useState<KnowledgeDelegate>();
     const titles = new Map(categories.map((category) => [category.id, category.title]));
-    const modeItems = Object.fromEntries(modes.map((mode) => [mode, t(`modes.${mode}`)]));
 
     async function changeMode(delegate: KnowledgeDelegate, mode: Mode) {
         const result = await knowledgeRequest(`${root}delegates/${delegate.id}`, {
@@ -64,41 +138,6 @@ export function KnowledgeDelegates({
         return { ok: true };
     }
 
-    const columns: DataTableColumn<KnowledgeDelegate>[] = [
-        { accessorKey: "name", header: t("delegate") },
-        { id: "category", header: t("category"), cell: ({ row }) => titles.get(row.original.categoryId) ?? "" },
-        {
-            accessorKey: "mode",
-            header: t("publishing"),
-            cell: ({ row }) => (
-                <Select
-                    items={modeItems}
-                    value={row.original.mode}
-                    onValueChange={(value) => value && changeMode(row.original, value as Mode)}>
-                    <SelectTrigger className="w-full min-w-44" aria-label={t("publishingOf", { name: row.original.name })}>
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {modes.map((mode) => (
-                            <SelectItem key={mode} value={mode}>
-                                {t(`modes.${mode}`)}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            ),
-        },
-        {
-            id: "actions",
-            header: t("actions"),
-            cell: ({ row }) => (
-                <Button size="sm" variant="ghost" onClick={() => setWithdraw(row.original)}>
-                    {t("withdraw", { name: row.original.name })}
-                </Button>
-            ),
-        },
-    ];
-
     return (
         <section aria-labelledby="knowledge-delegates" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -110,7 +149,9 @@ export function KnowledgeDelegates({
                 </Button>
             </div>
             <p className="text-muted-foreground text-sm">{t("delegatesHelp")}</p>
-            <DataTable columns={columns} data={delegates} emptyMessage={t("noDelegates")} />
+            <DelegatesContext value={{ titles, changeMode, withdraw: setWithdraw }}>
+                <DataTable columns={delegateColumns} data={delegates} emptyMessage={t("noDelegates")} />
+            </DelegatesContext>
             {adding && (
                 <DelegateDialog
                     root={root}
@@ -242,10 +283,34 @@ function DelegateDialog({
     );
 }
 
+function HistoryAction({ action }: { action: string }) {
+    const t = useTranslations("Knowledge");
+    const key = `actionsHistory.${action.replace(".", "_")}` as Parameters<typeof t>[0];
+    return t.has(key) ? t(key) : action;
+}
+
+function HistoryUser({ user }: { user: HistoryEntry["user"] }) {
+    const t = useTranslations("Knowledge");
+    return user ? (user.name ?? t("removedPerson")) : t("system");
+}
+
+const historyColumns: DataTableColumn<HistoryEntry>[] = [
+    {
+        accessorKey: "createdAt",
+        header: () => <KnowledgeHeader column="when" />,
+        cell: ({ row }) => <Moment value={row.original.createdAt} />,
+    },
+    {
+        accessorKey: "action",
+        header: () => <KnowledgeHeader column="change" />,
+        cell: ({ row }) => <HistoryAction action={row.original.action} />,
+    },
+    { id: "user", header: () => <KnowledgeHeader column="by" />, cell: ({ row }) => <HistoryUser user={row.original.user} /> },
+];
+
 /** The change history of the Church's knowledge, read page by page on request. */
 export function KnowledgeHistory({ root }: { root: string }) {
     const t = useTranslations("Knowledge");
-    const format = useFormatter();
     const refuse = useRefusal();
     const [page, setPage] = useState<Page<HistoryEntry>>();
     const [loading, setLoading] = useState(false);
@@ -257,23 +322,6 @@ export function KnowledgeHistory({ root }: { root: string }) {
         if (result.ok) setPage(result.body);
         else refuse(result.code);
     }
-    const action = (value: string) => {
-        const key = `actionsHistory.${value.replace(".", "_")}` as Parameters<typeof t>[0];
-        return t.has(key) ? t(key) : value;
-    };
-    const columns: DataTableColumn<HistoryEntry>[] = [
-        {
-            accessorKey: "createdAt",
-            header: t("when"),
-            cell: ({ row }) => format.dateTime(new Date(row.original.createdAt), { dateStyle: "medium", timeStyle: "short" }),
-        },
-        { accessorKey: "action", header: t("change"), cell: ({ row }) => action(row.original.action) },
-        {
-            id: "user",
-            header: t("by"),
-            cell: ({ row }) => (row.original.user ? (row.original.user.name ?? t("removedPerson")) : t("system")),
-        },
-    ];
 
     return (
         <section aria-labelledby="knowledge-history" className="flex flex-col gap-3 border-t pt-4">
@@ -288,7 +336,7 @@ export function KnowledgeHistory({ root }: { root: string }) {
             {page && (
                 <div aria-busy={loading}>
                     <DataTable
-                        columns={columns}
+                        columns={historyColumns}
                         data={page.data}
                         serverPagination={page.pagination}
                         onPageChange={load}

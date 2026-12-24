@@ -2,7 +2,7 @@
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { useAssistantSave } from "@/components/use-assistant-save";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
@@ -189,6 +189,25 @@ const confirmations = {
     revoke: { description: "revokeHelp", change: { accepted: false } },
 } as const satisfies Record<string, { description: string; change: AccessChange }>;
 
+function AccessHeader({ column }: { column: "church" | "person" | "manage" }) {
+    const t = useTranslations("Assistant");
+    return t(column);
+}
+
+const accessColumnsFor = (open: (access: Access) => void): DataTableColumn<Access>[] => [
+    { accessorKey: "churchName", header: () => <AccessHeader column="church" /> },
+    { accessorKey: "personName", header: () => <AccessHeader column="person" /> },
+    {
+        id: "access",
+        header: () => <AccessHeader column="manage" />,
+        cell: ({ row }) => (
+            <Button variant="outline" onClick={() => open(row.original)}>
+                {row.original.name}
+            </Button>
+        ),
+    },
+];
+
 export function AccessTable({ links, unverified }: { links: Paginated<Access>; unverified?: string }) {
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
@@ -209,19 +228,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
         setActing(act);
         save(url, selected.updatedAt, input, changed);
     }
-    const columns: DataTableColumn<Access>[] = [
-        { accessorKey: "churchName", header: () => t("church") },
-        { accessorKey: "personName", header: () => t("person") },
-        {
-            id: "access",
-            header: () => t("manage"),
-            cell: ({ row }) => (
-                <Button variant="outline" onClick={() => setSelected(row.original)}>
-                    {row.original.name}
-                </Button>
-            ),
-        },
-    ];
+    const columns = useMemo(() => accessColumnsFor(setSelected), []);
     return (
         <>
             <p>{t("guardianHelp")}</p>

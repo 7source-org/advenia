@@ -174,7 +174,9 @@ type WebhooksTableProps = {
 
 export function WebhooksTable({ church, canManage, data, pagination, sort }: WebhooksTableProps) {
     const t = useTranslations("Webhooks");
-    const columns = useMemo(() => columnsFor(church, canManage), [church, canManage]);
+    // By its values: the page sends a new `church` on every refresh
+    const { id, slug } = church;
+    const columns = useMemo(() => columnsFor({ id, slug }, canManage), [id, slug, canManage]);
     return (
         <DataTable
             columns={columns}

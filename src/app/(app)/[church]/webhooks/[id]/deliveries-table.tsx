@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useTransition } from "react";
+import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -64,6 +64,36 @@ function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpo
     );
 }
 
+const columnsFor = (churchId: string, endpointId: string, canManage: boolean): DataTableColumn<DeliveryRow>[] => [
+    {
+        accessorKey: "eventType",
+        header: () => <Header column="columnEvent" />,
+        cell: ({ row }) => <code className="text-xs">{row.original.eventType}</code>,
+    },
+    {
+        accessorKey: "status",
+        header: () => <Header column="columnStatus" />,
+        cell: ({ row }) => <DeliveryStatus status={row.original.status} />,
+    },
+    {
+        accessorKey: "responseStatus",
+        header: () => <Header column="columnResponse" />,
+        cell: ({ row }) => <Response delivery={row.original} />,
+    },
+    { accessorKey: "attempts", header: () => <Header column="columnAttempts" /> },
+    {
+        accessorKey: "createdAt",
+        header: () => <Header column="columnDate" />,
+        cell: ({ row }) => <CreatedAt value={row.original.createdAt} />,
+    },
+    {
+        id: "actions",
+        header: () => <Header column="actions" />,
+        enableSorting: false,
+        cell: ({ row }) => (canManage ? <Redeliver churchId={churchId} endpointId={endpointId} delivery={row.original} /> : null),
+    },
+];
+
 type DeliveriesTableProps = {
     churchId: string;
     /** false: read-only — no "Redeliver" */
@@ -75,34 +105,6 @@ type DeliveriesTableProps = {
 
 export function DeliveriesTable({ churchId, canManage, endpointId, data, pagination }: DeliveriesTableProps) {
     const t = useTranslations("Webhooks");
-    const columns: DataTableColumn<DeliveryRow>[] = [
-        {
-            accessorKey: "eventType",
-            header: () => <Header column="columnEvent" />,
-            cell: ({ row }) => <code className="text-xs">{row.original.eventType}</code>,
-        },
-        {
-            accessorKey: "status",
-            header: () => <Header column="columnStatus" />,
-            cell: ({ row }) => <DeliveryStatus status={row.original.status} />,
-        },
-        {
-            accessorKey: "responseStatus",
-            header: () => <Header column="columnResponse" />,
-            cell: ({ row }) => <Response delivery={row.original} />,
-        },
-        { accessorKey: "attempts", header: () => <Header column="columnAttempts" /> },
-        {
-            accessorKey: "createdAt",
-            header: () => <Header column="columnDate" />,
-            cell: ({ row }) => <CreatedAt value={row.original.createdAt} />,
-        },
-        {
-            id: "actions",
-            header: () => <Header column="actions" />,
-            enableSorting: false,
-            cell: ({ row }) => (canManage ? <Redeliver churchId={churchId} endpointId={endpointId} delivery={row.original} /> : null),
-        },
-    ];
+    const columns = useMemo(() => columnsFor(churchId, endpointId, canManage), [churchId, endpointId, canManage]);
     return <DataTable columns={columns} data={data} serverPagination={pagination} emptyMessage={t("noDeliveries")} />;
 }

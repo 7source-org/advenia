@@ -2,7 +2,7 @@
 
 import { MoreHorizontalIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useTransition } from "react";
+import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
@@ -104,44 +104,47 @@ function UserActions({ user }: { user: UserRow }) {
     );
 }
 
-export function UsersTable({ data, pagination, currentUserId, canManage, sort }: UsersTableProps) {
+function NameCell({ user, isCurrent }: { user: UserRow; isCurrent: boolean }) {
     const t = useTranslations("Users");
+    return (
+        <div className="flex items-center gap-2">
+            <UserAvatar user={user} className="size-7" />
+            {isCurrent ? `${user.name} ${t("you")}` : user.name}
+        </div>
+    );
+}
 
-    // Built per render because the actions column depends on props (who is viewing, permissions)
-    const columns: DataTableColumn<UserRow>[] = [
-        {
-            accessorKey: "name",
-            header: () => <Header column="name" />,
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2">
-                    <UserAvatar user={row.original} className="size-7" />
-                    {row.original.id === currentUserId ? `${row.original.name} ${t("you")}` : row.original.name}
-                </div>
-            ),
-        },
-        { accessorKey: "email", header: () => <Header column="email" /> },
-        { accessorKey: "role", header: () => <Header column="role" />, cell: ({ row }) => <RoleBadge role={row.original.role} /> },
-        {
-            accessorKey: "active",
-            header: () => <Header column="status" />,
-            cell: ({ row }) => <StatusBadge active={row.original.active} />,
-        },
-        {
-            accessorKey: "createdAt",
-            header: () => <Header column="createdAt" />,
-            cell: ({ row }) => <DateTime value={row.original.createdAt} />,
-        },
-        ...(canManage
-            ? [
-                  {
-                      id: "actions",
-                      header: () => <Header column="actions" />,
-                      cell: ({ row }) => (row.original.id === currentUserId ? null : <UserActions user={row.original} />),
-                  } satisfies DataTableColumn<UserRow>,
-              ]
-            : []),
-    ];
+const columnsFor = (currentUserId: string, canManage: boolean): DataTableColumn<UserRow>[] => [
+    {
+        accessorKey: "name",
+        header: () => <Header column="name" />,
+        cell: ({ row }) => <NameCell user={row.original} isCurrent={row.original.id === currentUserId} />,
+    },
+    { accessorKey: "email", header: () => <Header column="email" /> },
+    { accessorKey: "role", header: () => <Header column="role" />, cell: ({ row }) => <RoleBadge role={row.original.role} /> },
+    {
+        accessorKey: "active",
+        header: () => <Header column="status" />,
+        cell: ({ row }) => <StatusBadge active={row.original.active} />,
+    },
+    {
+        accessorKey: "createdAt",
+        header: () => <Header column="createdAt" />,
+        cell: ({ row }) => <DateTime value={row.original.createdAt} />,
+    },
+    ...(canManage
+        ? [
+              {
+                  id: "actions",
+                  header: () => <Header column="actions" />,
+                  cell: ({ row }) => (row.original.id === currentUserId ? null : <UserActions user={row.original} />),
+              } satisfies DataTableColumn<UserRow>,
+          ]
+        : []),
+];
 
+export function UsersTable({ data, pagination, currentUserId, canManage, sort }: UsersTableProps) {
+    const columns = useMemo(() => columnsFor(currentUserId, canManage), [currentUserId, canManage]);
     return (
         <DataTable
             columns={columns}

@@ -32,13 +32,20 @@ test("a Ministry leader manages Positions only in the Ministry they lead", async
         await expect(positions.getByRole("cell", { name: "Keyboard" })).toBeVisible();
         await expect(positions.getByRole("cell", { name: "General" })).toHaveCount(0);
 
-        await positions.getByRole("button", { name: "Edit Position" }).click();
+        const edit = positions.getByRole("button", { name: "Edit Position" });
+        await edit.click();
+        await dialog.press("Escape");
+        await expect(edit).toBeFocused();
+        await edit.click();
         await dialog.getByLabel("Name").fill("Piano");
         await dialog.getByRole("button", { name: "Save changes" }).click();
         await expect(positions.getByRole("cell", { name: "Piano" })).toBeVisible();
+        await expect(edit).toBeFocused();
         await positions.getByRole("button", { name: "Archive Position" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Archive Position" }).click();
         await expect(positions.getByRole("cell", { name: "General" })).toBeVisible();
+        // The row went away with its button
+        await expect(positions.getByRole("heading", { name: "Positions" })).toBeFocused();
     } finally {
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         await Promise.all([administrator.context.close(), leader.context.close()]);

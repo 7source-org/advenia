@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
+import { useMemo } from "react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -75,44 +76,75 @@ function useInstant(timeZone: string) {
         iso === null ? "—" : format.dateTime(new Date(iso), { dateStyle: "medium", timeStyle: "short", timeZone });
 }
 
-function useColumns(timeZone: string, withReason: boolean): DataTableColumn<SwapHistoryRow>[] {
-    const t = useTranslations("Reports");
-    const tSwaps = useTranslations("Swaps");
-    const instant = useInstant(timeZone);
-    return [
-        { id: "requestedAt", header: t("swaps.columns.requestedAt"), cell: ({ row }) => instant(row.original.requestedAt) },
-        { id: "kind", header: t("swaps.columns.kind"), cell: ({ row }) => tSwaps(`kind.${row.original.kind}`) },
-        { id: "outcome", header: t("swaps.columns.outcome"), cell: ({ row }) => <OutcomeCell row={row.original} /> },
-        {
-            id: "ministry",
-            header: t("swaps.columns.ministry"),
-            cell: ({ row }) =>
-                row.original.ministry.deleted ? t("deletedMinistry", { name: row.original.ministry.name }) : row.original.ministry.name,
-        },
-        { id: "requester", header: t("swaps.columns.requester"), cell: ({ row }) => <PartyCell party={row.original.requester} /> },
-        {
-            id: "serviceDate",
-            header: t("swaps.gives"),
-            cell: ({ row }) => <AssignmentCell assignment={row.original.requesterAssignment} />,
-        },
-        { id: "recipient", header: t("swaps.columns.recipient"), cell: ({ row }) => <PartyCell party={row.original.recipient} /> },
-        {
-            id: "target",
-            header: t("swaps.takes"),
-            cell: ({ row }) => <AssignmentCell assignment={row.original.targetAssignment} />,
-        },
-        { id: "resolvedAt", header: t("swaps.columns.resolvedAt"), cell: ({ row }) => instant(row.original.resolvedAt) },
-        ...(withReason
-            ? [
-                  {
-                      id: "reason",
-                      header: t("swaps.columns.reason"),
-                      cell: ({ row }) => <span className="whitespace-pre-wrap">{row.original.reason ?? ""}</span>,
-                  } satisfies DataTableColumn<SwapHistoryRow>,
-              ]
-            : []),
-    ];
+type Column = "requestedAt" | "kind" | "outcome" | "ministry" | "requester" | "recipient" | "resolvedAt" | "reason";
+
+function Header({ column }: { column: `columns.${Column}` | "gives" | "takes" }) {
+    const t = useTranslations("Reports.swaps");
+    return t(column);
 }
+
+function Instant({ value, timeZone }: { value: string | null; timeZone: string }) {
+    return useInstant(timeZone)(value);
+}
+
+function Kind({ kind }: { kind: SwapHistoryRow["kind"] }) {
+    const t = useTranslations("Swaps");
+    return t(`kind.${kind}`);
+}
+
+function MinistryName({ ministry }: { ministry: SwapHistoryRow["ministry"] }) {
+    const t = useTranslations("Reports");
+    return ministry.deleted ? t("deletedMinistry", { name: ministry.name }) : ministry.name;
+}
+
+const columnsFor = (timeZone: string, withReason: boolean): DataTableColumn<SwapHistoryRow>[] => [
+    {
+        id: "requestedAt",
+        header: () => <Header column="columns.requestedAt" />,
+        cell: ({ row }) => <Instant value={row.original.requestedAt} timeZone={timeZone} />,
+    },
+    { id: "kind", header: () => <Header column="columns.kind" />, cell: ({ row }) => <Kind kind={row.original.kind} /> },
+    { id: "outcome", header: () => <Header column="columns.outcome" />, cell: ({ row }) => <OutcomeCell row={row.original} /> },
+    {
+        id: "ministry",
+        header: () => <Header column="columns.ministry" />,
+        cell: ({ row }) => <MinistryName ministry={row.original.ministry} />,
+    },
+    {
+        id: "requester",
+        header: () => <Header column="columns.requester" />,
+        cell: ({ row }) => <PartyCell party={row.original.requester} />,
+    },
+    {
+        id: "serviceDate",
+        header: () => <Header column="gives" />,
+        cell: ({ row }) => <AssignmentCell assignment={row.original.requesterAssignment} />,
+    },
+    {
+        id: "recipient",
+        header: () => <Header column="columns.recipient" />,
+        cell: ({ row }) => <PartyCell party={row.original.recipient} />,
+    },
+    {
+        id: "target",
+        header: () => <Header column="takes" />,
+        cell: ({ row }) => <AssignmentCell assignment={row.original.targetAssignment} />,
+    },
+    {
+        id: "resolvedAt",
+        header: () => <Header column="columns.resolvedAt" />,
+        cell: ({ row }) => <Instant value={row.original.resolvedAt} timeZone={timeZone} />,
+    },
+    ...(withReason
+        ? [
+              {
+                  id: "reason",
+                  header: () => <Header column="columns.reason" />,
+                  cell: ({ row }) => <span className="whitespace-pre-wrap">{row.original.reason ?? ""}</span>,
+              } satisfies DataTableColumn<SwapHistoryRow>,
+          ]
+        : []),
+];
 
 /**
  * Swap history: a table sorted by the service through `sort` in the address (no totals); one card per request on a
@@ -123,7 +155,7 @@ export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRo
     const tSwaps = useTranslations("Swaps");
     const instant = useInstant(timeZone);
     const withReason = rows.some((row) => "reason" in row);
-    const columns = useColumns(timeZone, withReason);
+    const columns = useMemo(() => columnsFor(timeZone, withReason), [timeZone, withReason]);
     return (
         <>
             <div className="hidden sm:block">

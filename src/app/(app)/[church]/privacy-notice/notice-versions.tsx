@@ -1,7 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { RichTextContent } from "@/components/privacy-notice-view";
 import { Button } from "@/components/ui/button";
@@ -43,30 +43,37 @@ function Publisher({ version }: { version: VersionRow }) {
     return version.publishedBy?.name ?? t("publisherGone");
 }
 
+function ReadButton({ version, onRead }: { version: VersionRow; onRead: (version: VersionRow) => void }) {
+    const t = useTranslations("PrivacyNotice");
+    return (
+        <Button variant="outline" size="sm" onClick={() => onRead(version)}>
+            {t("readVersion", { version: version.number })}
+        </Button>
+    );
+}
+
+const columnsFor = (read: (version: VersionRow) => void): DataTableColumn<VersionRow>[] => [
+    { accessorKey: "number", header: () => <Header column="number" /> },
+    {
+        accessorKey: "publishedAt",
+        header: () => <Header column="publishedAt" />,
+        cell: ({ row }) => <PublishedAt value={row.original.publishedAt} />,
+    },
+    { id: "publishedBy", header: () => <Header column="publishedBy" />, cell: ({ row }) => <Publisher version={row.original} /> },
+    { accessorKey: "summary", header: () => <Header column="summary" />, cell: ({ row }) => row.original.summary ?? "—" },
+    {
+        id: "actions",
+        header: () => <Header column="actions" />,
+        cell: ({ row }) => <ReadButton version={row.original} onRead={read} />,
+    },
+];
+
 /** Every published version, newest first: what each person consented to stays provable. */
 export function NoticeVersions({ data, pagination, defaultLanguage }: NoticeVersionsProps) {
     const t = useTranslations("PrivacyNotice");
     const [open, setOpen] = useState<VersionRow | null>(null);
 
-    const columns: DataTableColumn<VersionRow>[] = [
-        { accessorKey: "number", header: () => <Header column="number" /> },
-        {
-            accessorKey: "publishedAt",
-            header: () => <Header column="publishedAt" />,
-            cell: ({ row }) => <PublishedAt value={row.original.publishedAt} />,
-        },
-        { id: "publishedBy", header: () => <Header column="publishedBy" />, cell: ({ row }) => <Publisher version={row.original} /> },
-        { accessorKey: "summary", header: () => <Header column="summary" />, cell: ({ row }) => row.original.summary ?? "—" },
-        {
-            id: "actions",
-            header: () => <Header column="actions" />,
-            cell: ({ row }) => (
-                <Button variant="outline" size="sm" onClick={() => setOpen(row.original)}>
-                    {t("readVersion", { version: row.original.number })}
-                </Button>
-            ),
-        },
-    ];
+    const columns = useMemo(() => columnsFor(setOpen), []);
 
     return (
         <Card className="max-w-3xl">

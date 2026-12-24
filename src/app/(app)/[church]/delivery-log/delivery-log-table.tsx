@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
+import { useMemo } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
@@ -12,7 +13,7 @@ import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
 import { resendDeliveryAction } from "./actions";
 
-type Column = "columnTime" | "columnRecipient" | "columnKind" | "columnChannel" | "columnStatus" | "columnAssignments";
+type Column = "columnTime" | "columnRecipient" | "columnKind" | "columnChannel" | "columnStatus" | "columnAssignments" | "columnActions";
 
 function Header({ column }: { column: Column }) {
     const t = useTranslations("DeliveryLog");
@@ -41,6 +42,11 @@ function Recipient({ entry: { recipient } }: { entry: DeliveryLogEntry }) {
 function Kind({ entry }: { entry: DeliveryLogEntry }) {
     const t = useTranslations("DeliveryLog");
     return <span>{t(`kinds.${entry.kind}`)}</span>;
+}
+
+function Channel({ entry }: { entry: DeliveryLogEntry }) {
+    const t = useTranslations("DeliveryLog");
+    return t(`channels.${entry.channel}`);
 }
 
 function Status({ entry }: { entry: DeliveryLogEntry }) {
@@ -107,53 +113,59 @@ function Resend({ churchId, entry }: { churchId: string; entry: DeliveryLogEntry
     );
 }
 
+const columnsFor = (churchId: string): DataTableColumn<DeliveryLogEntry>[] => [
+    {
+        id: "createdAt",
+        header: () => <Header column="columnTime" />,
+        enableSorting: false,
+        cell: ({ row }) => <When entry={row.original} />,
+    },
+    {
+        id: "recipient",
+        header: () => <Header column="columnRecipient" />,
+        enableSorting: false,
+        cell: ({ row }) => <Recipient entry={row.original} />,
+    },
+    {
+        id: "kind",
+        header: () => <Header column="columnKind" />,
+        enableSorting: false,
+        cell: ({ row }) => <Kind entry={row.original} />,
+    },
+    {
+        id: "channel",
+        header: () => <Header column="columnChannel" />,
+        enableSorting: false,
+        cell: ({ row }) => <Channel entry={row.original} />,
+    },
+    {
+        id: "status",
+        header: () => <Header column="columnStatus" />,
+        enableSorting: false,
+        cell: ({ row }) => <Status entry={row.original} />,
+    },
+    {
+        id: "assignments",
+        header: () => <Header column="columnAssignments" />,
+        enableSorting: false,
+        cell: ({ row }) => <Assignments entry={row.original} />,
+    },
+    {
+        id: "actions",
+        header: () => (
+            <span className="sr-only">
+                <Header column="columnActions" />
+            </span>
+        ),
+        enableSorting: false,
+        cell: ({ row }) => <Resend churchId={churchId} entry={row.original} />,
+    },
+];
+
 type DeliveryLogTableProps = { churchId: string; data: DeliveryLogEntry[]; pagination: Paginated<DeliveryLogEntry>["pagination"] };
 
 export function DeliveryLogTable({ churchId, data, pagination }: DeliveryLogTableProps) {
     const t = useTranslations("DeliveryLog");
-    const columns: DataTableColumn<DeliveryLogEntry>[] = [
-        {
-            id: "createdAt",
-            header: () => <Header column="columnTime" />,
-            enableSorting: false,
-            cell: ({ row }) => <When entry={row.original} />,
-        },
-        {
-            id: "recipient",
-            header: () => <Header column="columnRecipient" />,
-            enableSorting: false,
-            cell: ({ row }) => <Recipient entry={row.original} />,
-        },
-        {
-            id: "kind",
-            header: () => <Header column="columnKind" />,
-            enableSorting: false,
-            cell: ({ row }) => <Kind entry={row.original} />,
-        },
-        {
-            id: "channel",
-            header: () => <Header column="columnChannel" />,
-            enableSorting: false,
-            cell: ({ row }) => t(`channels.${row.original.channel}`),
-        },
-        {
-            id: "status",
-            header: () => <Header column="columnStatus" />,
-            enableSorting: false,
-            cell: ({ row }) => <Status entry={row.original} />,
-        },
-        {
-            id: "assignments",
-            header: () => <Header column="columnAssignments" />,
-            enableSorting: false,
-            cell: ({ row }) => <Assignments entry={row.original} />,
-        },
-        {
-            id: "actions",
-            header: () => <span className="sr-only">{t("columnActions")}</span>,
-            enableSorting: false,
-            cell: ({ row }) => <Resend churchId={churchId} entry={row.original} />,
-        },
-    ];
+    const columns = useMemo(() => columnsFor(churchId), [churchId]);
     return <DataTable columns={columns} data={data} serverPagination={pagination} emptyMessage={t("empty")} />;
 }

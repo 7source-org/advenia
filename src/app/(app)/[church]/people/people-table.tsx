@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useMemo } from "react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Paginated } from "@/lib/api/pagination";
@@ -17,12 +18,13 @@ function Header({ column }: { column: Column }) {
     return t(column);
 }
 
-function NameCell({ person }: { person: PersonRow }) {
-    const pathname = usePathname();
-    const searchParams = useSearchParams();
+/** A row, with the address that opens its Person over the list as it is */
+type Row = PersonRow & { href: string };
+
+function NameCell({ person }: { person: Row }) {
     return (
         <Link
-            href={peopleHref(pathname, searchParams, { person: person.id, tab: "data" })}
+            href={person.href}
             scroll={false}
             className="flex items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             <UserAvatar user={{ name: person.name, image: person.photo }} className="size-8" />
@@ -39,6 +41,21 @@ function ContactCell({ person }: { person: PersonRow }) {
     return <span className="text-muted-foreground">{person.contact ?? t("nothing")}</span>;
 }
 
+const columns: DataTableColumn<Row>[] = [
+    { accessorKey: "name", header: () => <Header column="columnName" />, cell: ({ row }) => <NameCell person={row.original} /> },
+    {
+        id: "ministries",
+        header: () => <Header column="columnMinistries" />,
+        cell: ({ row }) => <PersonMinistryChips person={row.original} />,
+    },
+    {
+        id: "contact",
+        header: () => <Header column="columnContact" />,
+        cell: ({ row }) => <ContactCell person={row.original} />,
+    },
+    { id: "status", header: () => <Header column="columnStatus" />, cell: ({ row }) => <PersonBadges person={row.original} /> },
+];
+
 type PeopleTableProps = {
     data: PersonRow[];
     pagination: Paginated<PersonRow>["pagination"];
@@ -47,24 +64,17 @@ type PeopleTableProps = {
 };
 
 export function PeopleTable({ data, pagination, sort, emptyMessage }: PeopleTableProps) {
-    const columns: DataTableColumn<PersonRow>[] = [
-        { accessorKey: "name", header: () => <Header column="columnName" />, cell: ({ row }) => <NameCell person={row.original} /> },
-        {
-            id: "ministries",
-            header: () => <Header column="columnMinistries" />,
-            cell: ({ row }) => <PersonMinistryChips person={row.original} />,
-        },
-        {
-            id: "contact",
-            header: () => <Header column="columnContact" />,
-            cell: ({ row }) => <ContactCell person={row.original} />,
-        },
-        { id: "status", header: () => <Header column="columnStatus" />, cell: ({ row }) => <PersonBadges person={row.original} /> },
-    ];
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    // In the data, not in the columns: opening a Person changes the address, and new columns would lose the focus
+    const rows = useMemo(
+        () => data.map((person): Row => ({ ...person, href: peopleHref(pathname, searchParams, { person: person.id, tab: "data" }) })),
+        [data, pathname, searchParams],
+    );
     return (
         <DataTable
             columns={columns}
-            data={data}
+            data={rows}
             serverPagination={pagination}
             serverSort={{ value: sort, fields: ["name"] }}
             emptyMessage={emptyMessage}

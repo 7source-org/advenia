@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { useMemo } from "react";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import type { Paginated } from "@/lib/api/pagination";
@@ -17,6 +18,8 @@ type ChurchesTableProps = {
     countryNames: Record<string, string>;
     emptyMessage: string;
 };
+
+type Row = ChurchRow & { countryName: string };
 
 const pathOf = (slug: string) => `/${slug}`;
 
@@ -57,70 +60,81 @@ function AdministratorCount({ count }: { count: number }) {
     );
 }
 
-export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
+function WhatsAppHeader() {
     const t = useTranslations("WhatsApp");
-    const columns: DataTableColumn<ChurchRow>[] = [
-        {
-            accessorKey: "name",
-            header: () => <Header column="name" />,
-            // No prefetch: opening a Church records the visit (src/app/(app)/[church]/current-church.ts)
-            cell: ({ row }) => (
-                <Link href={pathOf(row.original.slug)} prefetch={false} className="font-medium underline-offset-4 hover:underline">
-                    {row.original.name}
-                </Link>
-            ),
-        },
-        {
-            accessorKey: "activePersonCount",
-            header: () => <Header column="activePersons" />,
-            cell: ({ row }) => <ActivePersonCount count={row.original.activePersonCount} />,
-        },
-        {
-            accessorKey: "administratorCount",
-            header: () => <Header column="administrators" />,
-            cell: ({ row }) => <AdministratorCount count={row.original.administratorCount} />,
-        },
-        {
-            accessorKey: "active",
-            header: () => <Header column="status" />,
-            cell: ({ row }) => <StatusBadge church={row.original} />,
-        },
-        {
-            id: "whatsapp",
-            header: t("tab"),
-            cell: ({ row }) => {
-                const summary = row.original.whatsApp;
-                if (!summary) return null;
-                return (
-                    <div className="flex flex-col items-start gap-1">
-                        <Badge variant={summary.status === "connected" ? "default" : "outline"}>{t(summary.status)}</Badge>
-                        {summary.provider !== "off" && <span className="text-muted-foreground">{t(summary.provider)}</span>}
-                    </div>
-                );
-            },
-        },
-        {
-            accessorKey: "country",
-            header: () => <Header column="country" />,
-            cell: ({ row }) => countryNames[row.original.country] ?? row.original.country,
-        },
-        {
-            accessorKey: "slug",
-            header: () => <Header column="slug" />,
-            cell: ({ row }) => <span className="font-mono text-sm">{pathOf(row.original.slug)}</span>,
-        },
-        {
-            accessorKey: "createdAt",
-            header: () => <Header column="createdAt" />,
-            cell: ({ row }) => <DateTime value={row.original.createdAt} />,
-        },
-        { id: "actions", header: () => <Header column="actions" />, cell: ({ row }) => <ChurchActions church={row.original} /> },
-    ];
+    return t("tab");
+}
 
+function WhatsAppStatus({ summary }: { summary: ChurchRow["whatsApp"] }) {
+    const t = useTranslations("WhatsApp");
+    if (!summary) return null;
+    return (
+        <div className="flex flex-col items-start gap-1">
+            <Badge variant={summary.status === "connected" ? "default" : "outline"}>{t(summary.status)}</Badge>
+            {summary.provider !== "off" && <span className="text-muted-foreground">{t(summary.provider)}</span>}
+        </div>
+    );
+}
+
+const columns: DataTableColumn<Row>[] = [
+    {
+        accessorKey: "name",
+        header: () => <Header column="name" />,
+        // No prefetch: opening a Church records the visit (src/app/(app)/[church]/current-church.ts)
+        cell: ({ row }) => (
+            <Link href={pathOf(row.original.slug)} prefetch={false} className="font-medium underline-offset-4 hover:underline">
+                {row.original.name}
+            </Link>
+        ),
+    },
+    {
+        accessorKey: "activePersonCount",
+        header: () => <Header column="activePersons" />,
+        cell: ({ row }) => <ActivePersonCount count={row.original.activePersonCount} />,
+    },
+    {
+        accessorKey: "administratorCount",
+        header: () => <Header column="administrators" />,
+        cell: ({ row }) => <AdministratorCount count={row.original.administratorCount} />,
+    },
+    {
+        accessorKey: "active",
+        header: () => <Header column="status" />,
+        cell: ({ row }) => <StatusBadge church={row.original} />,
+    },
+    {
+        id: "whatsapp",
+        header: () => <WhatsAppHeader />,
+        cell: ({ row }) => <WhatsAppStatus summary={row.original.whatsApp} />,
+    },
+    {
+        accessorKey: "country",
+        header: () => <Header column="country" />,
+        cell: ({ row }) => row.original.countryName,
+    },
+    {
+        accessorKey: "slug",
+        header: () => <Header column="slug" />,
+        cell: ({ row }) => <span className="font-mono text-sm">{pathOf(row.original.slug)}</span>,
+    },
+    {
+        accessorKey: "createdAt",
+        header: () => <Header column="createdAt" />,
+        cell: ({ row }) => <DateTime value={row.original.createdAt} />,
+    },
+    { id: "actions", header: () => <Header column="actions" />, cell: ({ row }) => <ChurchActions church={row.original} /> },
+];
+
+export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
+    // In the data, not in the columns: the page sends a new `countryNames` on every refresh
+    const rows = useMemo(
+        () => data.map((church): Row => ({ ...church, countryName: countryNames[church.country] ?? church.country })),
+        [data, countryNames],
+    );
     return (
         <DataTable
             columns={columns}
-            data={data}
+            data={rows}
             emptyMessage={emptyMessage}
             serverPagination={pagination}
             serverSort={{ value: sort, fields: ["name", "slug", "country", "createdAt"] }}

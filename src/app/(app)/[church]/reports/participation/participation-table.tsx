@@ -27,22 +27,23 @@ function PersonCell({ row }: { row: ParticipationRow }) {
     );
 }
 
-function useColumns(): DataTableColumn<ParticipationRow>[] {
+function Header({ column }: { column: "person" | (typeof COUNTS)[number] }) {
     const t = useTranslations("Reports.participation.columns");
-    return [
-        { id: "name", header: t("person"), cell: ({ row }) => <PersonCell row={row.original} /> },
-        ...COUNTS.map((count): DataTableColumn<ParticipationRow> => ({
-            id: count,
-            header: t(count),
-            cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
-        })),
-    ];
+    return t(column);
 }
+
+const columns: DataTableColumn<ParticipationRow>[] = [
+    { id: "name", header: () => <Header column="person" />, cell: ({ row }) => <PersonCell row={row.original} /> },
+    ...COUNTS.map((count): DataTableColumn<ParticipationRow> => ({
+        id: count,
+        header: () => <Header column={count} />,
+        cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
+    })),
+];
 
 /** Participation per Person: a table sorted by the service through `sort` in the address; one card per row on a phone. */
 export function ParticipationTable({ rows, sort }: { rows: ParticipationRow[]; sort: string }) {
     const t = useTranslations("Reports");
-    const columns = useColumns();
     return (
         <>
             <div className="hidden sm:block">

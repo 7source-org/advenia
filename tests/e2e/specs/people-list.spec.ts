@@ -70,6 +70,7 @@ test("the People list sends only what it shows, and a searched name stays out of
     await expect(dialog).toContainText("Private note ana");
     await dialog.getByRole("button", { name: "Close" }).click();
     await expect(dialog).toBeHidden();
+    await expect(people).toBeFocused();
     await expect(box).toHaveValue("quintela");
     await expect(people).toHaveText([/Quintela Ana/]);
     await filters.getByRole("link", { name: "Guests 1" }).click();

@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { createContext, use, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -28,7 +28,14 @@ import {
     type KnowledgeCategory,
     type KnowledgeSourceSummary,
 } from "./knowledge-api";
-import { KnowledgeDelegates, KnowledgeHistory, KnowledgeQuotaStatus, type KnowledgeDelegate } from "./knowledge-governance";
+import {
+    KnowledgeDelegates,
+    KnowledgeHeader,
+    KnowledgeHistory,
+    KnowledgeQuotaStatus,
+    Moment,
+    type KnowledgeDelegate,
+} from "./knowledge-governance";
 
 type Answer = z.infer<typeof knowledgeAnswerView>;
 type Page<T> = { data: T[]; pagination: { page: number; pageSize: number; total: number } };
@@ -36,6 +43,127 @@ type Item = { kind: "categories"; item: KnowledgeCategory } | { kind: "sources";
 
 export const sourceSortFields = ["title", "status", "priority", "updatedAt"] as const;
 const categoryPageSize = 10;
+
+type SourceActs = {
+    editable: (source: KnowledgeSourceSummary) => boolean;
+    approvable: (source: KnowledgeSourceSummary) => boolean;
+    removable: (source: KnowledgeSourceSummary) => boolean;
+    edit: (source: KnowledgeSourceSummary) => void;
+    act: (source: KnowledgeSourceSummary, action: "approve" | "refresh") => void;
+    remove: (source: KnowledgeSourceSummary) => void;
+};
+/** What the rows of the sources need from the screen. In a context, not in the columns, because it is new on each render. */
+const SourcesContext = createContext<SourceActs | null>(null);
+
+function CategoryActions({
+    category,
+    edit,
+    remove,
+}: {
+    category: KnowledgeCategory;
+    edit: (category: KnowledgeCategory) => void;
+    remove: (item: Item) => void;
+}) {
+    const t = useTranslations("Knowledge");
+    return (
+        <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="outline" onClick={() => edit(category)}>
+                {t("edit", { title: category.title })}
+            </Button>
+            <Button size="sm" variant="ghost" onClick={() => remove({ kind: "categories", item: category })}>
+                {t("remove", { title: category.title })}
+            </Button>
+        </div>
+    );
+}
+
+const categoryColumnsFor = (
+    edit: (category: KnowledgeCategory) => void,
+    remove: (item: Item) => void,
+): DataTableColumn<KnowledgeCategory>[] => [
+    { accessorKey: "title", header: () => <KnowledgeHeader column="category" /> },
+    {
+        id: "actions",
+        header: () => <KnowledgeHeader column="actions" />,
+        cell: ({ row }) => <CategoryActions category={row.original} edit={edit} remove={remove} />,
+    },
+];
+
+type SourceProps = { source: KnowledgeSourceSummary };
+
+function SourceTitle({ source }: SourceProps) {
+    const t = useTranslations("Knowledge");
+    return (
+        <span className="flex flex-wrap items-center gap-1 break-words">
+            {source.title}
+            {source.file && <Badge variant="outline">{t("document")}</Badge>}
+            {source.url && <Badge variant="outline">{t("webPage")}</Badge>}
+            {source.approval === "pending" && <Badge variant="secondary">{t("awaitingApproval")}</Badge>}
+        </span>
+    );
+}
+
+function SourceStatus({ source }: SourceProps) {
+    const t = useTranslations("Knowledge");
+    const format = useFormatter();
+    return (
+        <div className="flex flex-col gap-1">
+            <span>{t(source.status)}</span>
+            <span className="text-muted-foreground text-xs">
+                {t(source.published ? "published" : "draft")} · {t(source.visibility)}
+            </span>
+            {source.fetchError && <span className="text-destructive text-xs">{t(`fetchErrors.${source.fetchError}`)}</span>}
+            {source.url && source.fetchedAt && (
+                <span className="text-muted-foreground text-xs">
+                    {t("readAt", {
+                        date: format.dateTime(new Date(source.fetchedAt), { dateStyle: "medium", timeStyle: "short" }),
+                    })}
+                </span>
+            )}
+        </div>
+    );
+}
+
+function SourceActions({ source }: SourceProps) {
+    const t = useTranslations("Knowledge");
+    const { editable, approvable, removable, edit, act, remove } = use(SourcesContext)!;
+    return (
+        <div className="flex flex-wrap gap-2">
+            {editable(source) && (
+                <Button size="sm" variant="outline" onClick={() => edit(source)}>
+                    {t("edit", { title: source.title })}
+                </Button>
+            )}
+            {approvable(source) && (
+                <Button size="sm" onClick={() => act(source, "approve")}>
+                    {t("approve", { title: source.title })}
+                </Button>
+            )}
+            {source.url && (
+                <Button size="sm" variant="outline" onClick={() => act(source, "refresh")}>
+                    {t("refreshPage", { title: source.title })}
+                </Button>
+            )}
+            {removable(source) && (
+                <Button size="sm" variant="ghost" onClick={() => remove(source)}>
+                    {t("remove", { title: source.title })}
+                </Button>
+            )}
+        </div>
+    );
+}
+
+const sourceColumns: DataTableColumn<KnowledgeSourceSummary>[] = [
+    { accessorKey: "title", header: () => <KnowledgeHeader column="source" />, cell: ({ row }) => <SourceTitle source={row.original} /> },
+    { accessorKey: "status", header: () => <KnowledgeHeader column="status" />, cell: ({ row }) => <SourceStatus source={row.original} /> },
+    { accessorKey: "priority", header: () => <KnowledgeHeader column="priorityColumn" /> },
+    {
+        accessorKey: "updatedAt",
+        header: () => <KnowledgeHeader column="updated" />,
+        cell: ({ row }) => <Moment value={row.original.updatedAt} />,
+    },
+    { id: "actions", header: () => <KnowledgeHeader column="actions" />, cell: ({ row }) => <SourceActions source={row.original} /> },
+];
 
 /**
  * A Church's knowledge: its categories and sources, page by page as the service serves them, and a test of a question
@@ -71,7 +199,6 @@ export function Knowledge({
     ministries: { id: string; name: string }[];
 }) {
     const t = useTranslations("Knowledge");
-    const format = useFormatter();
     const router = useRouter();
     const refuse = useRefusal();
     const refusalText = useRefusalText();
@@ -131,93 +258,7 @@ export function Knowledge({
         return { ok: true };
     }
 
-    const categoryColumns: DataTableColumn<KnowledgeCategory>[] = [
-        { accessorKey: "title", header: t("category") },
-        {
-            id: "actions",
-            header: t("actions"),
-            cell: ({ row }) => (
-                <div className="flex flex-wrap gap-2">
-                    <Button size="sm" variant="outline" onClick={() => setCategory(row.original)}>
-                        {t("edit", { title: row.original.title })}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setRemove({ kind: "categories", item: row.original })}>
-                        {t("remove", { title: row.original.title })}
-                    </Button>
-                </div>
-            ),
-        },
-    ];
-    const sourceColumns: DataTableColumn<KnowledgeSourceSummary>[] = [
-        {
-            accessorKey: "title",
-            header: t("source"),
-            cell: ({ row }) => (
-                <span className="flex flex-wrap items-center gap-1 break-words">
-                    {row.original.title}
-                    {row.original.file && <Badge variant="outline">{t("document")}</Badge>}
-                    {row.original.url && <Badge variant="outline">{t("webPage")}</Badge>}
-                    {row.original.approval === "pending" && <Badge variant="secondary">{t("awaitingApproval")}</Badge>}
-                </span>
-            ),
-        },
-        {
-            accessorKey: "status",
-            header: t("status"),
-            cell: ({ row }) => (
-                <div className="flex flex-col gap-1">
-                    <span>{t(row.original.status)}</span>
-                    <span className="text-muted-foreground text-xs">
-                        {t(row.original.published ? "published" : "draft")} · {t(row.original.visibility)}
-                    </span>
-                    {row.original.fetchError && (
-                        <span className="text-destructive text-xs">{t(`fetchErrors.${row.original.fetchError}`)}</span>
-                    )}
-                    {row.original.url && row.original.fetchedAt && (
-                        <span className="text-muted-foreground text-xs">
-                            {t("readAt", {
-                                date: format.dateTime(new Date(row.original.fetchedAt), { dateStyle: "medium", timeStyle: "short" }),
-                            })}
-                        </span>
-                    )}
-                </div>
-            ),
-        },
-        { accessorKey: "priority", header: t("priorityColumn") },
-        {
-            accessorKey: "updatedAt",
-            header: t("updated"),
-            cell: ({ row }) => format.dateTime(new Date(row.original.updatedAt), { dateStyle: "medium", timeStyle: "short" }),
-        },
-        {
-            id: "actions",
-            header: t("actions"),
-            cell: ({ row }) => (
-                <div className="flex flex-wrap gap-2">
-                    {editable(row.original) && (
-                        <Button size="sm" variant="outline" onClick={() => openSource(row.original)}>
-                            {t("edit", { title: row.original.title })}
-                        </Button>
-                    )}
-                    {administrator && row.original.approval === "pending" && (
-                        <Button size="sm" onClick={() => act(row.original, "approve")}>
-                            {t("approve", { title: row.original.title })}
-                        </Button>
-                    )}
-                    {row.original.url && (
-                        <Button size="sm" variant="outline" onClick={() => act(row.original, "refresh")}>
-                            {t("refreshPage", { title: row.original.title })}
-                        </Button>
-                    )}
-                    {removable(row.original.categoryId) && (
-                        <Button size="sm" variant="ghost" onClick={() => setRemove({ kind: "sources", item: row.original })}>
-                            {t("remove", { title: row.original.title })}
-                        </Button>
-                    )}
-                </div>
-            ),
-        },
-    ];
+    const categoryColumns = useMemo(() => categoryColumnsFor(setCategory, setRemove), []);
 
     return (
         <Card className="max-w-4xl">
@@ -285,13 +326,23 @@ export function Knowledge({
                         </div>
                     </div>
                     {!choices.length && <p className="text-muted-foreground text-sm">{t("categoryFirst")}</p>}
-                    <DataTable
-                        columns={sourceColumns}
-                        data={sources.data}
-                        serverPagination={sources.pagination}
-                        serverSort={{ value: sort, fields: sourceSortFields }}
-                        emptyMessage={t("noSources")}
-                    />
+                    <SourcesContext
+                        value={{
+                            editable,
+                            approvable: (source) => administrator && source.approval === "pending",
+                            removable: (source) => removable(source.categoryId),
+                            edit: openSource,
+                            act,
+                            remove: (item) => setRemove({ kind: "sources", item }),
+                        }}>
+                        <DataTable
+                            columns={sourceColumns}
+                            data={sources.data}
+                            serverPagination={sources.pagination}
+                            serverSort={{ value: sort, fields: sourceSortFields }}
+                            emptyMessage={t("noSources")}
+                        />
+                    </SourcesContext>
                 </section>
                 {administrator && <KnowledgePreview root={root} />}
                 {administrator && <KnowledgeHistory root={root} />}

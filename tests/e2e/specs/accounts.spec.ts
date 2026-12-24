@@ -161,11 +161,17 @@ test("a deactivated user is signed out and can't sign in until reactivated", asy
 
     await page.goto(NEWEST_USERS);
     const row = page.getByRole("row", { name: user.email });
-    await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
+    const actions = row.getByRole("button", { name: `Actions for ${user.name}` });
+    await actions.click();
+    await page.getByRole("menuitem", { name: "Deactivate" }).click();
+    await page.getByRole("alertdialog").press("Escape");
+    await expect(actions).toBeFocused();
+    await actions.click();
     await page.getByRole("menuitem", { name: "Deactivate" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
     await expect(page.getByText("User updated")).toBeVisible();
     await expect(row).toContainText("Inactive");
+    await expect(actions).toBeFocused();
 
     // The existing session stopped working
     expect((await victim.request.get("/api/v1/me")).status()).toBe(401);

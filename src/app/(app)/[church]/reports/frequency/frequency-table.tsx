@@ -62,28 +62,29 @@ function Rate({ value }: { value: number | null }) {
     return <span className="tabular-nums">{format.number(value, { style: "percent", maximumFractionDigits: 1 })}</span>;
 }
 
-function useColumns(): DataTableColumn<FrequencyRow>[] {
+function Header({ column }: { column: "name" | (typeof COUNTS)[number] | (typeof RATES)[number] }) {
     const t = useTranslations("Reports.frequency.columns");
-    return [
-        { id: "name", header: t("name"), cell: ({ row }) => <NameCell row={row.original} /> },
-        ...COUNTS.map((count): DataTableColumn<FrequencyRow> => ({
-            id: count,
-            header: t(count),
-            cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
-        })),
-        ...RATES.map((rate): DataTableColumn<FrequencyRow> => ({
-            id: rate,
-            header: t(rate),
-            cell: ({ row }) => <Rate value={row.original[rate]} />,
-        })),
-    ];
+    return t(column);
 }
+
+const columns: DataTableColumn<FrequencyRow>[] = [
+    { id: "name", header: () => <Header column="name" />, cell: ({ row }) => <NameCell row={row.original} /> },
+    ...COUNTS.map((count): DataTableColumn<FrequencyRow> => ({
+        id: count,
+        header: () => <Header column={count} />,
+        cell: ({ row }) => <span className="tabular-nums">{row.original[count]}</span>,
+    })),
+    ...RATES.map((rate): DataTableColumn<FrequencyRow> => ({
+        id: rate,
+        header: () => <Header column={rate} />,
+        cell: ({ row }) => <Rate value={row.original[rate]} />,
+    })),
+];
 
 /** Frequency per Ministry: Ministries sorted by the service through `sort` in the address, each with its Positions beneath; one card per Ministry on a phone. */
 export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMinistry[]; sort: string }) {
     const t = useTranslations("Reports");
     const tPositions = useTranslations("Positions");
-    const columns = useColumns();
     const rows = rowsOf(ministries);
     return (
         <>

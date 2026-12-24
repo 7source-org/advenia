@@ -32,6 +32,19 @@ paths:
   (models: `sign-in-form.tsx`, `create-api-key-dialog.tsx`); feedback = `toast` (sonner); lists = `DataTable`
   (`serverPagination` + `serverSort` for service-paginated lists, as in `/users`); files =
   `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn blocks.
+- The columns of a `DataTable` are stable: defined outside the component or, when they depend on props, made by a function outside
+  it and `useMemo` (`columnsFor`, `users-table.tsx`). React takes a new `cell` function for another component, so new columns mount
+  every cell again and the button that opened a dialog is gone when it closes. Lint enforces it (`advenia/stable-table-columns`), and
+  refuses a `useMemo` that depends on `useTranslations` or `useFormatter`, which give a new function after each refresh: the
+  header and the cell render a component that calls them. What lint can't see: an object from the page is new too, so depend on its
+  values (`webhooks-table.tsx`). What changes goes in the rows (`people-table.tsx`) or, for functions, in a context
+  (`knowledge.tsx`).
+- A row whose record has an `id` is that record, not its place in the list. When the row that had the focus goes away, `DataTable`
+  moves the focus to the title of the `<section aria-labelledby>` around it, or to the page's `h1`: a second table on a page
+  sits in such a section.
+- Memoize by hand (`useMemo`, `useCallback`, `memo`) only for a reason: table columns and the rows made for them, a form's schema, a
+  value an effect depends on, or a cost you measured, with the measure in a comment. The React Compiler is not used, and the
+  memoizations that already exist stay until their code is replaced.
 - A button that starts work is `PendingButton` (`src/components/pending-button.tsx`): `pending` while it runs, with the
   text in `pendingLabel` ("Saving…"), and `disabled` only for the other reasons. It ignores further clicks and Enter and keeps the
   focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. A spinner anywhere else is

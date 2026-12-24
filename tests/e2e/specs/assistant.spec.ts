@@ -2328,7 +2328,15 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
             .toBe(6);
         await page.goto("/" + church.slug + "/assistant?sort=title:asc");
         await expect(page.getByRole("cell", { name: /^Guide\.md/ })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Edit Office.txt" })).toBeVisible();
+        const editOffice = page.getByRole("button", { name: "Edit Office.txt" });
+        await editOffice.click();
+        await expect(dialog.getByLabel("Source title")).toHaveValue("Office.txt");
+        await dialog.press("Escape");
+        await expect(editOffice).toBeFocused();
+        await page.getByRole("button", { name: "Delete Notes.pdf" }).click();
+        await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+        await expect(page.getByRole("cell", { name: /^Notes\.pdf/ })).toHaveCount(0);
+        await expect(page.getByRole("heading", { name: "Sources", exact: true })).toBeFocused();
         await expectAccessible(page, { label: "Church knowledge", colorSchemes: ["light", "dark"] });
         ai.plays.push({ chunks: [], calls: [{ name: "church_knowledge", input: {} }] });
         await page.getByRole("button", { name: "Open the Daniel AI assistant" }).click();

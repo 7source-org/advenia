@@ -2,7 +2,7 @@
 
 import { DownloadIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
+import { createContext, use, useState } from "react";
 import { toastFailure } from "@/components/action-failure";
 import { DataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +26,20 @@ type ChurchExportsProps = {
     initial: Paginated<ListedChurchExport>;
 };
 
+/** What a row's download needs from the list. In a context, not in the columns, because `onDownload` is new on each render. */
+const DownloadContext = createContext<{ churchId: string; onDownload: () => void } | null>(null);
+
+const columns: DataTableColumn<ListedChurchExport>[] = [
+    { id: "requested", header: () => <Header column="requested" />, cell: ({ row: { original } }) => <Requested entry={original} /> },
+    { id: "status", header: () => <Header column="status" />, cell: ({ row: { original } }) => <State entry={original} /> },
+    { id: "downloads", header: () => <Header column="downloads" />, cell: ({ row: { original } }) => <Downloads entry={original} /> },
+    {
+        id: "file",
+        header: () => <Header column="file" />,
+        cell: ({ row: { original } }) => original.status === "ready" && <DownloadLink entry={original} />,
+    },
+];
+
 /** The Export tab: the wizard and, below it, every export of the Church, kept up to date with what the wizard does. */
 export function ChurchExports({ churchId, contents, followed, initial }: ChurchExportsProps) {
     const t = useTranslations("ChurchExport.list");
@@ -39,22 +53,6 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
     }
     const reloadSoon = () => void setTimeout(() => void load(exports.pagination.page), RELOAD_DELAY_MS);
 
-    const columns = useMemo<DataTableColumn<ListedChurchExport>[]>(
-        () => [
-            { id: "requested", header: () => t("requested"), cell: ({ row: { original } }) => <Requested entry={original} /> },
-            { id: "status", header: () => t("status"), cell: ({ row: { original } }) => <State entry={original} /> },
-            { id: "downloads", header: () => t("downloads"), cell: ({ row: { original } }) => <Downloads entry={original} /> },
-            {
-                id: "file",
-                header: () => t("file"),
-                cell: ({ row: { original } }) =>
-                    original.status === "ready" && <DownloadLink churchId={churchId} entry={original} onDownload={reloadSoon} />,
-            },
-        ],
-        // eslint-disable-next-line react-hooks/exhaustive-deps -- `reloadSoon` only needs the page shown
-        [churchId, t, exports.pagination.page],
-    );
-
     return (
         <div className="space-y-6">
             <ChurchExportWizard churchId={churchId} contents={contents} initial={followed} onActivity={reloadSoon} />
@@ -65,16 +63,23 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
                     </h2>
                     <p className="text-muted-foreground text-sm">{t("description")}</p>
                 </div>
-                <DataTable
-                    columns={columns}
-                    data={exports.data}
-                    serverPagination={exports.pagination}
-                    onPageChange={(page) => void load(page)}
-                    emptyMessage={t("empty")}
-                />
+                <DownloadContext value={{ churchId, onDownload: reloadSoon }}>
+                    <DataTable
+                        columns={columns}
+                        data={exports.data}
+                        serverPagination={exports.pagination}
+                        onPageChange={(page) => void load(page)}
+                        emptyMessage={t("empty")}
+                    />
+                </DownloadContext>
             </section>
         </div>
     );
+}
+
+function Header({ column }: { column: "requested" | "status" | "downloads" | "file" }) {
+    const t = useTranslations("ChurchExport.list");
+    return t(column);
 }
 
 type EntryProps = { entry: ListedChurchExport };
@@ -133,7 +138,8 @@ function Downloads({ entry: { downloads } }: EntryProps) {
     );
 }
 
-function DownloadLink({ churchId, entry, onDownload }: EntryProps & { churchId: string; onDownload: () => void }) {
+function DownloadLink({ entry }: EntryProps) {
+    const { churchId, onDownload } = use(DownloadContext)!;
     const t = useTranslations("ChurchExport.list");
     const format = useFormatter();
     return (

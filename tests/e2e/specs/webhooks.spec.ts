@@ -92,10 +92,17 @@ test("a Church administrator registers an endpoint in the UI that receives the C
     await page.getByRole("button", { name: `Actions for ${receiver.url}` }).click();
     await page.getByRole("menuitem", { name: "Pause" }).click();
     await expect(page.getByRole("row", { name: receiver.url })).toContainText("Paused");
-    await page.getByRole("button", { name: `Actions for ${receiver.url}` }).click();
+    const actions = page.getByRole("button", { name: `Actions for ${receiver.url}` });
+    await actions.click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    await page.getByRole("alertdialog").press("Escape");
+    await expect(actions).toBeFocused();
+    await actions.click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Delete" }).click();
     await expect(page.getByText("Endpoint deleted")).toBeVisible();
+    // The row went away with its button
+    await expect(page.getByRole("heading", { level: 1, name: "Webhooks" })).toBeFocused();
     await context.close();
 });
 

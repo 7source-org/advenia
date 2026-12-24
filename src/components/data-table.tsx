@@ -13,8 +13,10 @@ import {
 import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useLostRowFocus } from "@/hooks/use-lost-row-focus";
 
 // TanStack Table v9: every capability (sorting, pagination...) must be registered here
 const features = tableFeatures({
@@ -24,10 +26,18 @@ const features = tableFeatures({
     paginatedRowModel: createPaginatedRowModel(),
 });
 
-/** Column type of DataTable. Define columns outside the component (stable reference). */
+/** A row is its record, not its place: what a cell holds (an open dialog, the focus) never passes to the next record. */
+const rowId = (row: object, index: number) => ("id" in row && typeof row.id === "string" ? row.id : String(index));
+
+/**
+ * Column type of DataTable. Define columns outside the component, or in `useMemo` when they depend on props: React
+ * takes a new `cell` function for another component, so new columns mount every cell again and its buttons lose the
+ * focus. A cell that needs translations or a formatter renders a component that asks for them.
+ */
 export type DataTableColumn<TData extends RowData> = ColumnDef<typeof features, TData>;
 
 type DataTableProps<TData extends RowData> = {
+    /** Stable: see `DataTableColumn` */
     columns: DataTableColumn<TData>[];
     data: TData[];
     emptyMessage?: string;
@@ -78,12 +88,14 @@ export function DataTable<TData extends RowData>({
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const serverMode = serverPagination !== undefined;
+    const container = useRef<HTMLDivElement>(null);
 
     const table = useTable(
         {
             features,
             columns,
             data,
+            getRowId: rowId,
             manualPagination: serverMode,
             enableSorting: !serverMode && !serverSort,
             initialState: { pagination: { pageIndex: 0, pageSize } },
@@ -91,6 +103,7 @@ export function DataTable<TData extends RowData>({
         (state) => ({ sorting: state.sorting, pagination: state.pagination }),
     );
     const rows = table.getRowModel().rows;
+    useLostRowFocus(container, rows);
 
     const navigate = (changes: Record<string, string>) => {
         const params = new URLSearchParams(searchParams);
@@ -119,7 +132,7 @@ export function DataTable<TData extends RowData>({
           };
 
     return (
-        <div className="flex flex-col gap-4">
+        <div ref={container} className="flex flex-col gap-4">
             <div className="overflow-hidden rounded-lg border">
                 <Table>
                     <TableHeader>
@@ -153,7 +166,7 @@ export function DataTable<TData extends RowData>({
                     <TableBody>
                         {rows.length ? (
                             rows.map((row) => (
-                                <TableRow key={row.id}>
+                                <TableRow key={row.id} data-row={row.id}>
                                     {row.getAllCells().map((cell) => (
                                         <TableCell key={cell.id}>
                                             <table.FlexRender cell={cell} />

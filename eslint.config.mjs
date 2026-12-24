@@ -13,6 +13,7 @@ import globals from "globals";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
 import { serverActionThroughHelper } from "./eslint/server-action-through-helper.mjs";
+import { stableTableColumns } from "./eslint/stable-table-columns.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -84,6 +85,7 @@ const advenia = {
         "no-query-in-loop": noQueryInLoop,
         "no-transition-all": noTransitionAll,
         "server-action-through-helper": serverActionThroughHelper,
+        "stable-table-columns": stableTableColumns,
     },
 };
 
@@ -276,6 +278,13 @@ const config = [
         files: ["src/**/*.{ts,tsx}"],
         plugins: { advenia },
         rules: { "advenia/no-transition-all": "error" },
+    },
+    {
+        // the cells of a table, and the focus on their buttons, outlive a render (.claude/rules/ui.md)
+        files: ["src/**/*.tsx"],
+        ignores: ["src/**/*.test.tsx"],
+        plugins: { advenia },
+        rules: { "advenia/stable-table-columns": "error" },
     },
     {
         // pages, actions, routes and components never touch the database — they call a service
