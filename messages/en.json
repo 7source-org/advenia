@@ -3307,6 +3307,7 @@
         "back": "Back",
         "newConversation": "New conversation",
         "search": "Search conversations",
+        "searchPlaceholder": "Search conversations…",
         "noConversations": "No conversations yet. Start one to ask {name}.",
         "noMatches": "No conversation matches this search.",
         "pinned": "Pinned",
@@ -3719,7 +3720,6 @@
         "secureTitle": "Confirm in Advenia",
         "secureDescription": "This action is confirmed here, signed in, never in the chat. Check what it will do.",
         "secret": {
-            "password": "Password for the export file (at least 12 characters)",
             "confirmation": "Type the name to confirm"
         },
         "cancel": "Cancel",
@@ -3857,6 +3857,7 @@
         "cancel": "Cancel task",
         "correct": "Correct task",
         "revision": "Describe the revised request",
+        "revisionExample": "For example: only the first two Sabbaths…",
         "undo": "Discard untouched Drafts",
         "read": "Read",
         "changed": "Changed",
@@ -3949,7 +3950,7 @@
         "administrators": "Church administrators",
         "chooseMinistries": "Ministries that can read it",
         "choosePeople": "People who can read it",
-        "searchPeople": "Type a name",
+        "searchPeople": "Type a name…",
         "noPeople": "No one found",
         "chosenPeople": "Chosen people",
         "removePerson": "Remove {name}",

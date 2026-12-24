@@ -7,6 +7,7 @@ import { ExternalLinkIcon, Maximize2Icon, Minimize2Icon, SparklesIcon, XIcon } f
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { isComposing } from "@/lib/composing";
 import { cn } from "@/lib/utils";
 import { toastFailure } from "@/components/action-failure";
 import { useServerAction } from "@/hooks/use-server-action";
@@ -119,7 +120,7 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
     };
     /** The workspace answers Esc itself (`onEscape`); before it arrives, the popup does. */
     const escape = (event: React.KeyboardEvent) => {
-        if (event.key !== "Escape" || event.defaultPrevented) return;
+        if (event.key !== "Escape" || event.defaultPrevented || isComposing(event)) return;
         event.preventDefault();
         close();
     };
@@ -147,6 +148,8 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
                     aria-label={t("dialog", { name })}
                     className={cn(
                         "fixed right-5 bottom-20 z-40 flex outline-none max-h-[calc(100dvh-7rem)] max-w-[calc(100vw-2.5rem)] flex-col overflow-hidden rounded-2xl border bg-background shadow-2xl",
+                        // The short entrance of the dialogs, and none at all with reduced motion
+                        "motion-safe:animate-in motion-safe:duration-100 motion-safe:fade-in-0 motion-safe:zoom-in-95",
                         expanded ? "h-[640px] w-[560px]" : "h-[540px] w-[400px]",
                     )}>
                     {workspace(
@@ -157,7 +160,6 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
                                 variant="ghost"
                                 size="icon-sm"
                                 aria-label={expanded ? t("reduce") : t("expand")}
-                                aria-pressed={expanded}
                                 onClick={() => setExpanded((value) => !value)}>
                                 {expanded ? <Minimize2Icon aria-hidden="true" /> : <Maximize2Icon aria-hidden="true" />}
                             </Button>

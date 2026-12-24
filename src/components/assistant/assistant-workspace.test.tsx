@@ -683,7 +683,8 @@ describe("drafts", () => {
         expect(correction("Fill February")).toHaveValue("Not the 5th");
         offline = true;
         await userEvent.click(within(screen.getAllByRole("article")[0]!).getByRole("button", { name: en.AssistantTasks.correct }));
-        await waitFor(() => expect(correction("Fill January")).toBeEnabled());
+        // Its name is another one while it works
+        await within(screen.getAllByRole("article")[0]!).findByRole("button", { name: en.AssistantTasks.correct });
         expect(correction("Fill January")).toHaveValue("Only the choir");
         offline = false;
         await userEvent.click(within(screen.getAllByRole("article")[0]!).getByRole("button", { name: en.AssistantTasks.correct }));

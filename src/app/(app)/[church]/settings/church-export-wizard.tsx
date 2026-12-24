@@ -8,14 +8,13 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { ActionFailure, toastFailure } from "@/components/action-failure";
+import { ExportPasswordField } from "@/components/export-password-field";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import {
-    CHURCH_EXPORT_PASSWORD_MIN_LENGTH,
     type ChurchExport,
     type ChurchExportContents,
     type ExportPasswordForm,
@@ -209,33 +208,17 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
         if (running.ok) onRequested(running.data);
     }
 
-    const fields = [
-        { name: "password", description: t("passwordHint", { min: CHURCH_EXPORT_PASSWORD_MIN_LENGTH }) },
-        { name: "confirmPassword", description: null },
-    ] as const;
     return (
         <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="max-w-xl">
             <FieldGroup>
                 <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("passwordWarning")}</p>
-                {fields.map(({ name, description }) => (
+                {(["password", "confirmPassword"] as const).map((name) => (
                     <Controller
                         key={name}
                         name={name}
                         control={form.control}
                         render={({ field, fieldState }) => (
-                            <Field data-invalid={fieldState.invalid}>
-                                <FieldLabel htmlFor={`export-${name}`}>{t(name)}</FieldLabel>
-                                <Input
-                                    {...field}
-                                    id={`export-${name}`}
-                                    type="password"
-                                    autoComplete="new-password"
-                                    aria-invalid={fieldState.invalid}
-                                    aria-describedby={description ? `export-${name}-description` : undefined}
-                                />
-                                {description && <FieldDescription id={`export-${name}-description`}>{description}</FieldDescription>}
-                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                            </Field>
+                            <ExportPasswordField {...field} name={name} id={`export-${name}`} error={fieldState.error?.message} />
                         )}
                     />
                 ))}

@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { ListTodoIcon, SendIcon, SquareIcon, XIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { isComposing } from "@/lib/composing";
 import { putBack, useDraft } from "./drafts";
 import type { ChatAccess } from "./use-access";
 import type { ChatReply } from "./use-reply";
@@ -161,11 +162,12 @@ export function Composer({
                         setWaiting(false);
                     }}
                     onKeyDown={(event) => {
-                        if (event.key === "Enter" && !event.shiftKey) {
+                        if (event.key === "Enter" && !event.shiftKey && !isComposing(event)) {
                             event.preventDefault();
                             submit();
                         }
                     }}
+                    enterKeyHint="send"
                     rows={1}
                     placeholder={t("placeholder", { name })}
                     className="max-h-40 min-h-10 resize-none bg-background text-sm"

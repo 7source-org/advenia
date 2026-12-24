@@ -111,8 +111,11 @@ export function useConversations({ linkId, api, access, drafts, open }: Props) {
             if (now.current.turn === turn) show(conversation.id);
             return conversation.id;
         },
+        /** Renames or pins one, and says whether it did. The list is read after a refusal too: another tab may have changed it. */
         async update(conversation: Conversation, change: { title?: string; pinned?: boolean }) {
-            if (await api.update(conversation, change).catch(fail)) await refresh();
+            const updated = await api.update(conversation, change).catch(fail);
+            await refresh();
+            return !!updated;
         },
         /** Takes a deleted conversation out of the list and off the screen. */
         async drop(id: string) {

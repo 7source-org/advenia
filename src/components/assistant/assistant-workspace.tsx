@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { ListTodoIcon, MessageSquareIcon, MessagesSquareIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { isComposing } from "@/lib/composing";
 import { ChatConfirmationsContext } from "./assistant-confirmation";
 import { AssistantSymbol } from "./assistant-symbol";
 import { Composer } from "./composer";
@@ -53,6 +54,7 @@ export function AssistantWorkspace({
         }
     }, [tab]);
     const [panel, setPanel] = React.useState(false);
+    const [creating, startCreating] = React.useTransition();
 
     const trigger = React.useRef<HTMLButtonElement | null>(null);
     const focusComposer = React.useRef(false);
@@ -84,7 +86,7 @@ export function AssistantWorkspace({
             <div
                 className="flex min-h-0 flex-1 flex-col"
                 onKeyDown={(event) => {
-                    if (event.key !== "Escape" || event.defaultPrevented) return;
+                    if (event.key !== "Escape" || event.defaultPrevented || isComposing(event)) return;
                     if (panel) {
                         event.preventDefault();
                         closePanel();
@@ -126,10 +128,14 @@ export function AssistantWorkspace({
                             conversations.actions.choose(id);
                             toChat();
                         }}
-                        onCreate={async () => {
-                            await conversations.actions.create();
-                            toChat();
-                        }}
+                        creating={creating}
+                        onCreate={() =>
+                            startCreating(async () => {
+                                const id = await conversations.actions.create();
+                                // Not after a failure, nor when the Person opened another one meanwhile
+                                if (id && id === conversations.actions.current().id) toChat();
+                            })
+                        }
                     />
                 ) : (
                     <Tabs
@@ -152,7 +158,7 @@ export function AssistantWorkspace({
                             <div className="flex items-center gap-2 border-b bg-muted/30 px-3.5 py-1.5 text-xs">
                                 <span className="truncate font-medium text-foreground">{title}</span>
                             </div>
-                            <MessageLog key={reply.draftId} chat={chat} name={name} title={title} />
+                            <MessageLog key={reply.draftId} chat={chat} name={name} title={title} composerRef={composerRef} />
                             {notice && (
                                 <div className="flex items-center justify-between gap-2 border-t bg-muted px-3 py-1 text-sm">
                                     <span className="truncate">

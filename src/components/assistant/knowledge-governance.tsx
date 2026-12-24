@@ -1,5 +1,5 @@
 "use client";
-import { createContext, use, useId, useState } from "react";
+import { createContext, startTransition, use, useId, useOptimistic, useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { z } from "zod";
@@ -42,7 +42,7 @@ export function Moment({ value }: { value: string }) {
 type DelegateActs = {
     /** The titles of the categories, by id */
     titles: Map<string, string>;
-    changeMode: (delegate: KnowledgeDelegate, mode: Mode) => void;
+    changeMode: (delegate: KnowledgeDelegate, mode: Mode) => Promise<void>;
     withdraw: (delegate: KnowledgeDelegate) => void;
 };
 /** What the rows need from the section. In a context, not in the columns, because it is new on each render. */
@@ -55,12 +55,22 @@ function DelegateCategory({ delegate }: { delegate: KnowledgeDelegate }) {
 function DelegateMode({ delegate }: { delegate: KnowledgeDelegate }) {
     const t = useTranslations("Knowledge");
     const { changeMode } = use(DelegatesContext)!;
+    const [pending, start] = useTransition();
+    /** The choice shows at once and goes back if it is refused. Another waits for the new version. */
+    const [shown, setShown] = useOptimistic(delegate.mode);
     return (
         <Select
             items={Object.fromEntries(modes.map((mode) => [mode, t(`modes.${mode}`)]))}
-            value={delegate.mode}
-            onValueChange={(value) => value && changeMode(delegate, value as Mode)}>
-            <SelectTrigger className="w-full min-w-44" aria-label={t("publishingOf", { name: delegate.name })}>
+            value={shown}
+            readOnly={pending}
+            onValueChange={(value) => {
+                if (!value || value === shown) return;
+                start(async () => {
+                    setShown(value as Mode);
+                    await changeMode(delegate, value as Mode);
+                });
+            }}>
+            <SelectTrigger className="w-full min-w-44" aria-busy={pending} aria-label={t("publishingOf", { name: delegate.name })}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -125,7 +135,8 @@ export function KnowledgeDelegates({
             version: delegate.updatedAt,
             body: { mode },
         });
-        if (result.ok) onChanged();
+        // In a transition, so the choice waits until the rows arrive
+        if (result.ok) startTransition(onChanged);
         else toastFailure(result);
     }
     async function confirmWithdraw(): Promise<ConfirmResult> {

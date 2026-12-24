@@ -2,7 +2,9 @@
 import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { CheckIcon, CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
+import { useFocusWhenGone } from "@/hooks/use-focus-when-gone";
 import { cn } from "@/lib/utils";
 import { AssistantBlocks } from "./assistant-blocks";
 import { ConfirmationCard } from "./assistant-confirmation";
@@ -15,13 +17,56 @@ type Props = {
     /** It is the last one, with no reply in progress */
     retryable: boolean;
     actions: ChatReply["actions"];
+    composerRef: React.RefObject<HTMLTextAreaElement | null>;
 };
+
+/** Asks for the reply again. It goes away as the new one begins, and the focus goes to the composer. */
+function RetryButton({ onRetry, composerRef }: { onRetry: () => void } & Pick<Props, "composerRef">) {
+    const t = useTranslations("AssistantChat");
+    const button = React.useRef<HTMLButtonElement>(null);
+    useFocusWhenGone(button, () => composerRef.current);
+    return (
+        <Button ref={button} type="button" variant="outline" size="xs" onClick={onRetry}>
+            <RotateCcwIcon aria-hidden="true" />
+            {t("retry")}
+        </Button>
+    );
+}
+
+const ratings = [
+    { value: 1, label: "helpful", Icon: ThumbsUpIcon },
+    { value: -1, label: "notHelpful", Icon: ThumbsDownIcon },
+] as const;
+
+/** What the Person thought of a reply. The buttons wait for each other: a rating is sent with the version it changes. */
+function Rating({ message, actions }: Pick<Props, "message" | "actions">) {
+    const t = useTranslations("AssistantChat");
+    const [rating, setRating] = React.useState<1 | -1 | null>(null);
+    return ratings.map(({ value, label, Icon }) => (
+        <PendingButton
+            key={value}
+            type="button"
+            variant={message.rating === value ? "secondary" : "ghost"}
+            size="icon-xs"
+            aria-label={t(label)}
+            aria-pressed={message.rating === value}
+            pending={rating === value}
+            disabled={rating !== null && rating !== value}
+            onClick={async () => {
+                setRating(value);
+                await actions.rate(message, value);
+                setRating(null);
+            }}>
+            <Icon aria-hidden="true" />
+        </PendingButton>
+    ));
+}
 
 /**
  * A message of the log. Memoized because a reply renders the log up to once a frame, with up to 100 messages and their
  * tables: only the message that changed renders (measured in `assistant-workspace.test.tsx`: 1 instead of all).
  */
-export const MessageBubble = React.memo(function MessageBubble({ message, name, retryable, actions }: Props) {
+export const MessageBubble = React.memo(function MessageBubble({ message, name, retryable, actions, composerRef }: Props) {
     const t = useTranslations("AssistantChat");
     const format = useFormatter();
     const [copied, setCopied] = React.useState(false);
@@ -53,12 +98,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
             {assistant && (message.status === "interrupted" || message.status === "stopped") && (
                 <div role="status" className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">
                     <span>{message.status === "stopped" ? t("stopped") : t("interrupted")}</span>
-                    {retryable && (
-                        <Button type="button" variant="outline" size="xs" onClick={() => void actions.retry(message.id)}>
-                            <RotateCcwIcon aria-hidden="true" />
-                            {t("retry")}
-                        </Button>
-                    )}
+                    {retryable && <RetryButton composerRef={composerRef} onRetry={() => void actions.retry(message.id)} />}
                 </div>
             )}
             {finished && message.content && (
@@ -74,24 +114,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
                         {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
                         <span>{copied ? t("copied") : t("copy")}</span>
                     </Button>
-                    <Button
-                        type="button"
-                        variant={message.rating === 1 ? "secondary" : "ghost"}
-                        size="icon-xs"
-                        aria-label={t("helpful")}
-                        aria-pressed={message.rating === 1}
-                        onClick={() => void actions.rate(message, 1)}>
-                        <ThumbsUpIcon aria-hidden="true" />
-                    </Button>
-                    <Button
-                        type="button"
-                        variant={message.rating === -1 ? "secondary" : "ghost"}
-                        size="icon-xs"
-                        aria-label={t("notHelpful")}
-                        aria-pressed={message.rating === -1}
-                        onClick={() => void actions.rate(message, -1)}>
-                        <ThumbsDownIcon aria-hidden="true" />
-                    </Button>
+                    <Rating message={message} actions={actions} />
                 </div>
             )}
         </article>

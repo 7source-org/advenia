@@ -1,5 +1,5 @@
 "use client";
-import { createContext, use, useMemo, useState } from "react";
+import { createContext, startTransition, use, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
@@ -8,6 +8,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { knowledgeCategoryForm, knowledgePreviewForm, type knowledgeAnswerView, type KnowledgeUsage } from "@/features/assistant/schemas";
+import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +17,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useApiRequest } from "@/hooks/use-api-request";
+import { useFocusWhenGone } from "@/hooks/use-focus-when-gone";
 import { useFormDialog } from "@/hooks/use-form-dialog";
 import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
@@ -45,7 +47,7 @@ type SourceActs = {
     approvable: (source: KnowledgeSourceSummary) => boolean;
     removable: (source: KnowledgeSourceSummary) => boolean;
     edit: (source: KnowledgeSourceSummary) => void;
-    act: (source: KnowledgeSourceSummary, action: "approve" | "refresh") => void;
+    act: (source: KnowledgeSourceSummary, action: "approve" | "refresh") => Promise<void>;
     remove: (source: KnowledgeSourceSummary) => void;
 };
 /** What the rows of the sources need from the screen. In a context, not in the columns, because it is new on each render. */
@@ -120,26 +122,40 @@ function SourceStatus({ source }: SourceProps) {
     );
 }
 
+/** Approves a change or reads the page again, once: it works until the list shows the result, with the new version. */
+function SourceAct({ source, action, next }: SourceProps & { action: "approve" | "refresh"; next: () => HTMLElement | null | undefined }) {
+    const t = useTranslations("Knowledge");
+    const { act } = use(SourcesContext)!;
+    const [pending, start] = useTransition();
+    const button = useRef<HTMLButtonElement>(null);
+    // Once approved there is nothing else to approve
+    useFocusWhenGone(button, next);
+    return (
+        <PendingButton
+            ref={button}
+            size="sm"
+            variant={action === "approve" ? "default" : "outline"}
+            pending={pending}
+            onClick={() => start(() => act(source, action))}>
+            {t(action === "approve" ? "approve" : "refreshPage", { title: source.title })}
+        </PendingButton>
+    );
+}
+
 function SourceActions({ source }: SourceProps) {
     const t = useTranslations("Knowledge");
-    const { editable, approvable, removable, edit, act, remove } = use(SourcesContext)!;
+    const { editable, approvable, removable, edit, remove } = use(SourcesContext)!;
+    const group = useRef<HTMLDivElement>(null);
+    const first = () => group.current?.querySelector("button");
     return (
-        <div className="flex flex-wrap gap-2">
+        <div ref={group} className="flex flex-wrap gap-2">
             {editable(source) && (
                 <Button size="sm" variant="outline" onClick={() => edit(source)}>
                     {t("edit", { title: source.title })}
                 </Button>
             )}
-            {approvable(source) && (
-                <Button size="sm" onClick={() => act(source, "approve")}>
-                    {t("approve", { title: source.title })}
-                </Button>
-            )}
-            {source.url && (
-                <Button size="sm" variant="outline" onClick={() => act(source, "refresh")}>
-                    {t("refreshPage", { title: source.title })}
-                </Button>
-            )}
+            {approvable(source) && <SourceAct source={source} action="approve" next={first} />}
+            {source.url && <SourceAct source={source} action="refresh" next={first} />}
             {removable(source) && (
                 <Button size="sm" variant="ghost" onClick={() => remove(source)}>
                     {t("remove", { title: source.title })}
@@ -220,9 +236,10 @@ export function Knowledge({
             method: "POST",
             ...(action === "approve" && { version: source.updatedAt }),
         });
-        if (!result.ok) return toastFailure(result);
+        if (!result.ok) return void toastFailure(result);
         toast.success(t(action === "approve" ? "approved" : "refreshQueued"));
-        router.refresh();
+        // In a transition, so the button works until the rows arrive
+        startTransition(() => router.refresh());
     }
 
     async function categoryPage(page: number) {

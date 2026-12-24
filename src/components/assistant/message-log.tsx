@@ -12,7 +12,17 @@ import type { MessageList } from "./use-conversations";
  * The messages of the conversation on screen, which it reads by itself: a reply in progress writes there, and only this
  * renders with each piece. Mount it anew for another conversation.
  */
-export function MessageLog({ chat, name, title }: { chat: AssistantChat; name: string; title: string }) {
+export function MessageLog({
+    chat,
+    name,
+    title,
+    composerRef,
+}: {
+    chat: AssistantChat;
+    name: string;
+    title: string;
+    composerRef: React.RefObject<HTMLTextAreaElement | null>;
+}) {
     const t = useTranslations("AssistantChat");
     const { linkId, access, conversations, reply } = chat;
     const { activeId, unavailable } = conversations;
@@ -58,6 +68,7 @@ export function MessageLog({ chat, name, title }: { chat: AssistantChat; name: s
                     name={name}
                     retryable={message.id === latestId && !streaming}
                     actions={reply.actions}
+                    composerRef={composerRef}
                 />
             ))}
             {streaming && !messages.some((m) => m.id === streaming.replyId && m.content) && (

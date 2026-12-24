@@ -54,8 +54,14 @@ paths:
   memoizations that already exist stay until their code is replaced.
 - A button that starts work is `PendingButton` (`src/components/pending-button.tsx`): `pending` while it runs, with the
   text in `pendingLabel` ("Saving…"), and `disabled` only for the other reasons. It ignores further clicks and Enter and keeps the
-  focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. A spinner anywhere else is
+  focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. An icon button (`size="icon-…"`)
+  shows the spinner alone and keeps its `aria-label`. A spinner anywhere else is
   `Spinner` (`src/components/ui/spinner.tsx`), still with reduced motion.
+- A control that its own action takes away leaves the focus somewhere useful: what goes calls `useFocusWhenGone(region, next)`
+  (`src/hooks/use-focus-when-gone.ts`) with what comes next, such as the card it was in or the button that opened a form. A
+  dialog says it with `finalFocus`, `false` when something else takes the focus.
+- A key handled by hand (Enter that sends, Esc that closes) is ignored while an input method composes: `isComposing(event)`
+  (`src/lib/composing.ts`).
 - Loading has three levels. (1) A clicked link shows at once that it works: `NavigationLink`, with `LinkPendingIcon` around its
   icon (`src/components/layout/link-pending.tsx`); the header shows it and tells screen readers, also when a menu closes. (2) A page's slow parts wait in
   a `<Suspense>` below its permission check. (3) A `loading.tsx` starts the answer with status 200, so a later `notFound()` is no

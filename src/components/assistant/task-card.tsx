@@ -1,7 +1,8 @@
 "use client";
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { activeTask, type TaskControl, type Task } from "@/features/assistant/schemas";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConfirmDialog } from "@/components/confirm-dialog";
@@ -19,10 +20,15 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
     const content = useDraft(corrections, task.id);
     const [undo, setUndo] = useState(false);
     const [cancel, setCancel] = useState(false);
-    const [pending, setPending] = useState(false);
+    const [acting, setActing] = useState<TaskControl["action"] | null>(null);
+    const pending = acting !== null;
+    /** Says what became of the task: it takes the focus when the button that was used goes away */
+    const status = useRef<HTMLParagraphElement>(null);
+    const cancelButton = useRef<HTMLButtonElement>(null);
+    const undoButton = useRef<HTMLButtonElement>(null);
     async function submit(input: TaskControl) {
         if (pending) return { ok: false };
-        setPending(true);
+        setActing(input.action);
         try {
             // The chat tells its own failures
             const ok = await actions.control(task.id, input);
@@ -30,16 +36,20 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
             if (ok && input.action === "correct" && corrections.get(task.id) === input.content) corrections.clear(task.id);
             return { ok };
         } finally {
-            setPending(false);
+            setActing(null);
         }
     }
     const active = activeTask(task.status);
+    const running = task.status === "running";
+    const moving = acting === "pause" || acting === "resume";
     return (
         <article className="space-y-2 rounded-xl border bg-card p-3 text-sm wrap-anywhere">
             {!task.conversationId && <p className="font-medium">{t("deleted")}</p>}
             <span className="inline-block rounded-md bg-muted px-2 py-1 text-xs">{task.title || t("forbidden")}</span>
             {task.request !== task.title && <p>{task.request}</p>}
-            <p className="font-semibold">{t(task.status)}</p>
+            <p ref={status} tabIndex={-1} className="rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                {t(task.status)}
+            </p>
             <p className="text-xs text-muted-foreground">{t("progress", { count: task.count, limit: task.allowance })}</p>
             <progress
                 className="h-1.5 w-full accent-primary"
@@ -47,7 +57,7 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
                 value={task.count}
                 aria-label={task.title || t(task.status)}
             />
-            {task.busy && task.status !== "running" && <p>{t("busy")}</p>}
+            {task.busy && !running && <p>{t("busy")}</p>}
             {task.correction && <p>{t("plan", { request: task.correction, count: task.count })}</p>}
             {task.answer && <p className="whitespace-pre-wrap">{task.answer}</p>}
             {task.steps.length > 0 && (
@@ -65,44 +75,50 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
             {active && (
                 <>
                     <div className="flex flex-wrap gap-2">
-                        {task.status === "running" ? (
-                            <Button size="sm" disabled={pending} onClick={() => void submit({ action: "pause" })}>
-                                {t("pause")}
-                            </Button>
-                        ) : (
-                            <Button size="sm" disabled={pending || task.busy} onClick={() => void submit({ action: "resume" })}>
-                                {t(task.status === "limit" ? "continue" : "resume")}
-                            </Button>
-                        )}
-                        <Button size="sm" variant="outline" disabled={pending} onClick={() => setCancel(true)}>
+                        {/* One button, so the focus stays on it from Pause to Resume, the end of the current step included */}
+                        <PendingButton
+                            size="sm"
+                            pending={moving || (task.busy && !running)}
+                            disabled={pending && !moving}
+                            onClick={() => void submit({ action: running ? "pause" : "resume" })}>
+                            {t(running ? "pause" : task.status === "limit" ? "continue" : "resume")}
+                        </PendingButton>
+                        <Button ref={cancelButton} size="sm" variant="outline" disabled={pending} onClick={() => setCancel(true)}>
                             {t("cancel")}
                         </Button>
                     </div>
                     <form
                         method="post"
                         className="space-y-2"
-                        onSubmit={(event) => {
+                        onSubmit={async (event) => {
                             event.preventDefault();
-                            void submit({ action: "correct", content });
+                            const form = event.currentTarget;
+                            const { ok } = await submit({ action: "correct", content });
+                            if (ok && form.contains(document.activeElement)) status.current?.focus();
                         }}>
                         <Textarea
-                            disabled={pending}
+                            readOnly={pending}
                             aria-label={t("revision")}
-                            placeholder={t("revision")}
+                            placeholder={t("revisionExample")}
                             maxLength={maxCharacters}
                             value={content}
                             onChange={(event) => corrections.set(task.id, () => event.target.value)}
                         />
-                        <Button type="submit" size="sm" variant="outline" disabled={pending || !content.trim()}>
+                        <PendingButton
+                            type="submit"
+                            size="sm"
+                            variant="outline"
+                            pending={acting === "correct"}
+                            disabled={pending || !content.trim()}>
                             {t("correct")}
-                        </Button>
+                        </PendingButton>
                     </form>
                 </>
             )}
             {(!active || task.status === "review") &&
                 task.status !== "forbidden" &&
                 task.steps.some((step) => step.effect === "reversible") && (
-                    <Button variant="outline" size="sm" disabled={pending || task.busy} onClick={() => setUndo(true)}>
+                    <Button ref={undoButton} variant="outline" size="sm" disabled={pending || task.busy} onClick={() => setUndo(true)}>
                         {t("undo")}
                     </Button>
                 )}
@@ -113,6 +129,7 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
                 description={t("confirmCancel")}
                 confirmLabel={t("cancel")}
                 destructive
+                finalFocus={() => cancelButton.current ?? status.current}
                 onConfirm={() => submit({ action: "cancel" })}
             />
             <ConfirmDialog
@@ -121,6 +138,7 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
                 title={t("undo")}
                 confirmLabel={t("undo")}
                 destructive
+                finalFocus={() => undoButton.current ?? status.current}
                 onConfirm={() => submit({ action: "undo" })}
             />
         </article>

@@ -6,7 +6,7 @@ import { churchRunByNewLogin, createChurchRunBy, linkToChurch } from "../setup/c
 import { waitForEmail } from "../setup/mailpit";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { type APIRequestContext, type Page, test, expect } from "@playwright/test";
+import { type APIRequestContext, type Locator, type Page, test, expect } from "@playwright/test";
 import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
@@ -364,6 +364,20 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(popup).toHaveAttribute("aria-modal", "false");
             await expect(composer).toBeFocused();
             expect(await page.getByRole("main").boundingBox()).toEqual(before);
+            // It enters as the dialogs do, and at once for who asked for less motion
+            const entrance = (part: Locator) =>
+                part.evaluate((element) => {
+                    const { animationName, animationDuration } = getComputedStyle(element);
+                    return { animationName, animationDuration };
+                });
+            const panel = popup.getByRole("region", { name: "Conversations" });
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await page.emulateMedia({ reducedMotion: "no-preference" });
+            for (const part of [popup, panel]) expect(await entrance(part)).toEqual({ animationName: "enter", animationDuration: "0.1s" });
+            await page.emulateMedia({ reducedMotion: "reduce" });
+            for (const part of [popup, panel]) expect((await entrance(part)).animationName).toBe("none");
+            await page.emulateMedia({ reducedMotion: null });
+            await popup.getByRole("button", { name: "Back" }).click();
 
             ai.plays.push({ chunks: ["Hello ", "from Daniel."] });
             await send("What is on Sabbath?");
@@ -373,6 +387,11 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("Hello from Daniel.");
             await popup.getByRole("button", { name: "Helpful reply", exact: true }).click();
             await expect(popup.getByRole("button", { name: "Helpful reply", exact: true })).toHaveAttribute("aria-pressed", "true");
+            await expect(popup.getByRole("button", { name: "Helpful reply", exact: true })).toBeFocused();
+            for (const target of await popup.getByRole("button").all()) {
+                const { width, height } = (await target.boundingBox())!;
+                expect(Math.min(width, height), (await target.getAttribute("aria-label")) ?? "").toBeGreaterThanOrEqual(24);
+            }
         });
 
         await test.step("a reply can be stopped and retried, and a broken stream ends without duplicated text", async () => {
@@ -383,6 +402,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await expect(popup.getByRole("log").getByText("You stopped this reply.")).toBeVisible();
             ai.plays.push({ chunks: ["Complete answer."] });
             await popup.getByRole("button", { name: "Try again" }).click();
+            await expect(composer).toBeFocused();
             await expect(popup.getByRole("log").getByText("Complete answer.")).toBeVisible();
             await expect(popup.getByRole("log").getByText("Partial answer", { exact: true })).toBeVisible();
 
@@ -498,19 +518,26 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         await test.step("conversations are managed in the slide-over, and Esc closes the subview before the popup", async () => {
             const trigger = popup.getByRole("button", { name: "Conversations" });
             await trigger.click();
-            await popup.getByRole("button", { name: "New conversation" }).click();
+            const count = async () => (await (await api.get(conversations)).json()).pagination.total as number;
+            const before = await count();
+            await popup.getByRole("button", { name: "New conversation" }).dblclick();
             await expect(composer).toBeFocused();
+            expect(await count()).toBe(before + 1);
             await trigger.click();
             // Esc in the rename form cancels the rename alone: the list stays open.
             await popup.getByRole("button", { name: "Rename New conversation" }).click();
             await popup.getByRole("textbox", { name: "Conversation title" }).press("Escape");
             await expect(popup.getByRole("textbox", { name: "Conversation title" })).toHaveCount(0);
-            await expect(popup.getByRole("button", { name: "Rename New conversation" })).toBeVisible();
+            await expect(popup.getByRole("button", { name: "Rename New conversation" })).toBeFocused();
             await popup.getByRole("button", { name: "Rename New conversation" }).click();
             await popup.getByRole("textbox", { name: "Conversation title" }).fill("Youth retreat");
             await popup.getByRole("button", { name: "Save", exact: true }).click();
-            await popup.getByRole("button", { name: "Pin Youth retreat" }).click();
-            await expect(popup.getByRole("button", { name: "Unpin Youth retreat" })).toHaveAttribute("aria-pressed", "true");
+            await expect(popup.getByRole("button", { name: "Rename Youth retreat" })).toBeFocused();
+            await popup.getByRole("button", { name: "Pin Youth retreat" }).dblclick();
+            const unpin = popup.getByRole("button", { name: "Unpin Youth retreat" });
+            await expect(unpin).toBeFocused();
+            // Its name says what it does: "Unpin, pressed" would say the opposite
+            await expect(unpin).not.toHaveAttribute("aria-pressed");
             await popup.getByRole("searchbox", { name: "Search conversations" }).fill("youth");
             await expect(popup.getByRole("button", { name: /^Delete / })).toHaveCount(1);
             await expectAccessible(page, { label: "assistant conversations", colorSchemes: ["light", "dark"] });
@@ -524,9 +551,13 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await launcher.click();
             await popup.getByRole("button", { name: "Conversations" }).click();
             await popup.getByRole("button", { name: "Delete Youth retreat" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Cancel" }).click();
+            await expect(popup.getByRole("button", { name: "Delete Youth retreat" })).toBeFocused();
+            await page.keyboard.press("Enter");
             await page.getByRole("alertdialog").getByRole("button", { name: "Delete conversation" }).click();
             await expect(page.getByText("Conversation deleted")).toBeVisible();
             await expect(popup.getByRole("button", { name: "Delete Youth retreat" })).toHaveCount(0);
+            await expect(popup.locator("#assistant-conversations-title")).toBeFocused();
         });
 
         await test.step("a search leaves the open conversation alone, and a link to a deleted one says so beside the list", async () => {
@@ -975,13 +1006,14 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             await expect(card).toContainText("Conversation deleted");
             await card.getByRole("textbox").fill("Show March Services instead");
             await card.getByRole("button", { name: "Correct task" }).click();
-            await expect(card).toContainText("Review the revised plan");
+            await expect(card.getByText("Review the revised plan")).toBeFocused();
             ai.plays.push({ chunks: [], calls: Array.from({ length: 5 }, () => ({ name: "ministries", input: {} })) });
             await card.getByRole("button", { name: "Resume" }).click();
             await card.getByRole("button", { name: "Pause" }).click();
+            await expect(card.getByRole("button", { name: "Resume" })).toBeFocused();
             await card.getByRole("button", { name: "Cancel task" }).click();
             await page.getByRole("alertdialog").getByRole("button", { name: "Cancel task" }).click();
-            await expect(card).toContainText("Cancelled.");
+            await expect(card.getByText("Cancelled.")).toBeFocused();
             const another = await start("Other planning");
             await page.reload();
             await launcher.click();
@@ -1225,6 +1257,7 @@ test("Churches choose how the assistant confirms actions, which run only once ap
             await expectAccessible(page, { label: "assistant invalidated confirmation", colorSchemes: ["light", "dark"] });
             await refreshed.getByRole("button", { name: "Reject" }).click();
             await expect(refreshed).toContainText("Rejected");
+            await expect(refreshed).toBeFocused();
             expect((await (await api.get(schedule)).json()).status).toBe("draft");
         });
 
@@ -1233,6 +1266,7 @@ test("Churches choose how the assistant confirms actions, which run only once ap
             const card = log.getByRole("region", { name: /^Publish the Schedule: Sound/ }).last();
             await card.getByRole("button", { name: "Approve" }).click();
             await expect(card).toContainText("Done");
+            await expect(card).toBeFocused();
             // The outcome is told in the conversation it came from, as a message of the assistant.
             await expect(log.getByText(/^Done: Publish the Schedule: Sound/)).toHaveCount(2);
             expect((await (await api.get(schedule)).json()).status).toBe("published");
@@ -1250,6 +1284,7 @@ test("Churches choose how the assistant confirms actions, which run only once ap
             await card.getByRole("button", { name: "Reject" }).click();
             await expect(page.getByText("Rejected: nothing was changed.")).toBeVisible();
             await expect(popup.getByRole("tab", { name: "Tasks (0)" })).toBeVisible();
+            await expect(popup.getByRole("heading", { name: "Tasks and confirmations" })).toBeFocused();
             expect((await api.get(`${base}/ministries/${sound.id}`)).status()).toBe(200);
             await popup.getByRole("tab", { name: "Chat" }).click();
         });
@@ -1308,16 +1343,31 @@ test("Churches choose how the assistant confirms actions, which run only once ap
                 { name: "remove_person", input: { personId: memberId } },
                 "Confirm it in Advenia.",
             );
-            const card = log.getByRole("region", { name: /^Remove Mia Member/ });
+            const cards = log.getByRole("region", { name: /^Remove Mia Member/ });
+            const card = cards.last();
             await expect(card.getByRole("button", { name: "Approve" })).toHaveCount(0);
             await card.getByRole("button", { name: "Confirm in Advenia" }).click();
             const form = page.getByRole("dialog", { name: "Confirm in Advenia" });
             await expect(form).toContainText("Remove Mia Member and their data from the Church");
             await expectAccessible(page, { label: "assistant secure confirmation", colorSchemes: ["light", "dark"] });
-            await form.getByRole("textbox", { name: "Type the name to confirm" }).fill("Mia Member");
-            await form.getByRole("button", { name: "Confirm" }).click();
+            const confirm = async () => {
+                await form.getByRole("textbox", { name: "Type the name to confirm" }).fill("Mia Member");
+                return form.getByRole("button", { name: "Confirm" });
+            };
+            // Someone changes her record while the form is open: it closes, and the card says why nothing was done
+            const button = await confirm();
+            expect((await api.patch(`${base}/persons/${memberId}`, { data: { notes: "Plays the piano" } })).ok()).toBe(true);
+            await button.click();
+            await expect(form).toBeHidden();
+            await expect(cards.first().getByRole("alert")).toContainText("has changed since it was proposed");
+            await expect(cards.first()).toBeFocused();
+            await cards.first().getByRole("button", { name: "Review the updated summary" }).click();
+            await expect(card).toBeFocused();
+            await card.getByRole("button", { name: "Confirm in Advenia" }).click();
+            await (await confirm()).click();
             await expect(form).toBeHidden();
             await expect(card).toContainText("Done");
+            await expect(card).toBeFocused();
             expect((await api.get(`${base}/persons/${memberId}`)).status()).toBe(404);
             expect(
                 ai
@@ -2735,7 +2785,7 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         const page = await administrator.context.newPage();
         await page.goto("/" + church.slug + "/assistant");
         await page.getByRole("link", { name: "Show awaiting approval" }).click();
-        await page.getByRole("button", { name: "Approve Retreat" }).click();
+        await page.getByRole("button", { name: "Approve Retreat" }).dblclick();
         await expect(page.getByText("Change approved").first()).toBeVisible();
         expect((await api.post(root + "/sources/" + retreat.id + "/approve")).status()).toBe(409);
         await page.getByRole("button", { name: "Show change history" }).click();

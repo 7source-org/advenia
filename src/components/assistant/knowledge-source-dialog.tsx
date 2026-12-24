@@ -317,7 +317,7 @@ function SourceForm({
                                 id={`${id}-url`}
                                 type="url"
                                 inputMode="url"
-                                placeholder="https://"
+                                placeholder="https://example.org/…"
                                 aria-describedby={`${id}-url-help`}
                                 aria-invalid={fieldState.invalid}
                             />
@@ -430,14 +430,21 @@ function SourceForm({
                                     .filter((person) => field.value.includes(person.id))
                                     .map((person) => (
                                         <li key={person.id}>
-                                            <Badge variant="secondary" className="gap-1">
+                                            <Badge variant="secondary" className="h-7 gap-1 overflow-visible">
                                                 {person.name}
-                                                <button
+                                                <Button
                                                     type="button"
+                                                    variant="ghost"
+                                                    size="icon-xs"
+                                                    className="-mr-1.5"
                                                     aria-label={t("removePerson", { name: person.name })}
-                                                    onClick={() => field.onChange(field.value.filter((target) => target !== person.id))}>
-                                                    <XIcon className="size-3" />
-                                                </button>
+                                                    onClick={() => {
+                                                        field.onChange(field.value.filter((target) => target !== person.id));
+                                                        // The button goes away: the search is where another person is chosen
+                                                        document.getElementById(`${id}-people`)?.focus();
+                                                    }}>
+                                                    <XIcon aria-hidden="true" />
+                                                </Button>
                                             </Badge>
                                         </li>
                                     ))}

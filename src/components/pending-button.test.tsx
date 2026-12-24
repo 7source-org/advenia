@@ -47,3 +47,15 @@ it("asks to wait when it was given no text of its own", async () => {
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(screen.getByRole("button", { name: "Please wait…" })).toBeInTheDocument();
 });
+
+it("shows only the spinner in an icon button, which keeps its name", () => {
+    renderWithIntl(
+        <PendingButton pending size="icon-sm" aria-label={text}>
+            <svg data-testid="icon" />
+        </PendingButton>,
+    );
+    const button = screen.getByRole("button", { name: text });
+    expect(button).toHaveAttribute("aria-busy", "true");
+    expect(button).toHaveTextContent("");
+    expect(screen.queryByTestId("icon")).not.toBeInTheDocument();
+});

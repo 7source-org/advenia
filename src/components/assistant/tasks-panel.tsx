@@ -13,7 +13,7 @@ export function TasksPanel({ chat, headingRef }: { chat: AssistantChat; headingR
     const { list, more, corrections, actions } = chat.tasks;
     return (
         <div className="flex flex-col gap-3">
-            <PendingConfirmations />
+            <PendingConfirmations headingRef={headingRef} />
             <h3 ref={headingRef} tabIndex={-1} className="text-sm font-semibold">
                 {t("tasksHeading")}
             </h3>

@@ -3307,6 +3307,7 @@
         "back": "Voltar",
         "newConversation": "Nova conversa",
         "search": "Buscar conversas",
+        "searchPlaceholder": "Buscar conversas…",
         "noConversations": "Nenhuma conversa ainda. Comece uma para falar com {name}.",
         "noMatches": "Nenhuma conversa corresponde à busca.",
         "pinned": "Fixada",
@@ -3719,7 +3720,6 @@
         "secureTitle": "Confirmar no Advenia",
         "secureDescription": "Esta ação é confirmada aqui, com sua sessão, nunca no chat. Confira o que ela fará.",
         "secret": {
-            "password": "Senha do arquivo de exportação (no mínimo 12 caracteres)",
             "confirmation": "Digite o nome para confirmar"
         },
         "cancel": "Cancelar",
@@ -3857,6 +3857,7 @@
         "cancel": "Cancelar tarefa",
         "correct": "Corrigir tarefa",
         "revision": "Descreva o pedido revisado",
+        "revisionExample": "Por exemplo: só os dois primeiros sábados…",
         "undo": "Descartar rascunhos sem alterações",
         "read": "Consulta",
         "changed": "Alteração concluída",
@@ -3949,7 +3950,7 @@
         "administrators": "Administradores da igreja",
         "chooseMinistries": "Ministérios que podem consultá-la",
         "choosePeople": "Pessoas que podem consultá-la",
-        "searchPeople": "Digite um nome",
+        "searchPeople": "Digite um nome…",
         "noPeople": "Ninguém encontrado",
         "chosenPeople": "Pessoas escolhidas",
         "removePerson": "Remover {name}",
