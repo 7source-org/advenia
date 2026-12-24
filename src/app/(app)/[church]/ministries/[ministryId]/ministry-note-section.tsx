@@ -9,10 +9,9 @@ import { PendingButton } from "@/components/pending-button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { MINISTRY_NOTE_MAX_LENGTH, type MinistryNoteInput, ministryNoteSchema } from "@/features/ministries/schemas";
-import { usePageRecord } from "@/hooks/use-page-record";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
-import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { updateMinistryNoteAction } from "../actions";
 
 type FormValues = { note: string | null };
@@ -43,15 +42,14 @@ export function MinistryNoteSection({
         defaultValues: { note: note ?? "" },
     });
 
-    const page = usePageRecord(form, { values: { note: note ?? "" }, version }, () => form.setFocus("note"));
-    const { ask, question } = useUnsavedChanges(canEdit && form.formState.isDirty, { staysOnPage: true });
+    const page = usePageForm(form, { values: { note: note ?? "" }, version }, { focus: "note" });
 
     async function submit(values: MinistryNoteInput) {
-        const typed = form.getValues();
-        const result = await call(updateMinistryNoteAction, churchId, ministryId, values, page.version());
-        if (!result.ok) return applyRefusal(form, result);
-        page.stored(typed, { values: { note: result.data.note ?? "" }, version: result.data.version });
-        toast.success(t("noteSaved"));
+        const result = await page.save(
+            (version) => call(updateMinistryNoteAction, churchId, ministryId, values, version),
+            ({ note, version }) => ({ values: { note: note ?? "" }, version }),
+        );
+        if (result.ok) toast.success(t("noteSaved"));
     }
 
     return (
@@ -87,7 +85,7 @@ export function MinistryNoteSection({
                             </Field>
                         )}
                     />
-                    <ActionFailure failure={failureOf(form)} current={{ load: () => ask(page.load), loading: page.loading }} />
+                    <ActionFailure failure={failureOf(form)} current={page.current} />
                     <div>
                         <PendingButton
                             type="submit"
@@ -101,7 +99,7 @@ export function MinistryNoteSection({
             ) : (
                 <p className={note ? "break-words whitespace-pre-line" : "text-muted-foreground"}>{note ?? t("noNote")}</p>
             )}
-            {question}
+            {page.question}
         </section>
     );
 }

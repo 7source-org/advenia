@@ -89,7 +89,13 @@ function RequireConsentSetting({
     const call = useServerAction();
     const router = useRouter();
     const [value, setValue] = useState(initial);
+    const [seen, setSeen] = useState(version);
     const [pending, start] = useTransition();
+    // Saved at once, it has nothing unsaved to keep: it shows what the page last read
+    if (seen !== version) {
+        setSeen(version);
+        setValue(initial);
+    }
     return (
         <div className="flex flex-col gap-2 border-b pb-4">
             <div className="flex items-center gap-2">

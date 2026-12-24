@@ -65,8 +65,9 @@ export async function saveCoverageAction(churchId: string, key: ScheduleKey, inp
         const { id, ...schedule } = scheduleParams.parse({ id: churchId, ...key });
         const context = await resolveChurchContext(await requireActor(), { id });
         const changes = saveCoverageSchema(await getTranslations("Validation")).parse(input);
-        await saveCoverage(context, schedule, changes, recordVersionSchema.parse(version));
+        const { updatedAt } = await saveCoverage(context, schedule, changes, recordVersionSchema.parse(version));
         refreshSchedule(context.church.slug, schedule);
+        return { targetOverride: changes.targetOverride, version: updatedAt.toISOString() };
     });
 }
 

@@ -58,10 +58,10 @@ export function CreateChurchDialog({ label, importMaxSizeMb, ...form }: CreateCh
                         <TabsTrigger value="scratch">{t("fromScratch")}</TabsTrigger>
                         <TabsTrigger value="import">{t("fromExport")}</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="scratch" className="pt-4">
+                    <TabsContent value="scratch" keepMounted className="pt-4">
                         <CreateChurchForm {...form} onCreated={() => setOpen(false)} />
                     </TabsContent>
-                    <TabsContent value="import" className="pt-4">
+                    <TabsContent value="import" keepMounted className="pt-4">
                         <ImportChurchForm maxSizeMb={importMaxSizeMb} appUrl={form.appUrl} onStarted={() => setOpen(false)} />
                     </TabsContent>
                 </Tabs>

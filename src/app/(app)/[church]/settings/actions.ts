@@ -24,7 +24,9 @@ import {
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
-// `version` = the Church's updatedAt when the screen loaded: fails with STALE_RESOURCE if someone changed it since.
+// `version` = the Church's updatedAt when the screen loaded: fails with STALE_RESOURCE if someone changed it since. The answer
+// has what the card saved and the new version, for the cards still being filled in beside it.
+const versionOf = ({ updatedAt }: { updatedAt: Date }) => updatedAt.toISOString();
 
 export async function updateChurchSettingsAction(churchId: string, input: ChurchSettingsInput, version: string) {
     return runAction(async () => {
@@ -33,7 +35,8 @@ export async function updateChurchSettingsAction(churchId: string, input: Church
         const church = await updateChurch(actor, churchId, settings, new Date(version));
         // The name shows in the shell and the language may change every page of the Church
         revalidatePath("/", "layout");
-        return church;
+        const { name, country, timeZone, defaultLanguage } = church;
+        return { name, country, timeZone, defaultLanguage, version: versionOf(church) };
     });
 }
 
@@ -43,7 +46,7 @@ export async function changeChurchSlugAction(churchId: string, input: ChurchSlug
         const { slug } = churchSlugSchema(await getTranslations("Validation")).parse(input);
         const church = await updateChurch(actor, churchId, { slug }, new Date(version));
         revalidatePath("/", "layout");
-        return church;
+        return { slug: church.slug, version: versionOf(church) };
     });
 }
 
@@ -55,7 +58,7 @@ export async function updateDataProtectionContactAction(churchId: string, input:
         const church = await updateChurch(actor, churchId, { dataProtectionContact }, new Date(version));
         // Shown on the Home's setup card and in the settings
         revalidatePath("/", "layout");
-        return church;
+        return { contact: church.dataProtectionContact, version: versionOf(church) };
     });
 }
 
@@ -93,8 +96,10 @@ export async function previewRetentionAction(churchId: string, months: unknown) 
 }
 export async function updateRetentionAction(churchId: string, months: unknown, version: string) {
     return runAction(async () => {
-        await updateChurch(await requireActor(), churchId, { retentionMonths: retentionMonthsSchema.parse(months) }, new Date(version));
+        const change = { retentionMonths: retentionMonthsSchema.parse(months) };
+        const church = await updateChurch(await requireActor(), churchId, change, new Date(version));
         revalidatePath("/", "layout");
+        return { months: church.retentionMonths, version: versionOf(church) };
     });
 }
 
@@ -103,7 +108,7 @@ export async function updateConfirmationDeadlineAction(churchId: string, days: u
         const confirmationDeadlineDays = confirmationDeadlineInputSchema(await getTranslations("Validation")).parse(days);
         const church = await updateChurch(await requireActor(), churchId, { confirmationDeadlineDays }, new Date(version));
         revalidatePath("/", "layout");
-        return church;
+        return { days: church.confirmationDeadlineDays, version: versionOf(church) };
     });
 }
 
@@ -112,6 +117,6 @@ export async function updateReminderDaysAction(churchId: string, days: unknown, 
         const reminderDays = reminderDaysInputSchema(await getTranslations("Validation")).parse(days);
         const church = await updateChurch(await requireActor(), churchId, { reminderDays }, new Date(version));
         revalidatePath("/", "layout");
-        return church;
+        return { days: church.reminderDays, version: versionOf(church) };
     });
 }

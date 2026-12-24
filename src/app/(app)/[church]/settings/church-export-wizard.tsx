@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -21,6 +22,7 @@ import {
     exportPasswordFormSchema,
 } from "@/features/church-transfer/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { cn } from "@/lib/utils";
 import { readChurchExportAction, requestChurchExportAction } from "./export-actions";
 
@@ -40,13 +42,13 @@ type ChurchExportWizardProps = {
     onActivity: () => void;
 };
 
-/** Keeps the export being followed in the URL, so that a reload or a shared link comes back to it. */
-function followInUrl(exportId: string | null) {
+/** The settings' address with the export being followed, so that a reload or a shared link comes back to it. */
+function addressFollowing(exportId: string | null) {
     const url = new URL(window.location.href);
     url.searchParams.set("tab", "export");
     if (exportId) url.searchParams.set("export", exportId);
     else url.searchParams.delete("export");
-    window.history.replaceState(null, "", url);
+    return url.pathname + url.search;
 }
 
 /** Exports the Church in three steps: read what goes and acknowledge it, choose the password, follow and download. */
@@ -56,6 +58,18 @@ export function ChurchExportWizard({ churchId, contents, initial, onActivity }: 
     const [acknowledged, setAcknowledged] = useState(false);
     const [current, setCurrent] = useState(initial);
     const content = useRef<HTMLDivElement>(null);
+    const router = useRouter();
+    const address = useSearchParams().get("export");
+    const [opened, setOpened] = useState(address);
+
+    // A link followed from this very page, a Notification's, opens its export once the page has read it
+    if (address !== opened && (address === null || address === initial?.id)) {
+        setOpened(address);
+        if (initial && address !== null && address !== current?.id) {
+            setCurrent(initial);
+            setStep("follow");
+        }
+    }
 
     function go(next: Step) {
         setStep(next);
@@ -65,7 +79,7 @@ export function ChurchExportWizard({ churchId, contents, initial, onActivity }: 
 
     function follow(next: ChurchExport) {
         setCurrent(next);
-        followInUrl(next.id);
+        router.replace(addressFollowing(next.id), { scroll: false });
         go("follow");
         onActivity();
     }
@@ -78,7 +92,7 @@ export function ChurchExportWizard({ churchId, contents, initial, onActivity }: 
     function startOver() {
         setCurrent(null);
         setAcknowledged(false);
-        followInUrl(null);
+        router.replace(addressFollowing(null), { scroll: false });
         go("read");
     }
 
@@ -195,7 +209,9 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
     const call = useServerAction();
     const schema = useMemo(() => exportPasswordFormSchema(tValidation), [tValidation]);
     const form = useForm<ExportPasswordForm>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
-    const { isSubmitting } = form.formState;
+    const { isSubmitting, isDirty } = form.formState;
+    // Another tab keeps the passwords; the link of another export would take their place
+    const { question } = useUnsavedChanges(isDirty);
 
     async function onSubmit({ password }: ExportPasswordForm) {
         const result = await call(requestChurchExportAction, churchId, { acknowledged: true, password });
@@ -232,6 +248,7 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
                     </PendingButton>
                 </div>
             </FieldGroup>
+            {question}
         </form>
     );
 }

@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { currencyCode, exchangeRate } from "@/features/assistant/schemas";
 
 type Column = "code" | "rate";
-type Row = { id: number; code: string; rate: string };
+export type RateRow = { id: number; code: string; rate: string };
 type Refusal = { row: number; column: Column; reason: "rateCodeInvalid" | "rateDuplicate" | "rateInvalid" };
 
 /** A rate as typed, with a decimal comma or point and no thousands separator; undefined when it is anything else. */
@@ -19,7 +19,7 @@ const rateOf = (typed: string) => {
 };
 
 /** Reads every row, or says which fields can't be understood: nothing typed is ever dropped. */
-function readRows(rows: Row[]) {
+function readRows(rows: RateRow[]) {
     const rates: Record<string, number> = {};
     const refusals: Refusal[] = [];
     for (const row of rows) {
@@ -35,18 +35,18 @@ function readRows(rows: Row[]) {
     return { rates, refusals };
 }
 
-/** The exchange rates being edited, one row per currency. `read` gives them, or null after marking what is refused. */
-export function useExchangeRates(saved: Record<string, number>) {
-    const format = useFormatter();
+/** The rows of the rates kept, in their order. */
+export const rateRows = (kept: Record<string, number>, format: ReturnType<typeof useFormatter>): RateRow[] =>
+    Object.entries(kept).map(([code, rate], index) => ({
+        id: index,
+        code,
+        // As the person writes it, whole: neither grouped nor rounded, so saving it back changes nothing
+        rate: format.number(rate, { useGrouping: false, maximumFractionDigits: 20 }),
+    }));
+
+/** Edits the exchange rates, one row per currency, which its form holds. `read` gives them, or null after marking what is refused. */
+export function useExchangeRates(rows: RateRow[], setRows: (rows: RateRow[]) => void) {
     const id = useId();
-    const [rows, setRows] = useState<Row[]>(() =>
-        Object.entries(saved).map(([code, rate], index) => ({
-            id: index,
-            code,
-            // As the person writes it, whole: neither grouped nor rounded, so saving it back changes nothing
-            rate: format.number(rate, { useGrouping: false, maximumFractionDigits: 20 }),
-        })),
-    );
     const [refusals, setRefusals] = useState<Refusal[]>([]);
     const fieldId = (row: number, column: Column) => `${id}-${column}-${row}`;
     const addId = `${id}-add`;
@@ -61,7 +61,7 @@ export function useExchangeRates(saved: Record<string, number>) {
         return null;
     }
     function change(row: number, column: Column, value: string) {
-        setRows((current) => current.map((item) => (item.id === row ? { ...item, [column]: value } : item)));
+        setRows(rows.map((item) => (item.id === row ? { ...item, [column]: value } : item)));
         // Correcting either of two equal codes settles both
         setRefusals((current) =>
             current.filter(
@@ -75,7 +75,7 @@ export function useExchangeRates(saved: Record<string, number>) {
         focus(fieldId(row, "code"));
     }
     function remove(row: number) {
-        setRows((current) => current.filter((item) => item.id !== row));
+        setRows(rows.filter((item) => item.id !== row));
         setRefusals((current) => current.filter((item) => item.row !== row && item.reason !== "rateDuplicate"));
         focus(addId);
     }
@@ -85,7 +85,7 @@ export function useExchangeRates(saved: Record<string, number>) {
 export function ExchangeRates({ rows, refusals, fieldId, addId, change, add, remove }: ReturnType<typeof useExchangeRates>["fields"]) {
     const t = useTranslations("AssistantBudget");
     const hintId = `${addId}-hint`;
-    function entry(row: Row, column: Column) {
+    function entry(row: RateRow, column: Column) {
         const id = fieldId(row.id, column);
         const refusal = refusals.find((item) => item.row === row.id && item.column === column);
         return (

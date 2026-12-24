@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -14,8 +13,9 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CONFIRMATION_DEADLINE_MAX_DAYS, confirmationDeadlineInputSchema } from "@/features/churches/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { updateConfirmationDeadlineAction } from "./actions";
 
 const DEFAULT_DEADLINE_DAYS = 2;
@@ -45,6 +45,8 @@ const deadlineFormSchema = (t: ReturnType<typeof useTranslations<"Validation">>)
             }
         });
 
+const valuesOf = (days: number | null): FormValues => ({ enabled: days !== null, days: days ?? DEFAULT_DEADLINE_DAYS });
+
 export function ChurchConfirmationDeadlineSettings({
     churchId,
     version,
@@ -59,20 +61,22 @@ export function ChurchConfirmationDeadlineSettings({
     const t = useTranslations("ChurchSettings");
     const validation = useTranslations("Validation");
     const call = useServerAction();
-    const router = useRouter();
     const form = useForm<FormValues>({
         resolver: zodResolver(deadlineFormSchema(validation)),
-        defaultValues: { enabled: initial !== null, days: initial ?? DEFAULT_DEADLINE_DAYS },
+        defaultValues: valuesOf(initial),
     });
     const enabled = useWatch({ control: form.control, name: "enabled" });
     const days = useWatch({ control: form.control, name: "days" });
     const isDirty = (enabled ? days : null) !== initial;
 
+    const page = usePageForm(form, { id: churchId, values: valuesOf(initial), version }, { focus: "enabled", dirty: isDirty });
+
     async function submit(values: FormValues) {
-        const result = await call(updateConfirmationDeadlineAction, churchId, values.enabled ? values.days : null, version);
-        if (!result.ok) return applyRefusal(form, result);
-        toast.success(t("confirmationDeadlineSaved"));
-        router.refresh();
+        const result = await page.save(
+            (version) => call(updateConfirmationDeadlineAction, churchId, values.enabled ? values.days : null, version),
+            ({ days, version }) => ({ values: valuesOf(days), version }),
+        );
+        if (result.ok) toast.success(t("confirmationDeadlineSaved"));
     }
 
     return (
@@ -92,8 +96,8 @@ export function ChurchConfirmationDeadlineSettings({
                                     <Checkbox
                                         id="confirmation-deadline-enabled"
                                         aria-labelledby="confirmation-deadline-enabled-label"
+                                        ref={field.ref}
                                         checked={field.value}
-                                        disabled={form.formState.isSubmitting}
                                         onCheckedChange={(checked) => {
                                             const next = checked === true;
                                             field.onChange(next);
@@ -138,7 +142,7 @@ export function ChurchConfirmationDeadlineSettings({
                             />
                         )}
                         <p className="text-sm text-muted-foreground">{t("confirmationDeadlineHint")}</p>
-                        <ActionFailure failure={failureOf(form)} />
+                        <ActionFailure failure={failureOf(form)} current={page.current} />
                         <div>
                             <PendingButton
                                 type="submit"
@@ -148,6 +152,7 @@ export function ChurchConfirmationDeadlineSettings({
                                 {t("confirmationDeadlineSave")}
                             </PendingButton>
                         </div>
+                        {page.question}
                     </form>
                 ) : (
                     <div className="space-y-2 text-sm">

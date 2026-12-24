@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -12,8 +11,9 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { REMINDER_DAYS_MAX, REMINDER_DAYS_MAX_COUNT, reminderDaysInputSchema } from "@/features/churches/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { updateReminderDaysAction } from "./actions";
 
 const SLOTS = Array.from({ length: REMINDER_DAYS_MAX_COUNT }, (_, index) => index);
@@ -22,6 +22,8 @@ type FormValues = { days: string[] };
 
 /** The days entered (blank slots left out), as numbers. */
 const enteredDays = (days: readonly string[]) => days.filter((value) => value.trim() !== "").map(Number);
+
+const valuesOf = (days: readonly number[]): FormValues => ({ days: SLOTS.map((index) => days[index]?.toString() ?? "") });
 
 const reminderFormSchema = (t: ReturnType<typeof useTranslations<"Validation">>) =>
     z.object({ days: z.array(z.string()) }).superRefine(({ days }, ctx) => {
@@ -45,10 +47,9 @@ export function ChurchReminderSettings({
     const t = useTranslations("ChurchSettings");
     const validation = useTranslations("Validation");
     const call = useServerAction();
-    const router = useRouter();
     const form = useForm<FormValues>({
         resolver: zodResolver(reminderFormSchema(validation)),
-        defaultValues: { days: SLOTS.map((index) => (initial[index] === undefined ? "" : String(initial[index]))) },
+        defaultValues: valuesOf(initial),
     });
     const days = useWatch({ control: form.control, name: "days" });
     const isDirty =
@@ -60,11 +61,14 @@ export function ChurchReminderSettings({
     const message = form.formState.errors.days?.root?.message ?? form.formState.errors.days?.message;
     const error = message ? { message } : undefined;
 
+    const page = usePageForm(form, { id: churchId, values: valuesOf(initial), version }, { focus: "days.0", dirty: isDirty });
+
     async function submit(values: FormValues) {
-        const result = await call(updateReminderDaysAction, churchId, enteredDays(values.days), version);
-        if (!result.ok) return applyRefusal(form, result);
-        toast.success(t("reminderDaysSaved"));
-        router.refresh();
+        const result = await page.save(
+            (version) => call(updateReminderDaysAction, churchId, enteredDays(values.days), version),
+            ({ days, version }) => ({ values: valuesOf(days), version }),
+        );
+        if (result.ok) toast.success(t("reminderDaysSaved"));
     }
 
     return (
@@ -111,12 +115,13 @@ export function ChurchReminderSettings({
                         <p id="reminder-days-hint" className="text-sm text-muted-foreground">
                             {t("reminderDaysHint")}
                         </p>
-                        <ActionFailure failure={failureOf(form)} />
+                        <ActionFailure failure={failureOf(form)} current={page.current} />
                         <div>
                             <PendingButton type="submit" pending={pending} pendingLabel={t("saving")} disabled={!isDirty}>
                                 {t("reminderDaysSave")}
                             </PendingButton>
                         </div>
+                        {page.question}
                     </form>
                 ) : (
                     <div className="space-y-2 text-sm">

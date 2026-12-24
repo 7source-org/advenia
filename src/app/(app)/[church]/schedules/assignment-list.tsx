@@ -116,7 +116,7 @@ export async function AssignmentList({
                             )}
                             {assignment.canManage && (
                                 <AssignmentControls
-                                    key={`${controls.version}:${destinations.map(({ positionId }) => positionId).join(",")}`}
+                                    key={destinations.map(({ positionId }) => positionId).join(",")}
                                     {...controls}
                                     assignment={assignment}
                                     destinations={destinations}

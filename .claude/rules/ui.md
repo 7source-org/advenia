@@ -118,6 +118,15 @@ paths:
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.
+- What goes into the address, so that a reload or a link shows the same:
+    - **In**: filters, order, page, month, the tab of a page or of a Person, the open record by its id alone, the Swap composer
+      (`?new=1`), the pages of the Knowledge categories and history.
+    - **Never**: typed text, searches for people, reasons and other personal data; a dialog that creates, edits or confirms; the
+      assistant's popup; menus.
+    - Opening a record, a page or a month adds to the history, so Back undoes it. Filters, order and tabs replace the address.
+    - The tabs of a page are `AddressTabs` (`src/components/address-tabs.tsx`, `?tab=`, none for the first). A `TabsContent` with a
+      form is `keepMounted`: another tab loses nothing typed. The address changes with `router.replace`, never with
+      `history.replaceState`, after which Next.js can load the whole page again when a Server Action ends.
 - A name or e-mail typed to find someone never goes into an address: the text stays in client state and a Server Action
   answers with only the fields shown (`PeopleList`, `src/app/(app)/[church]/people/people-list.tsx`). Pages leave `search`
   out of the query they read. Rows sent to a table name each field (`people-page.ts`), never spread a record, and a
@@ -198,11 +207,13 @@ paths:
       ("Load the current version", a button that navigates with `router.push`) goes through `ask(() => …)`.
       A form the page keeps mounted passes `staysOnPage: true`: links that change only the query (a filter, a tab, a list beside it)
       lose nothing and do not ask.
-    - A form on a page is never keyed by its record's version: `usePageRecord` (`src/hooks/use-page-record.ts`) shows a refresh in the
-      untouched fields, keeps the edited ones and gives the version to send. Its action returns the new version and what was kept.
+    - A form on a page is never keyed by its record's version (architecture test). It uses `usePageForm` (`src/hooks/use-page-form.ts`):
+      a refresh shows in the untouched fields and keeps the edited ones, `save` sends the right version and applies the answer. Its
+      action returns the new version and what was kept. Cards that edit the same record pass its `id`, so that saving one is no
+      conflict for the others. The fields are `Controller`s. A form kept in a state, not in React Hook Form, uses `usePageRecord`.
     - A version refusal keeps the text and offers "Load the current version", which asks first. `FormDialogFooter` does it by itself: the
       form's record must come from the page's props, not from a copy its parent took on opening. On a page:
-      `<ActionFailure failure={failureOf(form)} current={{ load: () => ask(page.load), loading: page.loading }} />`.
+      `<ActionFailure failure={failureOf(form)} current={page.current} />`, with `{page.question}` always rendered.
     - `dirty` compares with what the form opened with, so a letter typed and deleted is no change: `formState.isDirty` when every field is a plain
       value changed by the person; with `setValue`, or a list whose order says nothing, compare the values (`sameServiceForm`).
     - **The browser's Back does not ask**: Next.js has no reliable way to block it. The limit is accepted. Filters and searches do not

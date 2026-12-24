@@ -61,7 +61,6 @@ export default async function Page({
                 <h1 className="type-title">{t("churchTitle")}</h1>
                 <p>{t("rules")}</p>
                 <IdentityForm
-                    key={+updatedAt}
                     churchId={context.church.id}
                     initial={initial}
                     version={updatedAt.toISOString()}
@@ -105,21 +104,18 @@ export default async function Page({
                     </CardContent>
                 </Card>
                 <ChurchBudget
-                    key={"budget" + +updatedAt}
                     churchId={context.church.id}
                     values={initial.budget}
                     instance={instanceBudget}
                     version={updatedAt.toISOString()}
                 />
                 <ConfirmationPolicies
-                    key={"policies" + +updatedAt}
                     churchId={context.church.id}
                     policies={policies}
                     minutes={confirmationMinutes}
                     version={updatedAt.toISOString()}
                 />
                 <ChurchRetention
-                    key={"retention" + +updatedAt}
                     churchId={context.church.id}
                     values={retention}
                     instance={instanceRetention}
@@ -132,7 +128,6 @@ export default async function Page({
                     ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
                 />
                 <ChurchSafeguards
-                    key={"safeguards" + +updatedAt}
                     churchId={context.church.id}
                     values={initial.safeguards}
                     instance={instanceSafeguards}

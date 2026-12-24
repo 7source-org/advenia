@@ -1,40 +1,41 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
+import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
-import { Button } from "@/components/ui/button";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import type { ChannelPreferences } from "@/features/preferences/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
+import { failureOf } from "@/lib/form-refusal";
 import { savePreferencesAction } from "./actions";
 
 export function NotificationChannelsForm({ preferences }: { preferences: ChannelPreferences }) {
     const t = useTranslations("WhatsApp");
+    const common = useTranslations("Common");
     const call = useServerAction();
-    const [saved, setSaved] = useState(preferences);
-    const [values, setValues] = useState(preferences);
-    const [pending, startTransition] = useTransition();
-    const changed = values.receiveEmail !== saved.receiveEmail || values.receiveWhatsApp !== saved.receiveWhatsApp;
+    const form = useForm<ChannelPreferences>({ defaultValues: preferences });
+    const page = usePageForm(form, { values: preferences, version: undefined }, { focus: "receiveEmail" });
+    const { isDirty, isSubmitting, dirtyFields } = form.formState;
 
-    function save() {
-        startTransition(async () => {
-            const result = await call(savePreferencesAction, {
-                ...(values.receiveEmail !== saved.receiveEmail && { receiveEmail: values.receiveEmail }),
-                ...(values.receiveWhatsApp !== saved.receiveWhatsApp && { receiveWhatsApp: values.receiveWhatsApp }),
-            });
-            if (!result.ok) {
-                toastFailure(result);
-                return;
-            }
-            const { receiveEmail = values.receiveEmail, receiveWhatsApp = values.receiveWhatsApp } = result.data;
-            setSaved({ receiveEmail, receiveWhatsApp });
-            setValues({ receiveEmail, receiveWhatsApp });
-            toast.success(t("channelsSaved"));
-        });
+    async function save(values: ChannelPreferences) {
+        const result = await page.save(
+            // Only what was changed here: the other channel may have been changed on another device
+            () =>
+                call(savePreferencesAction, {
+                    ...(dirtyFields.receiveEmail && { receiveEmail: values.receiveEmail }),
+                    ...(dirtyFields.receiveWhatsApp && { receiveWhatsApp: values.receiveWhatsApp }),
+                }),
+            ({ receiveEmail = values.receiveEmail, receiveWhatsApp = values.receiveWhatsApp }) => ({
+                values: { receiveEmail, receiveWhatsApp },
+                version: undefined,
+            }),
+        );
+        if (result.ok) toast.success(t("channelsSaved"));
     }
 
     return (
@@ -43,27 +44,38 @@ export function NotificationChannelsForm({ preferences }: { preferences: Channel
                 <CardTitle>{t("channels")}</CardTitle>
             </CardHeader>
             <CardContent>
-                <FieldGroup>
-                    {(["receiveEmail", "receiveWhatsApp"] as const).map((channel) => (
-                        <Field key={channel} orientation="horizontal">
-                            <Checkbox
-                                id={channel}
-                                aria-labelledby={channel + "-label"}
-                                checked={values[channel]}
-                                disabled={pending}
-                                onCheckedChange={(checked) => setValues((current) => ({ ...current, [channel]: checked === true }))}
+                <form method="post" onSubmit={form.handleSubmit(save)} noValidate>
+                    <FieldGroup>
+                        {(["receiveEmail", "receiveWhatsApp"] as const).map((channel) => (
+                            <Controller
+                                key={channel}
+                                name={channel}
+                                control={form.control}
+                                render={({ field }) => (
+                                    <Field orientation="horizontal">
+                                        <Checkbox
+                                            ref={field.ref}
+                                            id={channel}
+                                            aria-labelledby={channel + "-label"}
+                                            checked={field.value}
+                                            onCheckedChange={(checked) => field.onChange(checked === true)}
+                                        />
+                                        <FieldLabel id={channel + "-label"} htmlFor={channel}>
+                                            {t(channel)}
+                                        </FieldLabel>
+                                    </Field>
+                                )}
                             />
-                            <FieldLabel id={channel + "-label"} htmlFor={channel}>
-                                {t(channel)}
-                            </FieldLabel>
+                        ))}
+                        <ActionFailure failure={failureOf(form)} />
+                        <Field orientation="horizontal">
+                            <PendingButton type="submit" pending={isSubmitting} pendingLabel={common("saving")} disabled={!isDirty}>
+                                {t("save")}
+                            </PendingButton>
                         </Field>
-                    ))}
-                    <Field orientation="horizontal">
-                        <Button disabled={!changed || pending} onClick={save}>
-                            {t("save")}
-                        </Button>
-                    </Field>
-                </FieldGroup>
+                    </FieldGroup>
+                </form>
+                {page.question}
             </CardContent>
         </Card>
     );

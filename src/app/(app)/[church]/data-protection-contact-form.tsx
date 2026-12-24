@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -12,9 +11,10 @@ import { PendingButton } from "@/components/pending-button";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type DataProtectionContact, type DataProtectionContactInput, dataProtectionContactInputSchema } from "@/features/privacy/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatPhone } from "@/lib/phone";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { updateDataProtectionContactAction } from "./settings/actions";
 
 export type ContactFormProps = {
@@ -31,30 +31,32 @@ export type ContactFormProps = {
     secondaryAction?: React.ReactNode;
 };
 
+const valuesOf = (contact: DataProtectionContact | null, country: string): DataProtectionContactInput => ({
+    name: contact?.name ?? "",
+    email: contact?.email ?? "",
+    phone: contact?.phone ? formatPhone(contact.phone, country) : "",
+});
+
 /** The Data protection contact's form: a name (a person or a role), an e-mail and an optional phone. */
 export function DataProtectionContactForm({ churchId, country, version, initial, idPrefix, onSaved, secondaryAction }: ContactFormProps) {
     const t = useTranslations("Privacy");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
-    const router = useRouter();
     const schema = useMemo(() => dataProtectionContactInputSchema(tValidation), [tValidation]);
     const form = useForm<DataProtectionContactInput>({
         resolver: zodResolver(schema),
-        defaultValues: {
-            name: initial?.name ?? "",
-            email: initial?.email ?? "",
-            phone: initial?.phone ? formatPhone(initial.phone, country) : "",
-        },
+        defaultValues: valuesOf(initial, country),
     });
+    const page = usePageForm(form, { id: churchId, values: valuesOf(initial, country), version }, { focus: "name" });
 
     async function onSubmit(values: DataProtectionContactInput) {
-        const result = await call(updateDataProtectionContactAction, churchId, values, version);
-        if (!result.ok) return applyRefusal(form, result);
+        const result = await page.save(
+            (version) => call(updateDataProtectionContactAction, churchId, values, version),
+            ({ contact, version }) => ({ values: valuesOf(contact, country), version }),
+        );
+        if (!result.ok) return;
         toast.success(t("contactSaved"));
-        form.reset(values);
         onSaved?.();
-        // A new version of the Church, and the setup card's step done
-        router.refresh();
     }
 
     return (
@@ -117,13 +119,14 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
                     )}
                 />
             </FieldGroup>
-            <ActionFailure failure={failureOf(form)} />
+            <ActionFailure failure={failureOf(form)} current={page.current} />
             <div className="flex flex-wrap justify-end gap-2">
                 {secondaryAction}
                 <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("contactSaving")}>
                     {t("contactSave")}
                 </PendingButton>
             </div>
+            {page.question}
         </form>
     );
 }

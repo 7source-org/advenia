@@ -15,8 +15,8 @@
             "size": 290432
         },
         "/[church]/assistant": {
-            "size": 422143,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 427514,
+            "reason": "Cards that keep what is typed while another of the same record is saved (usePageForm). About 4 KB of the growth came with earlier changes"
         },
         "/[church]/assistant/usage": {
             "size": 291881
@@ -91,8 +91,8 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/settings": {
-            "size": 450528,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 456558,
+            "reason": "Cards that keep what is typed while another of the same record is saved (usePageForm). About 4 KB of the growth came with earlier changes"
         },
         "/[church]/swaps": {
             "size": 310241,

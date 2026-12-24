@@ -16,8 +16,9 @@ import { Input } from "@/components/ui/input";
 import { UserAvatar } from "@/components/user-avatar";
 import { AVATAR_MAX_BYTES, AVATAR_MAX_SIZE_MB, AVATAR_TYPES } from "@/features/avatars/schemas";
 import { type MyProfile, type ProfileFormValues, profileFormSchema, toUpdateProfileInput } from "@/features/persons/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { formatPhone } from "@/lib/phone";
 import { removeAvatarAction, saveProfileAction, uploadAvatarAction } from "./actions";
 import { EmailChangeDialog } from "./email-change-dialog";
@@ -44,16 +45,18 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
     const schema = useMemo(() => profileFormSchema(tValidation), [tValidation]);
-    const form = useForm<ProfileFormValues>({ resolver: zodResolver(schema), values: valuesOf(profile) });
+    const form = useForm<ProfileFormValues>({ resolver: zodResolver(schema), defaultValues: valuesOf(profile) });
+    const page = usePageForm(form, { values: valuesOf(profile), version: undefined }, { focus: "name", fieldOfCode });
     const router = useRouter();
 
     async function save(values: ProfileFormValues) {
-        const result = await call(saveProfileAction, toUpdateProfileInput(values));
-        if (result.ok) {
-            toast.success(t("profileSaved"));
-            return router.refresh();
-        }
-        applyRefusal(form, result, fieldOfCode);
+        const result = await page.save(
+            () => call(saveProfileAction, toUpdateProfileInput(values)),
+            ({ phone, birthDate }) => ({ values: valuesOf({ ...profile, name: values.name, phone, birthDate }), version: undefined }),
+        );
+        if (!result.ok) return;
+        toast.success(t("profileSaved"));
+        router.refresh();
     }
 
     return (
@@ -121,6 +124,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
                         </PendingButton>
                     </div>
                 </form>
+                {page.question}
                 <EmailChangeDialog email={profile.email} error={emailChangeError} />
             </CardContent>
         </Card>

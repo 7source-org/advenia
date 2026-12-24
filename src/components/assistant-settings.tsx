@@ -2,7 +2,7 @@
 import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
-import { useAssistantSave } from "@/components/use-assistant-save";
+import { useAssistantSave, useChurchAssistantSave } from "@/components/use-assistant-save";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -31,13 +31,29 @@ import {
 import { BudgetForm } from "@/components/assistant/budget-form";
 import { SafeguardsForm } from "@/components/assistant/safeguards-form";
 import { RetentionForm } from "@/components/assistant/retention-form";
+import { keptBy } from "@/components/assistant/settings-card";
 import type { Paginated } from "@/lib/api/pagination";
 import { authClient } from "@/lib/auth/client";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { usePageForm } from "@/hooks/use-page-form";
 import type { ConfirmResult } from "@/hooks/use-confirm";
 
 type Access = z.infer<typeof assistantAccessSchema>;
+/** The fields of the first card; the others of the record are of the cards below it */
+type IdentityFields = Pick<Identity, "enabled" | "knowledge" | "name" | "greeting" | "tone" | "instructions" | "information" | "support">;
+
+const identityFields = ({ enabled, knowledge, name, greeting, tone, instructions, information, support }: IdentityFields) => ({
+    enabled,
+    knowledge,
+    name,
+    greeting,
+    tone,
+    instructions,
+    information,
+    support,
+});
+
 export function IdentityForm({
     churchId,
     initial,
@@ -55,12 +71,21 @@ export function IdentityForm({
     const t = useTranslations("Assistant");
     const errors = useTranslations("Errors");
     const validation = useTranslations("Validation");
-    const { send } = useAssistantSave();
-    const router = useRouter();
-    const form = useForm({ resolver: zodResolver(assistantIdentityForm(validation)), defaultValues: initial });
-    async function submit(input: Partial<Identity>) {
-        const result = await send("/api/v1/churches/" + churchId + "/assistant", version, input, () => router.refresh());
-        if (!result.ok) applyRefusal(form, result, { AI_EMBEDDING_REQUIRED: "knowledge", AI_VECTOR_REQUIRED: "knowledge" });
+    const save = useChurchAssistantSave(churchId);
+    const form = useForm<IdentityFields>({
+        resolver: zodResolver(assistantIdentityForm(validation)),
+        defaultValues: identityFields(initial),
+    });
+    const page = usePageForm(
+        form,
+        { id: churchId, values: identityFields(initial), version },
+        { focus: "name", fieldOfCode: { AI_EMBEDDING_REQUIRED: "knowledge", AI_VECTOR_REQUIRED: "knowledge" } },
+    );
+    async function submit(input: IdentityFields) {
+        await page.save(
+            (version) => save(input, version),
+            (saved) => ({ values: identityFields(saved), version: saved.updatedAt }),
+        );
     }
     const checkbox = (name: "enabled" | "knowledge", label: string, disabled: boolean) => (
         <Controller
@@ -117,86 +142,57 @@ export function IdentityForm({
                             }}
                         />
                     ))}
-                    <ActionFailure failure={failureOf(form)} />
+                    <ActionFailure failure={failureOf(form)} current={page.current} />
                     <PendingButton type="submit" pending={form.formState.isSubmitting} className="hover:bg-primary hover:underline">
                         {t("save")}
                     </PendingButton>
                 </form>
+                {page.question}
             </CardContent>
         </Card>
     );
 }
 
+type ChurchCardProps<T> = { churchId: string; values: Partial<T>; instance: T; version: string };
+
 /** A Church's own monthly limits, never above the Instance's caps. */
-export function ChurchBudget({
-    churchId,
-    values,
-    instance,
-    version,
-}: {
-    churchId: string;
-    values: Partial<Budget>;
-    instance: Budget;
-    version: string;
-}) {
-    const { busy, save } = useAssistantSave();
-    const router = useRouter();
+export function ChurchBudget({ churchId, values, instance, version }: ChurchCardProps<Budget>) {
+    const save = useChurchAssistantSave(churchId);
     return (
         <BudgetForm
-            values={values}
+            id={churchId}
+            values={{ limits: values }}
+            version={version}
             instance={instance}
-            busy={busy}
-            onSave={({ limits }) =>
-                save("/api/v1/churches/" + churchId + "/assistant", version, { budget: limits }, () => router.refresh())
-            }
+            onSave={async ({ limits }, version) => keptBy(await save({ budget: limits }, version), (saved) => ({ limits: saved.budget }))}
         />
     );
 }
 
 /** A Church's own safeguards, lower than the Instance's ceilings. */
-export function ChurchSafeguards({
-    churchId,
-    values,
-    instance,
-    version,
-}: {
-    churchId: string;
-    values: Partial<Safeguards>;
-    instance: Safeguards;
-    version: string;
-}) {
-    const { busy, save } = useAssistantSave();
-    const router = useRouter();
+export function ChurchSafeguards({ churchId, values, instance, version }: ChurchCardProps<Safeguards>) {
+    const save = useChurchAssistantSave(churchId);
     return (
         <SafeguardsForm
+            id={churchId}
             values={values}
+            version={version}
             instance={instance}
-            busy={busy}
-            onSave={(safeguards) => save("/api/v1/churches/" + churchId + "/assistant", version, { safeguards }, () => router.refresh())}
+            onSave={async (safeguards, version) => keptBy(await save({ safeguards }, version), (saved) => saved.safeguards)}
         />
     );
 }
 
 /** A Church's shorter retention of assistant messages and summaries. */
-export function ChurchRetention({
-    churchId,
-    values,
-    instance,
-    version,
-}: {
-    churchId: string;
-    values: Partial<Retention>;
-    instance: Retention;
-    version: string;
-}) {
-    const { busy, save } = useAssistantSave();
-    const router = useRouter();
+export function ChurchRetention({ churchId, values, instance, version }: ChurchCardProps<Retention>) {
+    const save = useChurchAssistantSave(churchId);
     return (
         <RetentionForm
+            id={churchId}
             values={values}
+            version={version}
             instance={instance}
-            busy={busy}
-            onSave={(retention) => save("/api/v1/churches/" + churchId + "/assistant", version, { retention }, () => router.refresh())}
+            onSave={async (retention, version) => keptBy(await save({ retention }, version), (saved) => saved.retention)}
         />
     );
 }

@@ -46,7 +46,8 @@ export function EvolutionSettingsForm({ initial }: { initial: Settings }) {
             if (!result.ok) return applyRefusal(form, result);
             const saved = evolutionSettingsSchema.parse(result.data);
             setSettings(saved);
-            reset({ enabled: saved.enabled, serverUrl: saved.serverUrl, apiKey: undefined });
+            // An empty text empties the field; `undefined` would leave the saved key in it
+            reset({ enabled: saved.enabled, serverUrl: saved.serverUrl, apiKey: "" });
             toast.success(t("saved"));
         });
     });
@@ -57,7 +58,7 @@ export function EvolutionSettingsForm({ initial }: { initial: Settings }) {
                 <CardTitle>{t("evolution")}</CardTitle>
             </CardHeader>
             <CardContent>
-                <form method="post" onSubmit={submit} key={settings.updatedAt}>
+                <form method="post" onSubmit={submit}>
                     <FieldGroup>
                         <Field data-invalid={!!errors.serverUrl}>
                             <FieldLabel htmlFor="evolution-url">{t("serverUrl")}</FieldLabel>

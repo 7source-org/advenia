@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AddressTabs } from "@/components/address-tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listChurchExportsQuery } from "@/features/church-transfer/schemas";
 import { getChurchExport, getChurchExportContents, listChurchExports } from "@/features/church-transfer/service";
@@ -26,8 +27,8 @@ import { ChurchReminderSettings } from "./church-reminder-settings";
 
 type ChurchSettingsPageProps = {
     params: Promise<{ church: string }>;
-    /** `tab` opens on one of the administrators' tabs; `export` names the Church export the Export tab follows */
-    searchParams: Promise<{ tab?: string | string[]; export?: string | string[] }>;
+    /** `export` names the Church export the Export tab follows; `tab` is read by `AddressTabs` */
+    searchParams: Promise<{ export?: string | string[] }>;
 };
 
 /** The export the URL names; one that isn't this Church's is as if none were named. */
@@ -56,7 +57,7 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
     const t = await getTranslations("ChurchSettings");
     const { church } = context;
     const canExport = can(context, "church:export");
-    const { tab, export: exportId } = await searchParams;
+    const { export: exportId } = await searchParams;
     const [draft, whatsapp, exportContents, currentExport, exports, tabs, tExport] = await Promise.all([
         canEdit ? getNoticeDraft(context) : null,
         canEdit ? getChurchWhatsAppSettings(context, { observe: false }) : null,
@@ -87,19 +88,12 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
                 canEdit={canEdit}
             />
             <ChurchConfirmationDeadlineSettings
-                key={`${settings.version}:${church.confirmationDeadlineDays ?? "off"}`}
                 churchId={church.id}
                 version={settings.version}
                 initial={church.confirmationDeadlineDays}
                 canEdit={canEdit}
             />
-            <ChurchReminderSettings
-                key={`${settings.version}:${church.reminderDays.join(",")}`}
-                churchId={church.id}
-                version={settings.version}
-                initial={church.reminderDays}
-                canEdit={canEdit}
-            />
+            <ChurchReminderSettings churchId={church.id} version={settings.version} initial={church.reminderDays} canEdit={canEdit} />
             {draft && <RetentionMismatch mismatch={draft.retentionMismatch} slug={church.slug} />}
             <ChurchPrivacySettings
                 churchId={church.id}
@@ -121,16 +115,15 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
                 <p className="text-muted-foreground">{t("description", { name: church.name })}</p>
             </div>
             {whatsapp ? (
-                // Keyed by the URL: the link of a Notification opens its export from this very page too
-                <Tabs
-                    key={`${String(tab)}:${currentExport?.id}`}
-                    defaultValue={tab === "whatsapp" || (tab === "export" && canExport) ? tab : "general"}>
+                <AddressTabs tabs={["general", "whatsapp", ...(exportContents ? ["export"] : [])]}>
                     <TabsList aria-label={t("title")} variant="line">
                         <TabsTrigger value="general">{tabs("generalTab")}</TabsTrigger>
                         <TabsTrigger value="whatsapp">{tabs("tab")}</TabsTrigger>
                         {exportContents && <TabsTrigger value="export">{tExport("tab")}</TabsTrigger>}
                     </TabsList>
-                    <TabsContent value="general">{general}</TabsContent>
+                    <TabsContent value="general" keepMounted>
+                        {general}
+                    </TabsContent>
                     <TabsContent value="whatsapp" keepMounted>
                         <ChurchWhatsAppSettings
                             churchId={church.id}
@@ -142,7 +135,7 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
                             <ChurchExports churchId={church.id} contents={exportContents} followed={currentExport} initial={exports} />
                         </TabsContent>
                     )}
-                </Tabs>
+                </AddressTabs>
             ) : (
                 general
             )}

@@ -1,27 +1,44 @@
 "use client";
 import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Controller, useForm } from "react-hook-form";
 import type { KnowledgeIndexStatus, KnowledgeQuota } from "@/features/assistant/schemas";
+import { ActionFailure } from "@/components/action-failure";
+import type { SettingsCard } from "@/components/assistant/settings-card";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { ConfirmResult } from "@/hooks/use-confirm";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { usePageForm } from "@/hooks/use-page-form";
+import { failureOf } from "@/lib/form-refusal";
 
 const quotaKeys = ["documents", "totalMegabytes", "fileMegabytes", "embeddingTokens"] as const;
 
+type Entered = Record<(typeof quotaKeys)[number], string>;
+
+const enteredFrom = (quota: KnowledgeQuota) => Object.fromEntries(quotaKeys.map((key) => [key, quota[key]?.toString() ?? ""])) as Entered;
+
 /** The knowledge every Church may keep: sources, document megabytes and monthly embedding tokens (empty: no limit). */
-export function KnowledgeQuotaForm({
-    values,
-    busy,
-    onSave,
-}: {
-    values: KnowledgeQuota;
-    busy: boolean;
-    onSave: (quota: KnowledgeQuota) => void;
-}) {
+export function KnowledgeQuotaForm(card: SettingsCard<KnowledgeQuota>) {
     const t = useTranslations("AI");
+    const form = useForm<Entered>({ defaultValues: enteredFrom(card.values) });
+    const page = usePageForm(form, { ...card, values: enteredFrom(card.values) }, { focus: "documents" });
+
+    async function submit(entered: Entered) {
+        const read = (key: keyof Entered) => {
+            const value = entered[key].trim().replace(",", ".");
+            return value ? Number(value) : null;
+        };
+        const quota = Object.fromEntries(quotaKeys.map((key) => [key, read(key)])) as KnowledgeQuota;
+        await page.save(
+            (version) => card.onSave(quota, version),
+            ({ values, version }) => ({ values: enteredFrom(values), version }),
+        );
+    }
+
     return (
         <Card>
             <CardHeader>
@@ -31,40 +48,36 @@ export function KnowledgeQuotaForm({
                 <CardDescription>{t("knowledgeQuotaHelp")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form
-                    method="post"
-                    className="grid gap-4 sm:grid-cols-2"
-                    onSubmit={(event) => {
-                        event.preventDefault();
-                        const data = new FormData(event.currentTarget);
-                        const read = (key: (typeof quotaKeys)[number]) => {
-                            const value = String(data.get(key) ?? "")
-                                .trim()
-                                .replace(",", ".");
-                            return value ? Number(value) : null;
-                        };
-                        onSave(Object.fromEntries(quotaKeys.map((key) => [key, read(key)])) as KnowledgeQuota);
-                    }}>
+                <form method="post" className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(submit)}>
                     {quotaKeys.map((key) => (
-                        <Field key={key}>
-                            <FieldLabel htmlFor={`quota-${key}`}>{t(`quotas.${key}`)}</FieldLabel>
-                            <Input
-                                id={`quota-${key}`}
-                                name={key}
-                                type="number"
-                                min={key === "documents" || key === "embeddingTokens" ? 1 : 0.1}
-                                step={key === "documents" || key === "embeddingTokens" ? 1 : 0.1}
-                                max={key === "fileMegabytes" ? 10 : undefined}
-                                defaultValue={values[key] ?? ""}
-                                disabled={busy}
-                            />
-                        </Field>
+                        <Controller
+                            key={key}
+                            name={key}
+                            control={form.control}
+                            render={({ field }) => (
+                                <Field>
+                                    <FieldLabel htmlFor={`quota-${key}`}>{t(`quotas.${key}`)}</FieldLabel>
+                                    <Input
+                                        {...field}
+                                        id={`quota-${key}`}
+                                        type="number"
+                                        min={key === "documents" || key === "embeddingTokens" ? 1 : 0.1}
+                                        step={key === "documents" || key === "embeddingTokens" ? 1 : 0.1}
+                                        max={key === "fileMegabytes" ? 10 : undefined}
+                                    />
+                                </Field>
+                            )}
+                        />
                     ))}
                     <FieldDescription className="sm:col-span-2">{t("knowledgeQuotaEmpty")}</FieldDescription>
-                    <Button type="submit" disabled={busy} className="justify-self-start">
-                        {t("saveQuota")}
-                    </Button>
+                    <div className="space-y-4 sm:col-span-2">
+                        <ActionFailure failure={failureOf(form)} current={page.current} />
+                        <PendingButton type="submit" pending={form.formState.isSubmitting}>
+                            {t("saveQuota")}
+                        </PendingButton>
+                    </div>
                 </form>
+                {page.question}
             </CardContent>
         </Card>
     );

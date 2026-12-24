@@ -1,17 +1,21 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
-import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { RETENTION_MONTHS, retentionMonthsSchema } from "@/features/privacy/schemas";
 import type { Church } from "@/features/churches/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { previewRetentionAction, updateRetentionAction } from "./actions";
+
+type FormValues = { months: Church["retentionMonths"] };
 
 export function RetentionSetting({
     churchId,
@@ -27,38 +31,63 @@ export function RetentionSetting({
     const t = useTranslations("Privacy");
     const call = useServerAction();
     const format = useFormatter();
-    const router = useRouter();
-    const [value, setValue] = useState<Church["retentionMonths"]>(initial);
-    const [preview, setPreview] = useState<{ count: number; removalDate: string | null } | null>(null);
-    const [pending, start] = useTransition();
+    const form = useForm<FormValues>({ defaultValues: { months: initial } });
+    const page = usePageForm(form, { id: churchId, values: { months: initial }, version }, { focus: "months" });
+    const value = useWatch({ control: form.control, name: "months" });
+    /** What a period shorter than the saved one would remove, for that period alone */
+    const [previewed, setPreviewed] = useState<{ months: FormValues["months"]; count: number; removalDate: string | null } | null>(null);
+    const preview = previewed?.months === value ? previewed : null;
     const shortening = value !== null && (initial === null || value < initial);
+    const pending = form.formState.isSubmitting;
+
+    async function submit({ months }: FormValues) {
+        if (shortening && !preview) {
+            const result = await call(previewRetentionAction, churchId, months);
+            if (!result.ok) return applyRefusal(form, result);
+            const { count, removalDate } = result.data;
+            return setPreviewed({ months, count, removalDate: removalDate?.toISOString() ?? null });
+        }
+        const result = await page.save(
+            (version) => call(updateRetentionAction, churchId, months, version),
+            ({ months, version }) => ({ values: { months }, version }),
+        );
+        if (!result.ok) return;
+        toast.success(t("retentionSaved"));
+        setPreviewed(null);
+    }
+
     const items = RETENTION_MONTHS.map((months) => ({ value: String(months), label: t("retentionMonths", { months }) }));
     items.push({ value: "never", label: t("retentionNever") });
     return (
-        <div className="flex flex-col items-start gap-3 border-b pb-4">
-            <Field>
-                <FieldLabel id="retention-label">{t("retentionTitle")}</FieldLabel>
-                <Select
-                    items={items}
-                    value={value === null ? "never" : String(value)}
-                    disabled={pending || !canEdit}
-                    onValueChange={(next) => {
-                        if (next === null) return;
-                        setValue(retentionMonthsSchema.parse(next === "never" ? null : Number(next)));
-                        setPreview(null);
-                    }}>
-                    <SelectTrigger aria-labelledby="retention-label">
-                        <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                        {items.map((item) => (
-                            <SelectItem key={item.value} value={item.value}>
-                                {item.label}
-                            </SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            </Field>
+        <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col items-start gap-3 border-b pb-4">
+            <Controller
+                name="months"
+                control={form.control}
+                render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                        <FieldLabel id="retention-label">{t("retentionTitle")}</FieldLabel>
+                        <Select
+                            items={items}
+                            value={field.value === null ? "never" : String(field.value)}
+                            disabled={!canEdit}
+                            onValueChange={(next) => {
+                                if (next !== null) field.onChange(retentionMonthsSchema.parse(next === "never" ? null : Number(next)));
+                            }}>
+                            <SelectTrigger ref={field.ref} aria-labelledby="retention-label" aria-invalid={fieldState.invalid}>
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {items.map((item) => (
+                                    <SelectItem key={item.value} value={item.value}>
+                                        {item.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <FieldError errors={[fieldState.error]} />
+                    </Field>
+                )}
+            />
             {value === null && <p className="text-sm text-muted-foreground">{t("retentionNeverReminder")}</p>}
             {preview && (
                 <p role="status">
@@ -70,30 +99,13 @@ export function RetentionSetting({
                         : t("retentionPreviewEmpty")}
                 </p>
             )}
+            <ActionFailure failure={failureOf(form)} current={page.current} />
             {canEdit && (
-                <Button
-                    variant="outline"
-                    disabled={pending || value === initial}
-                    onClick={() =>
-                        start(async () => {
-                            if (shortening && !preview) {
-                                const result = await call(previewRetentionAction, churchId, value);
-                                if (!result.ok) toastFailure(result);
-                                else setPreview({ count: result.data.count, removalDate: result.data.removalDate?.toISOString() ?? null });
-                                return;
-                            }
-                            const result = await call(updateRetentionAction, churchId, value, version);
-                            if (!result.ok) toastFailure(result);
-                            else {
-                                toast.success(t("retentionSaved"));
-                                setPreview(null);
-                                router.refresh();
-                            }
-                        })
-                    }>
+                <PendingButton type="submit" variant="outline" pending={pending} disabled={value === initial}>
                     {shortening && !preview ? t("retentionPreview") : t("retentionSave")}
-                </Button>
+                </PendingButton>
             )}
-        </div>
+            {page.question}
+        </form>
     );
 }

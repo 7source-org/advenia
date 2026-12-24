@@ -71,6 +71,9 @@ test("Instance administrators verify a local model before activation", async ({ 
                 await request.patch(path, { data: { op: "configure", enabled: false }, headers: { "If-Match": first.headers().etag } })
             ).status(),
         ).toBe(412);
+        // Another model being written stays while this one is checked
+        await page.getByLabel("Model alias", { exact: true }).fill("next");
+        await page.getByLabel("Model name").fill("larger");
         for (const [index, label] of ["Conversation", "Tool calling"].entries()) {
             await page
                 .getByRole("button", { name: label + " · Untested" })
@@ -80,6 +83,8 @@ test("Instance administrators verify a local model before activation", async ({ 
             expect(calls).toHaveLength(index);
             await page.getByRole("button", { name: "Confirm", exact: true }).click();
             await expect(page.getByRole("button", { name: label + " · Passed" }).last()).toBeVisible();
+            await expect(page.getByLabel("Model alias", { exact: true })).toHaveValue("next");
+            await expect(page.getByLabel("Model name")).toHaveValue("larger");
         }
         await page.getByLabel("Primary model alias").fill(id);
         await page.getByLabel("Enable assistant").check();
@@ -1641,6 +1646,7 @@ test("Administrators set monthly limits, read usage reports with missing charges
             const page = await administrator.context.newPage();
             await page.goto(`/${church.slug}/assistant`);
             const limits = page.locator("form", { has: page.getByRole("button", { name: "Save monthly limits" }) });
+            await page.getByLabel("Instructions").fill("Answer briefly");
             await limits.getByLabel("Monthly amount limit (reporting currency)").fill("100");
             await limits.getByLabel("Alert at these percentages of a limit").fill("50");
             await limits.getByText("Suspend new assistant requests when a limit is reached").click();
@@ -1648,6 +1654,10 @@ test("Administrators set monthly limits, read usage reports with missing charges
             await expect(page.getByText("Changes saved")).toBeVisible();
             const settings = await (await api.get(base + "/assistant")).json();
             expect(settings.budget).toEqual({ tokens: null, amount: 100, alerts: [50], suspend: true });
+            // What is being written in the first card is still there, and is saved over the version the limits left
+            await expect(page.getByLabel("Instructions")).toHaveValue("Answer briefly");
+            await page.getByRole("button", { name: "Save changes" }).click();
+            await expect.poll(async () => (await (await api.get(base + "/assistant")).json()).instructions).toBe("Answer briefly");
             await page.close();
         });
 

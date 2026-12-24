@@ -5,12 +5,14 @@ import { useTranslations } from "next-intl";
 import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
-import { Button } from "@/components/ui/button";
+import { ActionFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type SaveCoverageInput, type Schedule, saveCoverageSchema } from "@/features/schedules/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
+import { failureOf } from "@/lib/form-refusal";
 import { saveCoverageAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
@@ -22,16 +24,29 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
     const call = useServerAction();
     const id = useId();
     const t = useTranslations("Schedules");
+    const common = useTranslations("Common");
     const validation = useTranslations("Validation");
     const form = useForm<SaveCoverageInput>({
         resolver: zodResolver(saveCoverageSchema(validation)),
         defaultValues: { positionId: position.positionId, targetOverride: position.targetOverride },
     });
 
+    const page = usePageForm(
+        form,
+        {
+            id: `${schedule.serviceId}:${schedule.ministryId}`,
+            values: { positionId: position.positionId, targetOverride: position.targetOverride },
+            version,
+        },
+        { focus: "targetOverride" },
+    );
+
     async function submit(values: SaveCoverageInput) {
-        const result = await call(saveCoverageAction, churchId, schedule, values, version);
+        const result = await page.save(
+            (version) => call(saveCoverageAction, churchId, schedule, values, version),
+            ({ targetOverride, version }) => ({ values: { targetOverride }, version }),
+        );
         if (result.ok) toast.success(t("saved"));
-        else toastFailure(result);
     }
 
     return (
@@ -49,6 +64,7 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
                             min={1}
                             max={2147483647}
                             step={1}
+                            ref={field.ref}
                             value={field.value === null || Number.isNaN(field.value) ? "" : String(field.value)}
                             onBlur={field.onBlur}
                             onChange={(event) => {
@@ -56,15 +72,18 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
                                 field.onChange(raw === "" ? null : Number(raw));
                             }}
                             aria-invalid={fieldState.invalid}
-                            disabled={form.formState.isSubmitting}
                         />
                         <FieldError errors={[fieldState.error]} />
                     </Field>
                 )}
             />
-            <Button type="submit" variant="outline" disabled={form.formState.isSubmitting}>
+            <PendingButton type="submit" variant="outline" pending={form.formState.isSubmitting} pendingLabel={common("saving")}>
                 {t("saveTarget")}
-            </Button>
+            </PendingButton>
+            <div className="basis-full empty:hidden">
+                <ActionFailure failure={failureOf(form)} current={page.current} />
+            </div>
+            {page.question}
         </form>
     );
 }

@@ -45,6 +45,12 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
     const t = useTranslations("ChurchExport.list");
     const call = useServerAction();
     const [exports, setExports] = useState(initial);
+    const [read, setRead] = useState(initial);
+    // The page was read again: its first page of exports is the newest, unless another one is open
+    if (read !== initial) {
+        setRead(initial);
+        if (exports.pagination.page === initial.pagination.page) setExports(initial);
+    }
 
     async function load(page: number) {
         const result = await call(listChurchExportsAction, churchId, page);

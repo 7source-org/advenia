@@ -7,14 +7,16 @@ import { useTranslations } from "next-intl";
 import { useMemo, useRef, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
+import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ChurchSlugInput, churchSlugSchema } from "@/features/churches/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
-import { applyRefusal } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { changeChurchSlugAction } from "./actions";
 import type { ChurchSettingsData } from "./church-settings-form";
 
@@ -31,17 +33,25 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     const form = useForm<ChurchSlugInput>({ resolver: zodResolver(schema), defaultValues: { slug: church.slug } });
     const slug = useWatch({ control: form.control, name: "slug" });
 
+    const page = usePageForm(
+        form,
+        { id: church.id, values: { slug: church.slug }, version: church.version },
+        { focus: "slug", fieldOfCode: { CHURCH_SLUG_TAKEN: "slug", CHURCH_SLUG_RESERVED: "slug", CHURCH_SLUG_INVALID: "slug" } },
+    );
+
     function onSubmit({ slug: next }: ChurchSlugInput) {
         if (next === church.slug) return;
         setConfirming(next);
     }
 
     async function change() {
-        const result = await call(changeChurchSlugAction, church.id, { slug: confirming ?? "" }, church.version);
+        const result = await page.save(
+            (version) => call(changeChurchSlugAction, church.id, { slug: confirming ?? "" }, version),
+            ({ slug, version }) => ({ values: { slug }, version }),
+        );
         if (!result.ok) {
-            applyRefusal(form, result, { CHURCH_SLUG_TAKEN: "slug", CHURCH_SLUG_RESERVED: "slug", CHURCH_SLUG_INVALID: "slug" });
-            // Another address has to be typed: back to the field, which says why
-            if (form.getFieldState("slug").invalid) setConfirming(null);
+            // Another address has to be typed, or the current one loaded: back to the form, which says why
+            if (form.getFieldState("slug").invalid || result.code === "STALE_RESOURCE") setConfirming(null);
             // Anything else is told in the question
             else form.clearErrors();
             return result;
@@ -86,6 +96,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
                         <TriangleAlertIcon className="text-destructive mt-0.5 size-4 shrink-0" aria-hidden />
                         {t("slugWarning")}
                     </p>
+                    <ActionFailure failure={failureOf(form)} current={page.current} />
                 </CardContent>
                 <CardFooter>
                     <Button type="submit" variant="outline" disabled={slug.trim() === church.slug}>
@@ -103,6 +114,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
                 finalFocus={() => (form.getFieldState("slug").invalid ? input.current : true)}
                 onConfirm={change}
             />
+            {page.question}
         </Card>
     );
 }

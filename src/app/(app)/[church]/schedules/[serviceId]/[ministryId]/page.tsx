@@ -134,7 +134,7 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                                     </>
                                 )}
                             </p>
-                            {schedule.canEditCoverage && <CoverageForm key={controls.version} {...controls} position={position} />}
+                            {schedule.canEditCoverage && <CoverageForm {...controls} position={position} />}
                             <AssignmentList
                                 assignments={position.assignments}
                                 country={context.church.country}

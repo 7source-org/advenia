@@ -4,13 +4,18 @@ import { NextIntlClientProvider } from "next-intl";
 import { expect, it, vi } from "vitest";
 import portuguese from "../../../messages/pt-BR.json";
 import { renderWithIntl } from "@test/helpers/render";
-import { BudgetForm } from "./budget-form";
+import { BudgetForm, type BudgetSettings } from "./budget-form";
 
 const limits = { tokens: null, amount: null, alerts: [], suspend: false };
 
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: vi.fn() }) }));
+
+const version = "2028-01-01T10:00:00.000Z";
+const saving = () => vi.fn(async (values: BudgetSettings) => ({ ok: true as const, data: { values, version } }));
+
 function open(rates: Record<string, number>) {
-    const onSave = vi.fn();
-    renderWithIntl(<BudgetForm values={limits} usage={{ currency: "BRL", rates }} busy={false} onSave={onSave} />);
+    const onSave = saving();
+    renderWithIntl(<BudgetForm id="instance-ai" version={version} values={{ limits, currency: "BRL", rates }} onSave={onSave} />);
     const user = userEvent.setup();
     const group = screen.getByRole("group", { name: "Exchange rates into the reporting currency" });
     const rows = () => within(group).queryAllByRole("listitem");
@@ -30,7 +35,7 @@ it.each(["5,10", "5.10"])("saves %s as 5.10", async (typed) => {
     await form.user.clear(form.rate(0));
     await form.user.type(form.rate(0), typed);
     await form.submit();
-    expect(form.onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates: { USD: 5.1 } });
+    expect(form.onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates: { USD: 5.1 } }, version);
 });
 
 it("adds and removes currencies, one per row, keeping the keyboard in place", async () => {
@@ -43,7 +48,7 @@ it("adds and removes currencies, one per row, keeping the keyboard in place", as
     expect(screen.getByRole("button", { name: "Add a currency" })).toHaveFocus();
     expect(form.rows()).toHaveLength(2);
     await form.submit();
-    expect(form.onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates: { USD: 5.1, ARS: 0.004 } });
+    expect(form.onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates: { USD: 5.1, ARS: 0.004 } }, version);
 });
 
 it.each(["5,10,3", "abc", "", "0", "0,00", "-5", "1e3", "1.234,56", "1000001"])(
@@ -74,7 +79,7 @@ it("refuses the same currency twice, whatever its case, and saves once it is cor
     await form.user.type(form.code(1), "eur");
     expect(form.code(1)).toBeValid();
     await form.submit();
-    expect(form.onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates: { USD: 5.1, EUR: 6 } });
+    expect(form.onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates: { USD: 5.1, EUR: 6 } }, version);
 });
 
 it.each(["U$", "USDT"])("refuses the code %s, which is not three letters", async (typed) => {
@@ -88,14 +93,14 @@ it.each(["U$", "USDT"])("refuses the code %s, which is not three letters", async
 });
 
 it("shows saved rates in the person's language and saves them unchanged", async () => {
-    const onSave = vi.fn();
+    const onSave = saving();
     const rates = { USD: 5.1, IDR: 0.0000003, BTC: 612345.67 };
     renderWithIntl(
         <NextIntlClientProvider locale="pt-BR" messages={portuguese}>
-            <BudgetForm values={limits} usage={{ currency: "BRL", rates }} busy={false} onSave={onSave} />
+            <BudgetForm id="instance-ai" version={version} values={{ limits, currency: "BRL", rates }} onSave={onSave} />
         </NextIntlClientProvider>,
     );
     expect(screen.getAllByLabelText("Câmbio").map((input) => (input as HTMLInputElement).value)).toEqual(["5,1", "0,0000003", "612345,67"]);
     await userEvent.setup().click(screen.getByRole("button", { name: "Salvar limites mensais" }));
-    expect(onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates });
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates }, version);
 });

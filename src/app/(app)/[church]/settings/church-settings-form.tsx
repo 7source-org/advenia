@@ -12,10 +12,11 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ChurchSettingsInput, churchSettingsSchema } from "@/features/churches/schemas";
+import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames } from "@/i18n/config";
 import type { CountryOption } from "@/i18n/countries";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
+import { failureOf } from "@/lib/form-refusal";
 import { ChurchSettingsFields } from "../../churches/church-settings-fields";
 import { updateChurchSettingsAction } from "./actions";
 
@@ -70,6 +71,13 @@ function ChurchSettingsSummary({ church, countries }: Pick<ChurchSettingsFormPro
     );
 }
 
+const valuesOf = ({ name, country, timeZone, defaultLanguage }: ChurchSettingsData): ChurchSettingsInput => ({
+    name,
+    country,
+    timeZone,
+    defaultLanguage,
+});
+
 function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<ChurchSettingsFormProps, "canEdit">) {
     const t = useTranslations("ChurchSettings");
     const tChurches = useTranslations("Churches");
@@ -79,15 +87,18 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
     const schema = useMemo(() => churchSettingsSchema(tValidation), [tValidation]);
     const form = useForm<ChurchSettingsInput>({
         resolver: zodResolver(schema),
-        defaultValues: { name: church.name, country: church.country, timeZone: church.timeZone, defaultLanguage: church.defaultLanguage },
+        defaultValues: valuesOf(church),
     });
+    const page = usePageForm(form, { id: church.id, values: valuesOf(church), version: church.version }, { focus: "name" });
 
     async function onSubmit(values: ChurchSettingsInput) {
-        const result = await call(updateChurchSettingsAction, church.id, values, church.version);
-        if (!result.ok) return applyRefusal(form, result);
+        const result = await page.save(
+            (version) => call(updateChurchSettingsAction, church.id, values, version),
+            ({ version, ...saved }) => ({ values: saved, version }),
+        );
+        if (!result.ok) return;
         toast.success(t("saved"));
-        form.reset(values);
-        // New version, and the Church's language may have changed for whoever follows it
+        // The Church's language may have changed for whoever follows it
         router.refresh();
     }
 
@@ -116,7 +127,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
                             detectedTimeZone={detectedTimeZone}
                             idPrefix="church-settings"
                         />
-                        <ActionFailure failure={failureOf(form)} />
+                        <ActionFailure failure={failureOf(form)} current={page.current} />
                     </FieldGroup>
                 </CardContent>
                 <CardFooter>
@@ -125,6 +136,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
                     </PendingButton>
                 </CardFooter>
             </form>
+            {page.question}
         </Card>
     );
 }

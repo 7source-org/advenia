@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { cookies } from "next/headers";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { AddressTabs } from "@/components/address-tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
@@ -47,12 +48,12 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
             </div>
             <ProfileCard profile={profile} emailChangeError={typeof error === "string" ? error : null} />
             <UnavailabilityCard unavailabilities={unavailabilities.data} churches={churches.map(({ name }) => name)} />
-            <Tabs defaultValue="general">
+            <AddressTabs tabs={["general", "channels"]}>
                 <TabsList aria-label={t("preferencesTitle")} variant="line">
                     <TabsTrigger value="general">{tWhatsApp("generalTab")}</TabsTrigger>
                     <TabsTrigger value="channels">{tWhatsApp("channels")}</TabsTrigger>
                 </TabsList>
-                <TabsContent value="general">
+                <TabsContent value="general" keepMounted>
                     <PreferencesForm
                         preferences={preferences}
                         timeZones={listTimeZones()}
@@ -67,7 +68,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                         }}
                     />
                 </TabsContent>
-            </Tabs>
+            </AddressTabs>
             <ChangePasswordForm />
             <TwoFactorCard enabled={session!.user.twoFactorEnabled === true} />
             <SessionsCard sessions={sessions} />

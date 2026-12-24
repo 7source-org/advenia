@@ -58,7 +58,8 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
             if (!result.ok) return applyRefusal(form, result);
             const saved = metaSettingsSchema.parse(result.data);
             setSettings(saved);
-            reset(defaults(saved));
+            // An empty text empties the field; without it the saved secret would stay there
+            reset({ ...defaults(saved), accessToken: "", appSecret: "", verifyToken: "" });
             toast.success(t("saved"));
             // Saved credentials change which templates can be submitted
             router.refresh();
@@ -79,7 +80,7 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
                         {t("metaIncident")}
                     </p>
                 )}
-                <form method="post" onSubmit={submit} key={settings.updatedAt}>
+                <form method="post" onSubmit={submit}>
                     <FieldGroup>
                         {ids.map((field) => (
                             <Field key={field} data-invalid={!!errors[field]}>

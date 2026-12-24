@@ -626,6 +626,16 @@ describe("Forms submitted by JavaScript", () => {
             .map(({ file }) => file);
         expect(violations).toEqual([]);
     });
+
+    /** Keyed by a version, each with what it holds instead of a form */
+    const KEYED_BY_VERSION: Record<string, string> = {
+        "src/app/(app)/churches/whatsapp-settings/page.tsx": "a table of what the provider answered about each template",
+    };
+
+    it("no form is keyed by its record's version: any save, or a refresh, would discard what is typed (usePageForm)", () => {
+        const keyed = filesUnder("src", /\.tsx$/).filter((file) => /\bkey=\{[^}]*(?:updatedAt|[vV]ersion\b)/.test(read(file)));
+        expect(keyed.sort()).toEqual(Object.keys(KEYED_BY_VERSION).sort());
+    });
 });
 
 describe("Welcome phrases", () => {

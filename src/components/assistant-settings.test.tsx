@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
-import { AccessTable, IdentityForm } from "./assistant-settings";
+import { AccessTable, ChurchBudget, IdentityForm } from "./assistant-settings";
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -39,7 +39,7 @@ const showIdentity = (locale: "en" | "pt-BR" | "es-419" = "en") =>
 
 describe("the Church's assistant settings", () => {
     it("save what is typed and checked, against the version on screen", async () => {
-        network.mockResolvedValue(Response.json({}));
+        network.mockResolvedValue(Response.json({ ...initial, name: "Miriam", knowledge: true, updatedAt: "2028-01-01T10:01:00.000Z" }));
         showIdentity();
         await userEvent.click(screen.getByRole("checkbox", { name: "Enable Church knowledge" }));
         const name = screen.getByRole("textbox", { name: "Display name" });
@@ -92,6 +92,38 @@ describe("the Church's assistant settings", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("changed");
         expect(screen.getByRole("textbox", { name: "Tone" })).toHaveValue("Kinder");
         expect(toast.error).not.toHaveBeenCalled();
+    });
+});
+
+describe("the cards of the Church's assistant page", () => {
+    const limits = { tokens: null, amount: null, alerts: [], suspend: false };
+    const Page = ({ record, updatedAt = version }: { record: typeof initial; updatedAt?: string }) => (
+        <>
+            <IdentityForm churchId="c1" initial={record} version={updatedAt} knowledgeStatus="ready" instanceEnabled />
+            <ChurchBudget churchId="c1" values={record.budget} instance={limits} version={updatedAt} />
+        </>
+    );
+    const instructions = () => screen.getByRole("textbox", { name: "Instructions" });
+
+    it("keep instructions being written while the monthly limits are saved, then save them over the version that left", async () => {
+        const later = "2028-01-01T10:01:00.000Z";
+        const saved = { ...initial, budget: { tokens: 5000 }, updatedAt: later };
+        network.mockResolvedValueOnce(Response.json(saved));
+        const { rerender } = renderWithIntl(<Page record={{ ...initial, budget: {} }} />);
+        await userEvent.type(instructions(), "Be brief");
+        const [identity, budget] = screen.getAllByRole("button", { name: /^Save/ });
+        await userEvent.type(screen.getAllByRole("spinbutton")[0]!, "5000");
+        await userEvent.click(budget!);
+        await waitFor(() => expect(network).toHaveBeenCalledTimes(1));
+        expect(JSON.parse(String(network.mock.calls[0]![1]!.body))).toMatchObject({ budget: { tokens: 5000 } });
+        rerender(<Page record={saved} updatedAt={later} />);
+        expect(instructions()).toHaveValue("Be brief");
+
+        network.mockResolvedValueOnce(Response.json({ ...saved, instructions: "Be brief", updatedAt: "2028-01-01T10:02:00.000Z" }));
+        await userEvent.click(identity!);
+        await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
+        expect(new Headers(network.mock.calls[1]![1]!.headers).get("if-match")).toBe(`"${Date.parse(later)}"`);
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 });
 
