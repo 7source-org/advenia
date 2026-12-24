@@ -14,6 +14,8 @@ import type { ChatReply } from "./use-reply";
 type Props = {
     message: ChatMessage;
     name: string;
+    /** Today's date, as `table` writes it: a message from another day says its own */
+    today: string;
     /** It is the last one, with no reply in progress */
     retryable: boolean;
     actions: ChatReply["actions"];
@@ -63,23 +65,30 @@ function Rating({ message, actions }: Pick<Props, "message" | "actions">) {
 }
 
 /**
- * A message of the log. Memoized because a reply renders the log up to once a frame, with up to 100 messages and their
- * tables: only the message that changed renders (measured in `assistant-workspace.test.tsx`: 1 instead of all).
+ * A message of the log. Memoized because a reply renders the log up to once a frame, with hundreds of messages and
+ * their tables: only the message that changed renders (measured in `assistant-workspace.test.tsx`: 1 instead of all).
  */
-export const MessageBubble = React.memo(function MessageBubble({ message, name, retryable, actions, composerRef }: Props) {
+export const MessageBubble = React.memo(function MessageBubble({ message, name, today, retryable, actions, composerRef }: Props) {
     const t = useTranslations("AssistantChat");
     const format = useFormatter();
     const [copied, setCopied] = React.useState(false);
     const assistant = message.role === "assistant";
     const author = assistant ? name : t("you");
-    const time = format.dateTime(new Date(message.createdAt), { timeStyle: "short" });
+    const at = new Date(message.createdAt);
+    const time = format.dateTime(at, "table") === today ? format.dateTime(at, { timeStyle: "short" }) : format.dateTime(at, "tableTime");
     const finished = assistant && message.status !== "streaming";
     if (assistant && !message.content && !message.blocks.length && message.status === "streaming") return null;
     return (
-        <article aria-label={`${author} · ${time}`} className={cn("flex flex-col gap-1", assistant ? "items-start" : "items-end")}>
+        <article
+            aria-label={`${author} · ${time}`}
+            tabIndex={-1}
+            className={cn(
+                "flex flex-col gap-1 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                assistant ? "items-start" : "items-end",
+            )}>
             <div
                 className={cn(
-                    "max-w-[90%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed",
+                    "max-w-[90%] rounded-2xl wrap-anywhere px-3.5 py-2.5 text-sm leading-relaxed",
                     assistant ? "border bg-card text-card-foreground" : "bg-primary text-primary-foreground",
                 )}>
                 <p
@@ -96,7 +105,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
                 <AssistantBlocks blocks={message.blocks} confirmation={(block) => <ConfirmationCard id={block.id} title={block.title} />} />
             </div>
             {assistant && (message.status === "interrupted" || message.status === "stopped") && (
-                <div role="status" className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">
                     <span>{message.status === "stopped" ? t("stopped") : t("interrupted")}</span>
                     {retryable && <RetryButton composerRef={composerRef} onRetry={() => void actions.retry(message.id)} />}
                 </div>

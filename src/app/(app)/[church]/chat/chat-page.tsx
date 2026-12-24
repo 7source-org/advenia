@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { useSearchParams } from "next/navigation";
 import { useRef } from "react";
+import { Announcer } from "@/components/assistant/announcer";
 import { AssistantWorkspace } from "@/components/assistant/assistant-workspace";
 import { ChatSession } from "@/components/assistant/chat-session";
 import { ChatSkeleton } from "@/components/assistant/chat-skeleton";
@@ -18,7 +19,13 @@ export function ChatPage(props: Props) {
 }
 
 function OwnChat(props: Props) {
-    return <Workspace chat={useAssistantChat(props)} {...props} />;
+    const chat = useAssistantChat(props);
+    return (
+        <>
+            <Workspace chat={chat} {...props} />
+            <Announcer chat={chat} />
+        </>
+    );
 }
 
 function Workspace({ chat, name, churchName }: Props & { chat: AssistantChat | null }) {

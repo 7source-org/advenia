@@ -2,24 +2,99 @@
 import * as React from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { ListTodoIcon, SendIcon, SquareIcon, XIcon } from "lucide-react";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
+import { useFocusWhenGone } from "@/hooks/use-focus-when-gone";
 import { isComposing } from "@/lib/composing";
+import { cn } from "@/lib/utils";
 import { putBack, useDraft } from "./drafts";
 import type { ChatAccess } from "./use-access";
+import type { ChatAnnouncements } from "./use-announcements";
 import type { ChatReply } from "./use-reply";
 import { useVoiceNote, VoiceNoteButton, VoiceNoteStatus } from "./voice-note-button";
 
 const subjectKeys = { service: "thisService", ministry: "thisMinistry", schedule: "thisSchedule" } as const;
 
+/** How long after a reply starts it can be stopped: a second press meant for Send still lands in the same place. */
+const secondPress = 500;
+
+/** Sends the message and, once the reply is on its way, stops it. The focus stays with the pair, or goes to the field. */
+function SendOrStop({
+    streaming,
+    disabled,
+    onStop,
+    composerRef,
+}: {
+    streaming: ChatReply["streaming"];
+    /** Nothing can be sent now */
+    disabled: boolean;
+    onStop: () => void;
+    composerRef: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+    const stop = React.useRef<HTMLButtonElement>(null);
+    const started = streaming?.replyId;
+    const [stoppable, setStoppable] = React.useState<string | null>(null);
+    React.useEffect(() => {
+        if (!started) return;
+        const timer = setTimeout(() => setStoppable(started), secondPress);
+        return () => clearTimeout(timer);
+    }, [started]);
+    return started && stoppable === started ? (
+        <StopButton ref={stop} onStop={onStop} composerRef={composerRef} />
+    ) : (
+        <SendButton pending={!!streaming} disabled={disabled} next={() => stop.current} />
+    );
+}
+
+function SendButton({ pending, disabled, next }: { pending: boolean; disabled: boolean; next: () => HTMLElement | null }) {
+    const t = useTranslations("AssistantChat");
+    const button = React.useRef<HTMLButtonElement>(null);
+    useFocusWhenGone(button, next);
+    return (
+        <PendingButton ref={button} type="submit" size="icon" aria-label={t("send")} pending={pending} disabled={disabled && !pending}>
+            <SendIcon aria-hidden="true" />
+        </PendingButton>
+    );
+}
+
+function StopButton({
+    ref,
+    onStop,
+    composerRef,
+}: {
+    ref: React.RefObject<HTMLButtonElement | null>;
+    onStop: () => void;
+    composerRef: React.RefObject<HTMLTextAreaElement | null>;
+}) {
+    const t = useTranslations("AssistantChat");
+    useFocusWhenGone(ref, () => composerRef.current);
+    return (
+        <Button ref={ref} type="button" variant="destructive" size="icon" aria-label={t("stop")} onClick={onStop}>
+            <SquareIcon aria-hidden="true" />
+        </Button>
+    );
+}
+
+/** Something about the next message, shown above the field and told once to a screen reader as it appears. */
+function Notice({ say, text, className }: { say: Say; text: string; className?: string }) {
+    const tell = React.useEffectEvent(() => say(text));
+    React.useEffect(() => tell(), []);
+    return <p className={cn("mb-2 text-xs", className ?? "text-muted-foreground")}>{text}</p>;
+}
+type Say = ChatAnnouncements["actions"]["say"];
+const callout = "rounded-lg bg-secondary px-2.5 py-1.5 text-secondary-foreground";
+
 /** Where the Person writes, or dictates, the next message. Its draft is of the conversation on screen. */
 export function Composer({
     access,
+    say,
     reply,
     name,
     composerRef,
 }: {
     access: ChatAccess;
+    say: Say;
     reply: ChatReply;
     name: string;
     composerRef: React.RefObject<HTMLTextAreaElement | null>;
@@ -76,25 +151,21 @@ export function Composer({
                 submit();
             }}>
             {blocked && (
-                <p role="status" className="mb-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
-                    {t("blocked", { name, time: format.dateTime(new Date(blocked), "tableTime") })}
-                    {support && " " + t("support", { support: support })}
-                </p>
+                <Notice
+                    say={say}
+                    className={callout}
+                    text={[
+                        t("blocked", { name, time: format.dateTime(new Date(blocked), "tableTime") }),
+                        ...(support ? [t("support", { support })] : []),
+                    ].join(" ")}
+                />
             )}
-            {wait !== null && !blocked && (
-                <p role="status" className="mb-2 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
-                    {t("wait", { seconds: wait })}
-                </p>
-            )}
-            {reviewing && !blocked && (
-                <p role="status" className="mb-2 text-xs text-muted-foreground">
-                    {t("reviewTranscript")}
-                </p>
-            )}
+            {wait !== null && !blocked && <Notice say={say} className={callout} text={t("wait", { seconds: wait })} />}
+            {reviewing && !blocked && <Notice say={say} text={t("reviewTranscript")} />}
             {unsent && (
                 <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
-                    <div role="status" className="min-w-0 basis-full">
-                        <p className="font-medium">{t("unsent")}</p>
+                    <div className="min-w-0 basis-full">
+                        <Notice say={say} className="mb-0 font-medium" text={t("unsent")} />
                         <p className="line-clamp-3 wrap-anywhere whitespace-pre-wrap">{unsent}</p>
                     </div>
                     <Button
@@ -121,11 +192,7 @@ export function Composer({
                     </Button>
                 </div>
             )}
-            {waiting && (
-                <p role="status" className="mb-2 text-xs text-muted-foreground">
-                    {t("waiting", { name })}
-                </p>
-            )}
+            {waiting && <Notice say={say} text={t("waiting", { name })} />}
             {voice && <VoiceNoteStatus note={note} />}
             {subject && (
                 <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary px-2.5 py-1 text-xs text-secondary-foreground">
@@ -174,15 +241,12 @@ export function Composer({
                 />
                 {/* It stays during a reply, so a recording under way can always be stopped. */}
                 {voice && <VoiceNoteButton note={note} disabled={paused} />}
-                {streaming ? (
-                    <Button type="button" variant="destructive" size="icon" aria-label={t("stop")} onClick={() => void actions.stop()}>
-                        <SquareIcon aria-hidden="true" />
-                    </Button>
-                ) : (
-                    <Button type="submit" size="icon" aria-label={t("send")} disabled={!text.trim() || paused}>
-                        <SendIcon aria-hidden="true" />
-                    </Button>
-                )}
+                <SendOrStop
+                    streaming={streaming}
+                    disabled={!text.trim() || paused}
+                    onStop={() => void actions.stop()}
+                    composerRef={composerRef}
+                />
             </div>
         </form>
     );

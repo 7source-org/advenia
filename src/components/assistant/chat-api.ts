@@ -45,11 +45,13 @@ async function failure(response: Response) {
 /** The addresses of what the chat reads again and again, each a key of the person's cache. */
 export function chatPaths(linkId: string) {
     const base = `/api/v1/me/assistant/${linkId}`;
+    const after = (page: number) => (page > 1 ? "&page=" + page : "");
     return {
-        conversations: (search = "") => `${base}/conversations?pageSize=100${search ? "&q=" + encodeURIComponent(search) : ""}`,
+        conversations: (search = "", page = 1) =>
+            `${base}/conversations?pageSize=100${search && "&q=" + encodeURIComponent(search)}${after(page)}`,
         conversation: (id: string) => `${base}/conversations/${id}`,
-        /** The latest ones, newest first */
-        messages: (id: string) => `${base}/conversations/${id}/messages?pageSize=100`,
+        /** Newest first: the first page is the latest ones, where a reply is written */
+        messages: (id: string, page = 1) => `${base}/conversations/${id}/messages?pageSize=100${after(page)}`,
         tasks: (page: number, active = false) => `${base}/tasks?pageSize=50&page=${page}&active=${active}`,
         task: (id: string) => `${base}/tasks/${id}`,
         recentConfirmations: `${base}/confirmations?status=all&pageSize=50`,

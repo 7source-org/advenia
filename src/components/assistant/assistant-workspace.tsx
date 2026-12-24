@@ -176,21 +176,19 @@ export function AssistantWorkspace({
                                     </Button>
                                 </div>
                             )}
-                            <Composer access={chat.access} reply={reply} name={name} composerRef={composerRef} />
+                            <Composer
+                                access={chat.access}
+                                say={chat.announcements.actions.say}
+                                reply={reply}
+                                name={name}
+                                composerRef={composerRef}
+                            />
                         </TabsContent>
-                        <TabsContent value="tasks" className="flex min-h-0 flex-1 flex-col overflow-y-auto p-3.5">
+                        <TabsContent value="tasks" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-3.5">
                             <TasksPanel chat={chat} headingRef={taskHeading} />
                         </TabsContent>
                     </Tabs>
                 )}
-                <p aria-live="polite" className="sr-only">
-                    {reply.announcement}
-                    {notices.map((row) => tasks(row.status) + " · " + row.title).join(". ")}
-                </p>
-                {/* An invalidated confirmation is announced at once: approving it would no longer do what it said. */}
-                <p aria-live="assertive" className="sr-only">
-                    {confirmations.urgent}
-                </p>
             </div>
         </ChatConfirmationsContext>
     );

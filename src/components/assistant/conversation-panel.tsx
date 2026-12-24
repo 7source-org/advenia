@@ -52,7 +52,20 @@ export function ConversationPanel({
     const gone = React.useRef(false);
     const heading = React.useRef<HTMLParagraphElement>(null);
     const tasks = useTranslations("AssistantTasks");
-    const { list, failed, query, activeId, actions } = chat.conversations;
+    const { list, failed, older, query, activeId, actions } = chat.conversations;
+    const rows = React.useRef<HTMLUListElement>(null);
+    /** The last one when more were asked for: the focus then goes to the next, if it is still on the button */
+    const askedAt = React.useRef<string | null>(null);
+    const asker = React.useRef<HTMLButtonElement>(null);
+    const lastId = list?.at(-1)?.id;
+    React.useLayoutEffect(() => {
+        if (askedAt.current === null || older.adding || lastId === askedAt.current) return;
+        const first = rows.current?.querySelector(`[data-conversation="${askedAt.current}"]`)?.nextElementSibling;
+        const button = first?.querySelector("button");
+        if (button && document.activeElement === asker.current) button.focus();
+        else focusIfLost(button);
+        askedAt.current = null;
+    }, [older.adding, lastId]);
     // The search ends with the panel, however it closes.
     React.useEffect(() => () => actions.setQuery(""), [actions]);
     function ask(conversation: Conversation) {
@@ -100,7 +113,7 @@ export function ConversationPanel({
                     {t("newConversation")}
                 </PendingButton>
             </div>
-            <ul aria-busy={list === null && !failed} className="flex-1 space-y-1 overflow-y-auto p-2">
+            <ul ref={rows} aria-busy={list === null && !failed} className="flex-1 space-y-1 overflow-y-auto overscroll-contain p-2">
                 {list === null && failed && <li className="p-3 text-sm text-muted-foreground">{t("listFailed")}</li>}
                 {list?.length === 0 && (
                     <li className="p-3 text-sm text-muted-foreground">{query ? t("noMatches") : t("noConversations", { name })}</li>
@@ -115,6 +128,23 @@ export function ConversationPanel({
                         update={actions.update}
                     />
                 ))}
+                {!!list?.length && older.hasMore && (
+                    <li className="flex flex-col items-center gap-1.5 p-2">
+                        {older.failed && <p className="text-xs text-muted-foreground">{t("olderFailed")}</p>}
+                        <PendingButton
+                            ref={asker}
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            pending={older.adding}
+                            onClick={() => {
+                                askedAt.current = lastId ?? null;
+                                older.more();
+                            }}>
+                            {t("older")}
+                        </PendingButton>
+                    </li>
+                )}
             </ul>
             <AlertDialog open={asking === "tasks"} onOpenChange={(open) => !open && !removing && setAsking(null)}>
                 <AlertDialogContent finalFocus={afterQuestion}>
@@ -177,7 +207,7 @@ function ConversationRow({ conversation, active, onOpen, onDelete, update }: Row
         moved.current = false;
     }, [pinned]);
     return (
-        <li className={cn("rounded-lg", active && "bg-muted")}>
+        <li data-conversation={id} className={cn("rounded-lg", active && "bg-muted")}>
             {renaming ? (
                 <RenameForm conversation={conversation} update={update} onClose={() => setRenaming(false)} next={() => rename.current} />
             ) : (

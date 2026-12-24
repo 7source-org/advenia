@@ -8,6 +8,7 @@ import { chatApi } from "./chat-api";
 import type { ChatLink } from "./chat-link";
 import { blankMessage, createDrafts } from "./drafts";
 import { useAccess } from "./use-access";
+import { useAnnouncements } from "./use-announcements";
 import { isOpen, useConfirmations } from "./use-confirmations";
 import { useConversations } from "./use-conversations";
 import { useReply } from "./use-reply";
@@ -23,11 +24,12 @@ export function useAssistantChat(link: ChatLink, open = true) {
     const t = useTranslations("AssistantChat");
     const api = useMemo(() => chatApi(linkId), [linkId]);
     const [drafts] = useState(() => createDrafts(blankMessage));
+    const announcements = useAnnouncements();
     const access = useAccess(link, api);
     const conversations = useConversations({ linkId, api, access, drafts, open });
     const confirmations = useConfirmations({ linkId, api, access, conversations, open });
-    const tasks = useTasks({ linkId, api, access, confirmations, open });
-    const reply = useReply({ linkId, api, access, conversations, confirmations, tasks, drafts });
+    const tasks = useTasks({ linkId, api, access, confirmations, announcements, open });
+    const reply = useReply({ linkId, api, access, conversations, confirmations, tasks, announcements, drafts });
 
     const actions = useStableActions({
         /** Deletes a conversation with what it has in every part; `keep` says what happens to its tasks. */
@@ -46,6 +48,7 @@ export function useAssistantChat(link: ChatLink, open = true) {
     });
     return {
         linkId,
+        announcements,
         access,
         conversations,
         confirmations,

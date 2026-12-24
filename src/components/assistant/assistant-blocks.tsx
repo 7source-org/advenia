@@ -186,7 +186,7 @@ function Chart({ block }: { block: Extract<Block, { type: "chart" }> }) {
             <ul className="flex flex-col gap-1 text-xs">
                 {block.bars.map((bar, index) => (
                     <li key={index} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2">
-                        <span className="truncate">{bar.label}</span>
+                        <span>{bar.label}</span>
                         <span aria-hidden="true" className="h-2 rounded-full bg-muted">
                             <span className="block h-2 rounded-full bg-primary" style={{ width: `${(bar.value / max) * 100}%` }} />
                         </span>

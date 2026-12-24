@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type FirstPage, useExtendedRead } from "@/hooks/use-private-pages";
 import { usePrivateCache, usePrivateRead } from "@/hooks/use-private-read";
 import { useStableActions } from "@/hooks/use-stable-actions";
 import { type ChatApi, type ChatMessage, chatPaths, type Conversation } from "./chat-api";
@@ -9,8 +10,8 @@ import type { ChatAccess } from "./use-access";
 /** Where the draft and the reply of a first message are kept until its conversation is created. */
 export const unsaved = "";
 
-export type ConversationList = { data: Conversation[] };
-export type MessageList = { data: ChatMessage[] };
+export type ConversationList = FirstPage<Conversation>;
+export type MessageList = FirstPage<ChatMessage>;
 
 type Props = { linkId: string; api: ChatApi; access: ChatAccess; drafts: Drafts<MessageDraft>; open: boolean };
 
@@ -28,13 +29,19 @@ export function useConversations({ linkId, api, access, drafts, open }: Props) {
         return () => clearTimeout(timer);
     }, [query]);
     const search = query && typed;
-    const all = usePrivateRead<ConversationList>(scope, paths.conversations(), { paused: !open });
-    const found = usePrivateRead<ConversationList>(scope, paths.conversations(search), { enabled: !!search, paused: !open });
-    const { data, denied, error } = search ? found : all;
+    const all = useExtendedRead<Conversation>(scope, (page) => paths.conversations("", page), { paused: !open });
+    const found = useExtendedRead<Conversation>(scope, (page) => paths.conversations(search, page), { enabled: !!search, paused: !open });
+    const shown = search ? found : all;
+    const { first, rest, denied, error } = shown;
+    // One that moved in the list can come in two pages.
+    const read = useMemo(
+        () => first && (rest ? [...first, ...rest.filter(({ id }) => !first.some((row) => row.id === id))] : first),
+        [first, rest],
+    );
     // The last list stays while the next search is answered.
-    const [listed, setListed] = useState(data?.data);
-    if (data && data.data !== listed) setListed(data.data);
-    const failed = !!error && !data;
+    const [listed, setListed] = useState(read);
+    if (read && read !== listed) setListed(read);
+    const failed = !!error && !read;
     useEffect(() => {
         if (failed) fail(error);
         // Told once, and not at each attempt
@@ -65,19 +72,20 @@ export function useConversations({ linkId, api, access, drafts, open }: Props) {
     useEffect(() => {
         if (begun.current) return;
         const requested = z.uuid().safeParse(new URLSearchParams(window.location.search).get("assistantConversation")).data;
-        if (!requested && !all.data) return;
+        if (!requested && !all.first) return;
         begun.current = true;
-        const first = requested ?? all.data?.data[0]?.id;
+        const first = requested ?? all.first?.[0]?.id;
         if (!first) return;
         moveDraft(unsaved, first);
         show(first);
         // eslint-disable-next-line react-hooks/exhaustive-deps -- only the arrival of the list opens one
-    }, [all.data]);
+    }, [all.first]);
 
     // One that is not in the list: a link's, one older than the list reaches, or one that was deleted elsewhere.
-    const row = all.data?.data.find(({ id }) => id === chosen.id);
+    const known = (id: string | null) => [...(all.first ?? []), ...(all.rest ?? [])].find((row) => row.id === id);
+    const row = known(chosen.id);
     const alone = usePrivateRead<Conversation>(scope, paths.conversation(chosen.id ?? ""), {
-        enabled: !!chosen.id && !!all.data && !row,
+        enabled: !!chosen.id && !!all.first && !row,
         paused: !open,
     });
     useEffect(() => {
@@ -95,6 +103,8 @@ export function useConversations({ linkId, api, access, drafts, open }: Props) {
         /** The conversation on screen now, whatever was on it when the caller began. */
         current: () => now.current,
         choose: (id: string) => show(id),
+        /** The title of any conversation, on screen or not, or empty */
+        titleOf: (id: string) => known(id)?.title || (alone.data?.id === id ? alone.data.title : ""),
         refresh,
         /** Creates a conversation and shows it, unless the Person chose another one meanwhile. Fails with its reason told. */
         async create() {
@@ -102,10 +112,10 @@ export function useConversations({ linkId, api, access, drafts, open }: Props) {
             const { turn } = now.current;
             const conversation = await api.create().catch(fail);
             if (!conversation) return null;
-            const known = !!cache.peek(paths.conversations());
+            const listed = !!cache.peek(paths.conversations());
             cache.write<ConversationList>(paths.conversations(), (list) => ({ ...list, data: [conversation, ...(list?.data ?? [])] }));
             // The list was still on its way
-            if (!known) void all.refresh();
+            if (!listed) void all.refresh();
             cache.write<MessageList>(paths.messages(conversation.id), () => ({ data: [] }));
             moveDraft(unsaved, conversation.id);
             if (now.current.turn === turn) show(conversation.id);
@@ -132,9 +142,10 @@ export function useConversations({ linkId, api, access, drafts, open }: Props) {
         list: denied ? [] : (listed ?? null),
         /** The list could not be read; it is tried again by itself */
         failed,
+        /** What the list has after what is shown, and how its reading goes */
+        older: { hasMore: shown.hasMore, adding: shown.adding, failed: shown.failed, more: shown.more },
         query,
         activeId: chosen.id,
-        turn: chosen.turn,
         active: row ?? alone.data ?? null,
         /** The conversation asked for was deleted, or is someone else's: no other opens in its place */
         unavailable,

@@ -1,3 +1,5 @@
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { zipSync, strToU8 } from "fflate";
 import { renderPdf } from "../../../src/lib/pdf";
 import { reserveProvider } from "../setup/provider-lock";
@@ -780,6 +782,208 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
     }
 });
 
+test("a long conversation is read back while a reply arrives, and nothing of the chat covers the page", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    test.setTimeout(180000);
+    const ai = await startFakeAI();
+    const original = await (await request.get(path)).json();
+    const model = "read" + Date.now();
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        for (const data of [
+            { op: "save", id: model, kind: "ollama", model: "sample", url: ai.url },
+            { op: "probe", id: model, check: "conversation", acceptCharges: true },
+            { op: "probe", id: model, check: "tools", acceptCharges: true },
+            { op: "configure", enabled: true, localOnly: false, primary: model, routes: {} },
+        ])
+            expect((await request.patch(path, { data })).status()).toBe(200);
+        const api = administrator.context.request;
+        const base = "/api/v1/churches/" + church.id;
+        expect((await api.patch(base, { data: { requireConsent: false } })).status()).toBe(200);
+        expect((await api.patch(base + "/assistant", { data: { enabled: true, name: "Daniel" } })).status()).toBe(200);
+        const linkId = (await (await api.get("/api/v1/me/assistant")).json()).data[0].id as string;
+        expect((await api.patch(`/api/v1/me/assistant/${linkId}`, { data: { accepted: true } })).status()).toBe(200);
+        const conversations = `/api/v1/me/assistant/${linkId}/conversations`;
+        const { id } = await (await api.post(conversations, { data: { title: "Choir" } })).json();
+        await promisify(execFile)(process.execPath, [
+            "--env-file-if-exists=.env",
+            "--import",
+            "tsx",
+            "tests/e2e/setup/long-conversation.ts",
+            id,
+        ]);
+
+        const page = await administrator.context.newPage();
+        const launcher = page.getByRole("button", { name: /^Open the Daniel AI assistant/ });
+        const popup = page.getByRole("dialog", { name: "Daniel AI assistant" });
+        const composer = popup.getByRole("textbox", { name: "Message to Daniel" });
+        const log = popup.getByRole("log");
+        const latest = popup.getByRole("button", { name: "Go to the latest" });
+        const send = async (text: string) => {
+            await composer.fill(text);
+            await composer.press("Enter");
+        };
+        /** How far the log is from its end, and from its start */
+        const place = () =>
+            log.evaluate(({ scrollTop, scrollHeight, clientHeight }) => ({
+                below: scrollHeight - clientHeight - scrollTop,
+                above: scrollTop,
+            }));
+        const atEnd = () => expect.poll(async () => (await place()).below).toBeLessThan(5);
+        const wheel = async (by: number) => {
+            await log.hover();
+            await page.mouse.wheel(0, by);
+        };
+        /** A reply of ten lines at a time, `pauseMs` apart */
+        const slowReply = (name: string, pauseMs: number) =>
+            ai.plays.push({
+                chunks: Array.from({ length: 6 }, (_, n) => `${name} part ${n + 1}.` + "\nand so on".repeat(9) + "\n"),
+                pauseMs,
+            });
+        const bottomOf = async (part: Locator) => {
+            const box = (await part.boundingBox())!;
+            return box.y + box.height;
+        };
+
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(`/${church.slug}?assistantConversation=${id}`);
+        await launcher.click();
+        await expect(log.getByText("Message 250.")).toBeInViewport();
+
+        await test.step("the log follows a reply, stays where the reader goes back to, and goes to the end when asked", async () => {
+            slowReply("First", 1500);
+            await send("Tell me about the choir");
+            await expect(log.getByText("First part 2.")).toBeVisible();
+            await atEnd();
+            await wheel(-500);
+            await expect.poll(async () => (await place()).below).toBeGreaterThan(300);
+            const { above } = await place();
+            await expect(log.getByText("First part 5.")).toBeVisible();
+            expect(Math.abs((await place()).above - above)).toBeLessThan(5);
+            await expect(latest).toBeVisible();
+            await latest.click();
+            await atEnd();
+            await expect(latest).toHaveCount(0);
+            await expect(log).toBeFocused();
+            await expect(log.getByText("First part 6.")).toBeVisible();
+            await atEnd();
+            await expect(popup.getByRole("button", { name: "Stop reply" })).toHaveCount(0);
+        });
+
+        await test.step("sending goes to the end, and a double click on Send does not stop the reply", async () => {
+            await wheel(-900);
+            await expect(latest).toBeVisible();
+            slowReply("Second", 400);
+            await composer.fill("And the youth?");
+            await popup.getByRole("button", { name: "Send message" }).dblclick();
+            await atEnd();
+            await expect(log.getByText("Second part 6.")).toBeVisible();
+            await atEnd();
+            await expect(log.getByText("You stopped this reply.")).toHaveCount(0);
+        });
+
+        await test.step("at its ends the log leaves the page behind it where it is", async () => {
+            await page.addStyleTag({ content: "main { min-height: 3000px }" });
+            await wheel(3000);
+            await wheel(3000);
+            await atEnd();
+            // Turned over the page, the wheel moves it by just that much: nothing had moved it before
+            await page.mouse.move(400, 400);
+            await page.mouse.wheel(0, 100);
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+            await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(100);
+        });
+
+        await test.step("a long address wraps inside its bubble", async () => {
+            ai.plays.push({ chunks: ["https://example.org/" + "choirrehearsals".repeat(20)] });
+            await send("Where is it?");
+            await expect(log.getByText(/choirrehearsals/)).toBeVisible();
+            expect(await log.evaluate(({ scrollWidth, clientWidth }) => scrollWidth - clientWidth)).toBe(0);
+        });
+
+        await test.step("earlier messages arrive above the one being read, back to the first, each with its date", async () => {
+            const earlier = popup.getByRole("button", { name: "Show earlier messages" });
+            for (const [from, next] of [
+                [157, 57],
+                [57, 1],
+            ] as const) {
+                // What is the oldest here now, whatever the replies above moved
+                const oldest = log.getByRole("article").first();
+                await oldest.scrollIntoViewIfNeeded();
+                await earlier.scrollIntoViewIfNeeded();
+                const text = (await oldest.innerText()).match(/Message \d+\./)![0];
+                expect(text).toBe(`Message ${from}.`);
+                const before = (await log.getByText(text).boundingBox())!.y;
+                await earlier.click();
+                await expect(log.getByText(new RegExp(`^Message ${next}\\.`))).toBeAttached();
+                expect(Math.abs((await log.getByText(text).boundingBox())!.y - before)).toBeLessThan(3);
+            }
+            await expect(earlier).toHaveCount(0);
+            const first = log.getByRole("article", { name: "You · Apr 3, 2026, 8:00 AM" });
+            await first.scrollIntoViewIfNeeded();
+            await expect(first).toContainText("Message 1.");
+            await expect(log.getByText(/^Message \d+\./)).toHaveCount(250);
+            await expectAccessible(page, { label: "assistant long conversation", colorSchemes: ["light", "dark"] });
+        });
+
+        await test.step("the list goes past 100 conversations", async () => {
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await expect(popup.getByRole("button", { name: "Older 99", exact: true })).toBeAttached();
+            await popup.getByRole("button", { name: "Show more conversations" }).click();
+            await expect(popup.getByRole("button", { name: "Older 100", exact: true })).toBeFocused();
+            await popup.getByRole("button", { name: "Older 104", exact: true }).click();
+            await expect(popup.getByRole("log", { name: "Messages in Older 104" })).toBeVisible();
+        });
+
+        await test.step("a reply that ends with the chat closed is told, and on a phone the open chat does not silence it", async () => {
+            const region = page.locator('[aria-live="polite"]').filter({ hasText: "Daniel finished the reply." });
+            ai.plays.push({ chunks: ["Yes, ", "they do."], pauseMs: 1500 });
+            await send("What does the choir sing on Sabbath?");
+            await expect(log.getByText("Yes,")).toBeVisible();
+            await popup.getByRole("button", { name: "Close", exact: true }).click();
+            await expect(region).toBeAttached();
+
+            await page.setViewportSize({ width: 390, height: 844 });
+            await page.goto(`/${church.slug}`);
+            await launcher.click();
+            await expect(composer).toBeFocused();
+            ai.plays.push({ chunks: ["Every Sabbath."] });
+            await send("Who sings on Sabbath?");
+            await expect(region).toBeAttached();
+            expect(await region.evaluate((element) => !!element.closest('[aria-hidden="true"], [inert]'))).toBe(false);
+        });
+
+        await test.step("neither the launcher nor a toast covers the end of a page, or the field of the chat", async () => {
+            // A toast at the bottom would be over the field
+            await popup.getByRole("button", { name: "Conversations" }).click();
+            await popup.getByRole("button", { name: "Delete Older 1", exact: true }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Delete conversation" }).click();
+            const toast = page.getByRole("listitem").filter({ hasText: "Conversation deleted" });
+            await expect(toast).toBeVisible();
+            expect(await bottomOf(toast)).toBeLessThan(300);
+            await popup.getByRole("button", { name: "Close", exact: true }).click();
+            for (const [width, height] of [
+                [390, 844],
+                [1280, 500],
+            ] as const) {
+                await page.setViewportSize({ width, height });
+                await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+                const last = page.locator('[data-slot="welcome-phrase"]');
+                await expect(last).toBeInViewport();
+                expect(await bottomOf(last)).toBeLessThanOrEqual((await launcher.boundingBox())!.y);
+            }
+        });
+    } finally {
+        ai.close();
+        await administrator.context.close();
+        await request.patch(path, { data: { op: "remove", id: model } });
+        await request.patch(path, { data: { ...original, op: "configure" } });
+    }
+});
+
 test("The assistant reads and acts through permission-scoped tools, with rich results in the chat and the API", async ({
     request,
     browser,
@@ -967,7 +1171,7 @@ test("The assistant reads and acts through permission-scoped tools, with rich re
             await popup.getByRole("button", { name: "Run in background" }).click();
             await expect(log.getByText(/I started a background task/)).toBeVisible();
             await composer.fill("Another question");
-            await expect(popup.locator('[aria-live="polite"]').filter({ hasText: "Task completed" })).toBeAttached({ timeout: 30000 });
+            await expect(page.locator('[aria-live="polite"]').filter({ hasText: "Task completed" })).toBeAttached({ timeout: 30000 });
             await expect(composer).toBeFocused();
             await expect(composer).toHaveValue("Another question");
             await popup.getByRole("button", { name: "View", exact: true }).click();
@@ -1537,8 +1741,8 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
             await expect(log.getByText(/paused for you until .* For help now, contact help@example\.org\./)).toBeVisible();
             await expect(
                 popup
-                    .getByRole("status")
-                    .filter({ hasText: /Daniel is paused for you until .* For help now, contact help@example\.org\./ }),
+                    .getByRole("form", { name: "Message to Daniel" })
+                    .getByText(/Daniel is paused for you until .* For help now, contact help@example\.org\./),
             ).toBeVisible();
             await composer.fill("Who preaches on Sabbath?");
             await expect(popup.getByRole("button", { name: "Send message" })).toBeDisabled();

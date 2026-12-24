@@ -6,3 +6,10 @@ import { afterEach } from "vitest";
 afterEach(() => {
     cleanup();
 });
+
+// jsdom lays nothing out and has no ResizeObserver: what follows a size is tested in a browser (Playwright).
+globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+};

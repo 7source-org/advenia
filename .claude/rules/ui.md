@@ -60,6 +60,11 @@ paths:
 - A control that its own action takes away leaves the focus somewhere useful: what goes calls `useFocusWhenGone(region, next)`
   (`src/hooks/use-focus-when-gone.ts`) with what comes next, such as the card it was in or the button that opened a form. A
   dialog says it with `finalFocus`, `false` when something else takes the focus.
+- What happens later in the chat is told by `announcements.actions.say(text)` (`src/components/assistant/use-announcements.ts`), one
+  short sentence for each event, in the one region that the shell keeps on every page (`Announcer`). Never a `role="status"` that
+  appears with its text in it, which screen readers often skip.
+- An area that grows at its end (the message log) uses `useFollowEnd` (`src/hooks/use-follow-end.ts`): it follows only while the person
+  is there. Never `scrollIntoView` for it, which also moves the page.
 - A key handled by hand (Enter that sends, Esc that closes) is ignored while an input method composes: `isComposing(event)`
   (`src/lib/composing.ts`).
 - Loading has three levels. (1) A clicked link shows at once that it works: `NavigationLink`, with `LinkPendingIcon` around its
@@ -169,6 +174,8 @@ paths:
   step and moves the focus there (`swap-composer.tsx`). Typed confirmations are the exception.
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of
   `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
+- Nothing fixed covers the end of a page: `main` leaves room for the assistant's launcher (`app-shell.tsx`), and toasts show at the
+  top (`ui/sonner.tsx`). A box that scrolls over the page takes `overscroll-contain`.
 - Motion: name the properties that animate (lint refuses `transition-all` without a written reason), and never animate
   what lays the page out (width, height, margin, padding). With reduced motion one block of `src/app/globals.css` keeps only
   short fades: transforms change at once, loops stand still and view transitions do not run. What would then jump (a
@@ -196,6 +203,8 @@ paths:
   previous key's data, preload private data or store the cache on the device. `paused` keeps the data and reads nothing (a
   closed chat, a reply still arriving). A list "Show more" extends is `usePrivatePages` (`use-private-pages.ts`), whose poll
   reads every page on screen, so keep it slow. `usePrivateCache` changes what was read, on screen or not: the chat's replies write there, and only the message log renders.
+  `useExtendedRead`, beside `usePrivatePages`, is for a list whose first page is also written that way and that goes on with "Show
+  more": the messages and the conversations.
   A preview the person approves, a file and an AI reply do not use it: reading again would change or repeat them.
 - Nothing typed is lost without asking "Discard the changes?".
     - A dialog with a form is `FormDialog` (`src/components/form-dialog.tsx`): opened by its `trigger` or by a parent's `open`, it mounts

@@ -246,3 +246,19 @@ it("opens about what is on screen from its shortcut", async () => {
     await arrive();
     expect(await within(popup()).findByText("About this Ministry")).toBeVisible();
 });
+
+it.each([{ on: "desktop" }, { on: "phone" }])(
+    "has the region that tells a reply's end before the chat starts, and never silences it, on a $on",
+    async ({ on }) => {
+        phone = on === "phone";
+        shell();
+        const region = document.querySelector('[aria-live="polite"]');
+        expect(region).toBeEmptyDOMElement();
+        await userEvent.click(launcher());
+        await arrive();
+        await waitFor(() => expect(composer()).toHaveFocus());
+        expect(document.querySelectorAll('[aria-live="polite"]')).toHaveLength(1);
+        expect(document.querySelector('[aria-live="polite"]')).toBe(region);
+        expect(region!.closest('[aria-hidden="true"]')).toBeNull();
+    },
+);

@@ -14,6 +14,11 @@ const Toaster = ({ ...props }: ToasterProps) => {
         <Sonner
             theme={theme as ToasterProps["theme"]}
             className="toaster group"
+            // Fix: at the bottom they cover the end of the page, the assistant's launcher and, on a phone, the chat's field.
+            // On a wide screen they fit over the header, between its two groups; on a phone they go below it.
+            position="top-center"
+            offset={{ top: "0.5rem" }}
+            mobileOffset={{ top: "4rem" }}
             icons={{
                 success: <CircleCheckIcon className="size-4" />,
                 info: <InfoIcon className="size-4" />,

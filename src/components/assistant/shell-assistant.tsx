@@ -3,6 +3,7 @@ import { createContext, type ComponentType, type ReactNode, use, useCallback, us
 import { usePathname } from "next/navigation";
 import { churchSlugOfPath } from "@/features/churches/slug";
 import type { ShellChurch } from "@/components/layout/app-shell";
+import { Announcer } from "./announcer";
 import { AssistantLauncher } from "./assistant-launcher";
 import type { AssistantRequest } from "./assistant-shortcut";
 import type { ChatSessionProps } from "./chat-session";
@@ -27,6 +28,11 @@ export function useSharedAssistantChat(linkId: string, session: Session): { held
     const start = shared?.start;
     useEffect(() => start?.(session), [start, session]);
     return { held: !!shared, chat };
+}
+
+/** Listens to the chat by itself, so the page around it does not render with it. */
+function StoredAnnouncer({ store }: { store: ChatStore }) {
+    return <Announcer chat={useStoredChat(store)} />;
 }
 
 function ChurchChat({
@@ -59,6 +65,7 @@ function ChurchChat({
                 onStart={start}
                 onRequest={setRequest}
             />
+            <StoredAnnouncer store={store} />
             {Session && <Session link={church.assistant} store={store} request={request} open={open || onPage} />}
         </SharedChatContext.Provider>
     );

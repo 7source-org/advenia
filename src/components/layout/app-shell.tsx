@@ -58,7 +58,8 @@ export function AppShell({ user, churches, visitingChurchRoles, showChurchList, 
                             <ThemeToggle />
                         </div>
                     </header>
-                    <main className="flex flex-1 flex-col gap-6 p-6">
+                    {/* The assistant's launcher floats over the bottom corner: the end of the page scrolls clear of it. */}
+                    <main className="flex flex-1 flex-col gap-6 p-6 has-[#assistant-launcher]:pb-24">
                         <ShellAssistant churches={churches}>{children}</ShellAssistant>
                     </main>
                 </SidebarInset>

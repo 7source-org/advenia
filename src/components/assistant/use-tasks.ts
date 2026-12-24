@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "next-intl";
 import { usePrivatePages } from "@/hooks/use-private-pages";
 import { usePrivateRead } from "@/hooks/use-private-read";
 import { useStableActions } from "@/hooks/use-stable-actions";
@@ -7,6 +8,7 @@ import { activeTask, type Task, type TaskControl } from "@/features/assistant/sc
 import { type ChatApi, chatPaths } from "./chat-api";
 import { createDrafts } from "./drafts";
 import type { ChatAccess } from "./use-access";
+import type { ChatAnnouncements } from "./use-announcements";
 import type { ChatConfirmations } from "./use-confirmations";
 
 /** How often the lists are read again, and how often what can still change is while a task runs */
@@ -44,13 +46,21 @@ function changes(before: Task[], after: Task[], { pages }: Source) {
     });
 }
 
-type Props = { linkId: string; api: ChatApi; access: ChatAccess; confirmations: ChatConfirmations; open: boolean };
+type Props = {
+    linkId: string;
+    api: ChatApi;
+    access: ChatAccess;
+    confirmations: ChatConfirmations;
+    announcements: ChatAnnouncements;
+    open: boolean;
+};
 
 /**
  * The tasks of the Link. While one runs, a single short read follows the active ones (at most 50); the pages the Person
  * opened are read again slowly, and when a task leaves that read.
  */
-export function useTasks({ linkId, api, access, confirmations, open }: Props) {
+export function useTasks({ linkId, api, access, confirmations, announcements, open }: Props) {
+    const t = useTranslations("AssistantTasks");
     const scope = { linkId };
     const paths = chatPaths(linkId);
     /** The correction being written for each task */
@@ -83,6 +93,14 @@ export function useTasks({ linkId, api, access, confirmations, open }: Props) {
         const updates = source && read ? changes(rows, next, read) : [];
         if (updates.length) setNotices((old) => [...new Map([...old, ...updates].map((row) => [row.id, row])).values()]);
     }
+
+    // Each change is told once, and not again with the next one.
+    const told = useRef(notices);
+    const { say } = announcements.actions;
+    useEffect(() => {
+        for (const row of notices) if (!told.current.includes(row)) say(t(row.status) + " · " + row.title);
+        told.current = notices;
+    }, [notices, say, t]);
 
     const refresh = () => Promise.all([pages.refresh(), active.refresh()]);
     const { refresh: refreshPages } = pages;

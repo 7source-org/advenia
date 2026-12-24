@@ -1,9 +1,12 @@
 import { useCallback, useRef, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import { usePrivateCache } from "@/hooks/use-private-read";
 import { useStableActions } from "@/hooks/use-stable-actions";
+import type { Block } from "@/features/assistant/schemas";
 import { type AttachedContext, type ChatApi, ChatApiError, type ChatMessage, chatPaths, type StreamEvent } from "./chat-api";
 import { type Drafts, giveBack, type MessageDraft } from "./drafts";
 import type { ChatAccess } from "./use-access";
+import type { ChatAnnouncements } from "./use-announcements";
 import type { ChatConfirmations } from "./use-confirmations";
 import { type ChatConversations, type MessageList, unsaved } from "./use-conversations";
 import type { ChatTasks } from "./use-tasks";
@@ -18,6 +21,7 @@ type Props = {
     conversations: ChatConversations;
     confirmations: ChatConfirmations;
     tasks: ChatTasks;
+    announcements: ChatAnnouncements;
     drafts: Drafts<MessageDraft>;
 };
 
@@ -26,18 +30,21 @@ type Props = {
  * conversation, and write there, while it arrives. Its text is written in the cache, at the address of that
  * conversation's messages, so only the log that shows them renders with it (`message-log.tsx`).
  */
-export function useReply({ linkId, api, access, conversations, confirmations, tasks, drafts }: Props) {
+export function useReply({ linkId, api, access, conversations, confirmations, tasks, announcements, drafts }: Props) {
+    const t = useTranslations("AssistantChat");
+    const format = useFormatter();
     const cache = usePrivateCache({ linkId });
     const paths = chatPaths(linkId);
     const { fail } = access.actions;
-    const { current } = conversations.actions;
-    const { activeId, turn } = conversations;
+    const { current, titleOf } = conversations.actions;
+    const { say } = announcements.actions;
+    const { activeId } = conversations;
     const [replies, setReplies] = useState<Record<string, { replyId: string | null }>>({});
     /** How many replies ended, in any conversation */
     const [ended, setEnded] = useState(0);
     const [context, setContext] = useState<AttachedContext | null>(null);
-    /** What was announced belongs to the choice of conversation it was said in */
-    const [said, setSaid] = useState({ turn, text: "" });
+    /** How many messages the Person sent */
+    const [sent, setSent] = useState(0);
     /** The request of each conversation's reply in progress */
     const controllers = useRef(new Map<string, AbortController>());
     /** Conversations deleted here: what they were being asked has nowhere to go back to */
@@ -76,6 +83,20 @@ export function useReply({ linkId, api, access, conversations, confirmations, ta
     const release = (id: string, settled: boolean) => {
         forget(id);
         if (id === (current().id ?? unsaved)) for (const listener of [...listeners.current]) listener(settled);
+    };
+
+    /** Tells how a reply ended, in one sentence: what it says is in the log, to be read when the Person wants. */
+    const tell = (id: string, end: Exclude<ChatMessage["status"], "streaming">, blocks: Block[] = []) => {
+        if (removed.current.has(id)) return;
+        const { name } = access;
+        const parts = [...new Set(blocks.map(({ type }) => type))].map((type) => t(`said.parts.${type}`));
+        const text =
+            end === "complete"
+                ? parts.length
+                    ? t("said.completeWith", { name, parts: format.list(parts) })
+                    : t("said.complete", { name })
+                : t(`said.${end}`);
+        say(id === current().id ? text : t("said.elsewhere", { title: titleOf(id) || t("untitled"), text }));
     };
 
     /**
@@ -124,6 +145,7 @@ export function useReply({ linkId, api, access, conversations, confirmations, ta
                     request = event.request;
                     const created = [event.request, event.reply].filter((m): m is ChatMessage => !!m);
                     setReplies((all) => ({ ...all, [id]: { replyId: event.reply.id } }));
+                    if (id === current().id) say(t("writing", { name: access.name }));
                     edit(id, (list) => [
                         ...list.filter((m) => m.id !== placeholder?.id && !created.some((c) => c.id === m.id)),
                         ...created,
@@ -131,9 +153,9 @@ export function useReply({ linkId, api, access, conversations, confirmations, ta
                 } else if (event.type === "block") change((m) => ({ ...m, blocks: [...m.blocks, event.block] }));
                 else if (event.type === "end") {
                     change(() => event.reply);
-                    if (id === current().id && event.reply.status === "complete")
-                        setSaid({ turn: current().turn, text: event.reply.content });
-                    settled = event.reply.status !== "interrupted";
+                    const { status, blocks } = event.reply;
+                    tell(id, status === "streaming" ? "interrupted" : status, blocks);
+                    settled = status !== "interrupted";
                     finish();
                 } else throw new ChatApiError(500, event.error.code);
             }
@@ -147,6 +169,9 @@ export function useReply({ linkId, api, access, conversations, confirmations, ta
             // What the server kept (an interrupted reply to retry, or nothing for a refused request) is the truth.
             const saved = await read(id).catch(() => null);
             const asked = request;
+            // A refusal was told by its reason
+            if (settled) tell(id, "stopped");
+            else if (reply && !(error instanceof ChatApiError)) tell(id, "interrupted");
             if (saved) {
                 edit(id, () => saved);
                 // An answer lost before its `start` event may be to a request that arrived.
@@ -170,6 +195,7 @@ export function useReply({ linkId, api, access, conversations, confirmations, ta
         /** Sends a message and follows its reply. A message the server did not keep goes back to its conversation's draft. */
         async send(content: string, background?: boolean) {
             const abort = new AbortController();
+            setSent((n) => n + 1);
             // From here on, so a message sent while the conversation is created waits instead of creating another.
             begin(activeId ?? unsaved, abort);
             const id = activeId ?? (await conversations.actions.create());
@@ -233,7 +259,7 @@ export function useReply({ linkId, api, access, conversations, confirmations, ta
         ended,
         /** Tells when the reply on screen ends, as the next message can go. Returns how to stop listening. */
         onReplyEnd,
-        announcement: said.turn === turn ? said.text : "",
+        sent,
         context,
         /** Where the draft of the conversation on screen is in `drafts` */
         draftId: activeId ?? unsaved,

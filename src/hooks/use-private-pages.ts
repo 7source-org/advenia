@@ -10,12 +10,15 @@ import {
     type ReadScope,
     signedOut,
     useOwner,
+    usePrivateRead,
     useResume,
 } from "./use-private-read";
 
 // Apart from use-private-read.tsx, which every signed-in screen loads: only what shows such a list brings this.
 
-type Page<T> = { data: T[]; pagination: { pageSize: number; total: number } };
+/** Without its `pagination` when it was begun here (`usePrivateCache`) and not read yet */
+export type FirstPage<T> = { data: T[]; pagination?: { pageSize: number; total: number } };
+type Page<T> = Required<FirstPage<T>>;
 
 /**
  * The rows of a paged list, one page after the other: the first, then what `more` adds, or `all` of them. Everything else is
@@ -42,6 +45,7 @@ export function usePrivatePages<T>(
         data: answers,
         error,
         mutate,
+        size,
         setSize,
     } = useSWRInfinite<Answer, Error>(key, read, {
         ...configFor(stopped || paused ? 0 : every, paused),
@@ -60,5 +64,60 @@ export function usePrivatePages<T>(
         [answers, denied],
     );
     const data = useMemo(() => pages?.flatMap((page) => page.data), [pages]);
-    return { data, total: pages?.[0]?.pagination.total ?? 0, denied, error, refresh, more };
+    const first = pages?.[0]?.pagination;
+    return {
+        data,
+        total: first?.total ?? 0,
+        /** A page `more` asked for has not arrived */
+        adding: !!first && pages.length < Math.min(size, Math.ceil(first.total / first.pageSize)),
+        denied,
+        error,
+        refresh,
+        more,
+    };
+}
+
+/**
+ * A list whose first page is also written here (`usePrivateCache`, at `path(1)`), and which `more` extends with the next
+ * ones. While that page is `written`, it alone is not read: what is here is ahead of what the server has.
+ */
+export function useExtendedRead<T extends { id: string }>(
+    scope: ReadScope,
+    path: (page: number) => string,
+    { enabled = true, paused = false, written = false }: ReadOptions & { written?: boolean } = {},
+) {
+    const start = path(1);
+    const first = usePrivateRead<FirstPage<T>>(scope, start, { enabled, paused: paused || written });
+    /** The list that was extended: another search, or another conversation, begins with its first page */
+    const [extended, setExtended] = useState<string | null>(null);
+    const open = extended === start;
+    const rest = usePrivatePages<T>(scope, (page) => path(page + 1), { enabled: enabled && open, paused });
+    const page = first.data?.pagination;
+    const { data, pagination } = first.data ?? {};
+    const complete = rest.data ? pagination && rest.data.length + pagination.pageSize >= rest.total : page && page.total <= page.pageSize;
+    // The pages on screen are read again by themselves; only the one that was asked for is told about.
+    const waiting = open && !first.denied && (!rest.data || rest.adding);
+    const failed = waiting && !!rest.error;
+    const { refresh: refreshFirst } = first;
+    const { refresh: refreshRest, more: addPage } = rest;
+    const refresh = useCallback(() => Promise.all([refreshFirst(), refreshRest()]), [refreshFirst, refreshRest]);
+    const more = () => {
+        if (!open) setExtended(start);
+        else if (failed) void refreshRest();
+        else if (!waiting) addPage();
+    };
+    return {
+        /** The first page, and what `more` added after it; a row can be in both */
+        first: data,
+        rest: open ? rest.data : undefined,
+        hasMore: !!page && !complete,
+        adding: waiting && !failed,
+        /** What `more` asked for could not be read. It is tried again by itself, or by `more`. */
+        failed,
+        denied: first.denied,
+        error: first.error,
+        isLoading: first.isLoading,
+        refresh,
+        more,
+    };
 }
