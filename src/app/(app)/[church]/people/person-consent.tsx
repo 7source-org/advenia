@@ -4,16 +4,13 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { consentChannelKind } from "@/features/privacy/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
-import type { PersonStatus, PersonView } from "./person-view";
+import { ConsentBadge } from "./person-badges";
+import type { PersonView } from "./person-view";
 import { requestConsentAction, copyConsentLinkAction } from "./actions";
-export function ConsentBadge({ person }: { person: Pick<PersonStatus, "consent"> }) {
-    const t = useTranslations("Consent");
-    return person.consent && <Badge variant="outline">{t(`states.${person.consent.state}`)}</Badge>;
-}
+
 export function PersonConsent({ churchId, person, canRequest = true }: { churchId: string; person: PersonView; canRequest?: boolean }) {
     const t = useTranslations("Consent");
     const call = useServerAction();

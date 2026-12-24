@@ -1,7 +1,12 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
-import { ConsentBadge } from "./person-consent";
 import { type PersonStatus, invitationText } from "./person-view";
+
+/** Where the Person's consent stands. */
+export function ConsentBadge({ person }: { person: Pick<PersonStatus, "consent"> }) {
+    const t = useTranslations("Consent");
+    return person.consent && <Badge variant="outline">{t(`states.${person.consent.state}`)}</Badge>;
+}
 
 /**
  * A Person's state as badges: Inactive, Guest and, for who may read them, login, Church administrator, the

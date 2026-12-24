@@ -9,13 +9,7 @@ import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { UserAvatar } from "@/components/user-avatar";
 import { AVATAR_TYPES } from "@/features/avatars/constants";
-
-/** What the form does with the photo: keep the current one, attach a new upload, or clear it. */
-export type PhotoChoice = { kind: "keep" } | { kind: "new"; uploadId: string; preview: string } | { kind: "clear" };
-
-/** The `photoUploadId` of a registration (only a new photo) or an edit (null clears). */
-export const photoUploadIdOf = (choice: PhotoChoice) =>
-    choice.kind === "new" ? choice.uploadId : choice.kind === "clear" ? null : undefined;
+import type { PhotoChoice } from "@/features/persons/schemas";
 
 /** Side of the square frame on screen, and of the image sent (the server keeps what it gets). */
 const FRAME = 224;

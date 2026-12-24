@@ -152,6 +152,87 @@ test.describe("People (UI)", () => {
         await administrator.context.close();
     });
 
+    test("a form arrives as its button is approached, shows its place on a slow network, and can be asked for again", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const page = await administrator.context.newPage();
+        const chunks = "**/_next/static/chunks/**";
+        const scripts: Promise<string>[] = [];
+        page.on("response", (response) => {
+            if (response.url().includes("/_next/static/chunks/")) scripts.push(response.text().catch(() => ""));
+        });
+        /** Whether the form has arrived, told by the id of a field that only the forms have */
+        const received = async () => (await Promise.all(scripts)).some((source) => source.includes("person-church-office"));
+        const open = async () => {
+            await page.goto(`/${church.slug}/people`);
+            // The menu opens once the page is ready
+            await page.getByRole("button", { name: "User menu" }).click();
+            await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+            await page.keyboard.press("Escape");
+            await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeHidden();
+        };
+        const register = page.getByRole("button", { name: "Register person" });
+        const dialog = page.getByRole("dialog", { name: "Register person" });
+        const choosePhoto = dialog.getByRole("button", { name: "Choose photo" });
+
+        await open();
+        expect(scripts.length).toBeGreaterThan(0);
+        expect(await received()).toBe(false);
+        await register.hover();
+        await expect.poll(received).toBe(true);
+        await expect(dialog).toBeHidden();
+
+        await open();
+        let release = () => {};
+        const slow = new Promise<void>((resolve) => (release = resolve));
+        await page.route(chunks, async (route) => {
+            await slow;
+            await route.continue();
+        });
+        await register.click();
+        await expect(dialog.getByText("Loading…")).toBeAttached();
+        await expect(dialog.getByLabel("Full name")).toHaveCount(0);
+        release();
+        await expect(choosePhoto).toBeFocused();
+        await page.unroute(chunks);
+
+        await open();
+        await page.route(chunks, (route) => route.abort());
+        await register.click();
+        await expect(dialog.getByText("No connection. Try again.")).toBeVisible();
+        await page.unroute(chunks);
+        await dialog.getByRole("button", { name: "Try again" }).click();
+        await expect(choosePhoto).toBeFocused();
+        await administrator.context.close();
+    });
+
+    test("registering from a Ministry someone whose e-mail exists leads to them in People", async ({ request, browser, baseURL }) => {
+        const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+        const id = unique();
+        const api = administrator.context.request;
+        const base = `/api/v1/churches/${church.id}`;
+        const music = await (await api.post(`${base}/ministries`, { data: { name: `Music ${id}` } })).json();
+        const email = `grace-${id}@example.com`;
+        const grace = await (await api.post(`${base}/persons`, { data: { name: `Grace ${id}`, email } })).json();
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/ministries/${music.id}`);
+        await page.getByRole("button", { name: "Register person" }).click();
+        const dialog = page.getByRole("dialog", { name: "Register person" });
+        await dialog.getByLabel("Full name").fill(`Copy ${id}`);
+        await dialog.getByLabel("E-mail").fill(email);
+        await dialog.getByRole("button", { name: "Register", exact: true }).click();
+        await dialog.getByRole("link", { name: `Open Grace ${id}` }).click();
+        await page.getByRole("alertdialog", { name: "Discard the changes?" }).getByRole("button", { name: "Discard" }).click();
+
+        await expect(page).toHaveURL(`/${church.slug}/people?person=${grace.id}&tab=data`);
+        await expect(page.getByRole("dialog", { name: `Grace ${id}` })).toContainText(email);
+        await expect(dialog).toBeHidden();
+        await administrator.context.close();
+    });
+
     test("a Church administrator edits a Person, a login's Person only in what the Church keeps", async ({ request, browser, baseURL }) => {
         const { church, administrator, member } = await churchWithMember(request, browser, baseURL!);
         const id = unique();

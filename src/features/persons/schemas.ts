@@ -5,6 +5,7 @@ import { type Locale, locales } from "@/i18n/config";
 import { paginationQuery, sortQuery } from "@/lib/api/pagination";
 import { newPassword } from "@/lib/auth/schemas";
 import { MINISTRY_COLORS } from "@/features/ministries/schemas";
+import { PERSON_FILTERS, PERSON_NAME_MAX_LENGTH, type PersonFilter } from "./constants";
 
 // Contract of the persons feature (ADR 0005): a Person is kept once per Instance, with or without a Login, and a Link
 // ties it to one Church. Used by the service, the API routes, the UI and the OpenAPI documentation (safe to import in
@@ -12,7 +13,7 @@ import { MINISTRY_COLORS } from "@/features/ministries/schemas";
 
 type ValidationT = ReturnType<typeof useTranslations<"Validation">>;
 
-export const PERSON_NAME_MAX_LENGTH = 100;
+export { PERSON_FILTERS, PERSON_NAME_MAX_LENGTH, type PersonFilter };
 export const CHURCH_OFFICE_MAX_LENGTH = 100;
 export const PERSON_NOTES_MAX_LENGTH = 1000;
 export const GUEST_FROM_MAX_LENGTH = 100;
@@ -127,22 +128,6 @@ export const personSchema = z.object({
 });
 
 export type Person = z.infer<typeof personSchema>;
-
-/**
- * The filter chips of the People list (`?filter=`): who is active (default), active Guests, active people with an
- * Invitation to a login (in any state), active people who neither serve in nor lead any Ministry, who is inactive.
- */
-export const PERSON_FILTERS = [
-    "active",
-    "guests",
-    "invitation",
-    "no-ministry",
-    "inactive",
-    "consent-pending",
-    "removal-scheduled",
-] as const;
-
-export type PersonFilter = (typeof PERSON_FILTERS)[number];
 
 const personSearch = z.string().trim().min(1).max(100).optional();
 
@@ -468,48 +453,75 @@ export const guardianFormField = (field: unknown) =>
             ? "guardianEmail"
             : undefined;
 
-/** The register form: every text field a string (empty = not given), turned into the contract by `toRegisterPersonInput`. */
-export const registerPersonFormSchema = (t: ValidationT) => {
-    const shape = registerPersonSchema(t).shape;
-    return z
+/** What the forms of a Person share: what the Church keeps about them, every text field a string (empty = not given). */
+const churchFields = (t: ValidationT) => ({
+    minor: z.boolean(),
+    guardianName: z.string(),
+    guardianPhone: z.string(),
+    guardianEmail: z.string(),
+    guest: z.boolean(),
+    guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
+    churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
+    notes: text(t, PERSON_NOTES_MAX_LENGTH),
+});
+
+/** Identity and contacts, which a Person with a login keeps by themselves. */
+const identityFields = (t: ValidationT) => ({
+    /** Kept, cleared, or a new upload with its picture on the screen */
+    photo: z.discriminatedUnion("kind", [
+        z.object({ kind: z.literal("keep") }),
+        z.object({ kind: z.literal("new"), uploadId: z.string(), preview: z.string() }),
+        z.object({ kind: z.literal("clear") }),
+    ]),
+    name: registerPersonSchema(t).shape.name,
+    phone: z.string(),
+    email: z.union([z.literal(""), email(t)]),
+    birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
+    /** "" = the Church's */
+    language: z.union([z.literal(""), z.enum(locales)]),
+});
+
+/** A minor's Guardian is checked as the contract does, each error on its field. */
+const checkGuardian = (t: ValidationT) => (values: GuardianFormValues, ctx: z.RefinementCtx) => {
+    if (!values.minor) return;
+    const parsed = registerPersonSchema(t).shape.guardian.unwrap().unwrap().safeParse(guardianFromForm(values));
+    for (const issue of parsed.error?.issues ?? []) {
+        ctx.addIssue({
+            code: "custom",
+            message: issue.message,
+            path: [guardianFormField(`guardian.${String(issue.path[0])}`) ?? "guardianName"],
+        });
+    }
+};
+
+/** Registering a Person, turned into the contract by `toRegisterPersonInput`. */
+export const registerPersonFormSchema = (t: ValidationT) =>
+    z
         .object({
-            minor: z.boolean(),
-            guardianName: z.string(),
-            guardianPhone: z.string(),
-            guardianEmail: z.string(),
-            name: shape.name,
-            phone: z.string(),
-            email: z.union([z.literal(""), email(t)]),
-            birthDate: z.union([z.literal(""), z.iso.date(t("dateInvalid"))]),
-            /** "" = the Church's */
-            language: z.union([z.literal(""), z.enum(locales)]),
-            guest: z.boolean(),
-            /** Editing a Person without a login: whether they receive reminders */
-            receiveReminders: z.boolean(),
-            guestFrom: text(t, GUEST_FROM_MAX_LENGTH),
-            churchOffice: text(t, CHURCH_OFFICE_MAX_LENGTH),
-            notes: text(t, PERSON_NOTES_MAX_LENGTH),
-            /** Registering only: the Ministries they serve in */
+            ...identityFields(t),
+            ...churchFields(t),
+            /** The Ministries they serve in */
             ministryIds: z.array(z.string()),
-            /** Registering only: invite them to a login too */
+            /** Invite them to a login too */
             invite: z.boolean(),
             inviteAsChurchAdministrator: z.boolean(),
         })
-        .superRefine((values, ctx) => {
-            if (!values.minor) return;
-            const parsed = shape.guardian.unwrap().unwrap().safeParse(guardianFromForm(values));
-            if (!parsed.success)
-                for (const issue of parsed.error.issues) {
-                    ctx.addIssue({
-                        code: "custom",
-                        message: issue.message,
-                        path: [guardianFormField(`guardian.${String(issue.path[0])}`) ?? "guardianName"],
-                    });
-                }
-        });
-};
+        .superRefine(checkGuardian(t));
+
+/** Editing a Person without a login, turned into the contract by `toUpdatePersonInput`. */
+export const editPersonFormSchema = (t: ValidationT) =>
+    z.object({ ...identityFields(t), ...churchFields(t), receiveReminders: z.boolean() }).superRefine(checkGuardian(t));
+
+/** Editing a Person with a login: only what the Church keeps, turned into the contract by `toUpdateLoginPersonInput`. */
+export const editLoginPersonFormSchema = (t: ValidationT) => z.object(churchFields(t)).superRefine(checkGuardian(t));
 
 export type RegisterPersonFormValues = z.infer<ReturnType<typeof registerPersonFormSchema>>;
+export type EditPersonFormValues = z.infer<ReturnType<typeof editPersonFormSchema>>;
+/** What every form of a Person holds */
+export type PersonChurchFormValues = z.infer<ReturnType<typeof editLoginPersonFormSchema>>;
+/** What the forms of a Person without a login hold */
+export type PersonIdentityFormValues = Omit<EditPersonFormValues, "receiveReminders">;
+export type PhotoChoice = PersonIdentityFormValues["photo"];
 
 const given = (value: string) => value.trim() || undefined;
 
@@ -524,6 +536,7 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
     guestFrom: values.guest ? given(values.guestFrom) : undefined,
     churchOffice: given(values.churchOffice),
     notes: given(values.notes),
+    ...(values.photo.kind === "new" && { photoUploadId: values.photo.uploadId }),
     ...(values.ministryIds.length > 0 && { ministryIds: values.ministryIds }),
     ...(confirmDuplicate && { confirmDuplicate }),
     ...(values.invite && { invite: true, inviteAsChurchAdministrator: values.inviteAsChurchAdministrator }),
@@ -532,26 +545,31 @@ export const toRegisterPersonInput = (values: RegisterPersonFormValues, confirmD
 /** The text of a field as the contract's edit takes it: empty clears it. */
 const orNull = (value: string) => value.trim() || null;
 
-/**
- * The edit form as a `PATCH`: every field the editor may change, empty ones cleared. Of a Person with a login only the
- * Link fields are sent; their name and contacts are their own.
- */
-export const toUpdatePersonInput = (
-    values: RegisterPersonFormValues,
-    { hasLogin, canWriteNotes, confirmDuplicate = false }: { hasLogin: boolean; canWriteNotes: boolean; confirmDuplicate?: boolean },
+/** The edit of a Person with a login as a `PATCH`: name and contacts are their own, so only the Link's fields are sent. */
+export const toUpdateLoginPersonInput = (
+    values: PersonChurchFormValues,
+    { canWriteNotes }: { canWriteNotes: boolean },
 ): UpdatePersonInput => ({
-    ...(!hasLogin && {
-        name: values.name,
-        phone: orNull(values.phone),
-        email: orNull(values.email),
-        birthDate: orNull(values.birthDate),
-        language: values.language || null,
-        receiveReminders: values.receiveReminders,
-    }),
     guardian: guardianFromForm(values),
     guest: values.guest,
     guestFrom: values.guest ? orNull(values.guestFrom) : null,
     churchOffice: orNull(values.churchOffice),
     ...(canWriteNotes && { notes: orNull(values.notes) }),
+});
+
+/** The edit of a Person without a login as a `PATCH`: every field the editor may change, empty ones cleared. */
+export const toUpdatePersonInput = (
+    values: EditPersonFormValues,
+    { canWriteNotes, confirmDuplicate = false }: { canWriteNotes: boolean; confirmDuplicate?: boolean },
+): UpdatePersonInput => ({
+    ...toUpdateLoginPersonInput(values, { canWriteNotes }),
+    name: values.name,
+    phone: orNull(values.phone),
+    email: orNull(values.email),
+    birthDate: orNull(values.birthDate),
+    language: values.language || null,
+    receiveReminders: values.receiveReminders,
+    ...(values.photo.kind === "new" && { photoUploadId: values.photo.uploadId }),
+    ...(values.photo.kind === "clear" && { photoUploadId: null }),
     ...(confirmDuplicate && { confirmDuplicate }),
 });

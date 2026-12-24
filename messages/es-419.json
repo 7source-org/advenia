@@ -1413,7 +1413,7 @@
         "guest": "Invitado de otra iglesia o lugar",
         "guestFromField": "De dónde viene (opcional)",
         "churchOfficeField": "Cargo en la iglesia (opcional)",
-        "churchOfficePlaceholder": "Anciano, diaconisa, tesorero...",
+        "churchOfficePlaceholder": "Anciano, diaconisa, tesorero…",
         "notesField": "Notas (opcional)",
         "notesHint": "Solo los administradores de la Iglesia leen estas notas, y la propia persona puede verlas.",
         "submit": "Registrar",

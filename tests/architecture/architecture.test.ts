@@ -81,6 +81,9 @@ describe("Weight of the first load", () => {
         "src/components/layout/app-shell.tsx",
         "src/app/(app)/[church]/home-assignments-list.tsx",
         "src/app/(app)/[church]/swaps/swap-composer.tsx",
+        "src/app/(app)/[church]/people/people-list.tsx",
+        "src/app/(app)/[church]/people/person-dialog.tsx",
+        "src/app/(app)/[church]/people/person-form-dialog.tsx",
     ])("%s brings no Zod, authentication client or chat: import helpers from a module without schemas, or load on demand", (entry) => {
         const heavy =
             /^(zod|@hookform\/|better-auth)|\/schemas\.ts$|assistant\/(chat-on-demand|chat-session|chat-api|assistant-workspace|use-assistant-chat)\.tsx?$/;

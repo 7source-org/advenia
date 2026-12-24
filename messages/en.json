@@ -1413,7 +1413,7 @@
         "guest": "Guest from another church or place",
         "guestFromField": "Where they come from (optional)",
         "churchOfficeField": "Church office (optional)",
-        "churchOfficePlaceholder": "Elder, deaconess, treasurer...",
+        "churchOfficePlaceholder": "Elder, deaconess, treasurer…",
         "notesField": "Notes (optional)",
         "notesHint": "Only the Church's administrators read these notes, and the person can see them.",
         "submit": "Register",

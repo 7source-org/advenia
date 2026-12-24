@@ -3,8 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { MinistryOption } from "./person-form-dialog";
-import { peopleHref } from "./person-view";
+import { type MinistryOption, peopleHref } from "./person-view";
 
 /** The Select can't hold an empty value: this one stands for "every Ministry". */
 const ALL = "all";

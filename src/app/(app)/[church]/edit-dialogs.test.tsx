@@ -16,6 +16,8 @@ import { pauseServiceSeriesAction, resumeServiceSeriesAction, updateServiceActio
 import { ServiceDialog } from "./services/service-dialog";
 import { EditServiceSeriesDialog } from "./services/service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./services/service-series-pause-dialog";
+// Loaded on demand: here beforehand, so that no test waits for it to compile
+import "./people/edit-person-form";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
@@ -86,6 +88,7 @@ const dialogs: Record<string, EditDialog> = {
             <EditPersonDialog
                 churchId="c1"
                 country="BR"
+                peoplePath="/central/people"
                 canWriteNotes
                 person={{ id: "p1", name, email: "davi@example.com", minor: false, guest: false, hasLogin: false, updatedAt } as PersonView}
             />

@@ -5,8 +5,10 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { preloadOnApproach } from "@/components/on-demand";
 import { UserAvatar } from "@/components/user-avatar";
 import type { Paginated } from "@/lib/api/pagination";
+import { loadPersonTabs } from "./load-person-tabs";
 import { PersonBadges } from "./person-badges";
 import { PersonMinistryChips } from "./person-ministries";
 import { type PersonRow, peopleHref } from "./person-view";
@@ -25,6 +27,7 @@ function NameCell({ person }: { person: Row }) {
     return (
         <Link
             href={person.href}
+            {...preloadOnApproach(loadPersonTabs)}
             scroll={false}
             className="flex items-center gap-2 rounded-md outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50">
             <UserAvatar user={{ name: person.name, image: person.photo }} className="size-8" />

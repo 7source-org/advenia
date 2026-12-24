@@ -10,8 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useServerAction } from "@/hooks/use-server-action";
 import { addMinistryPersonAction, removeMinistryPersonAction } from "../ministries/actions";
 import { MinistryChip } from "../ministries/ministry-appearance";
-import type { MinistryOption } from "./person-form-dialog";
-import type { PersonRow, PersonView } from "./person-view";
+import type { MinistryOption, PersonRow, PersonView } from "./person-view";
 
 /** A Person's Ministries as chips in their colours, "(leader)" where they lead: in the list and on the dialog. */
 export function PersonMinistryChips({ person }: { person: Pick<PersonRow, "ministries"> }) {

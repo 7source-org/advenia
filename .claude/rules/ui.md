@@ -93,6 +93,10 @@ paths:
   its first checkbox): without one the error goes to the alert. Do not disable the fields while saving, or they can't be focused.
 - `Field` and `FieldSet` tie the error to the control for screen readers: `FieldError` inside them and `aria-invalid` on the
   control are enough, with no id or `aria-describedby` by hand (that is for hints, and for an error outside a `Field`).
+- Forms that share fields are one component each over groups of fields on `useFormContext` and one hook, never one form with
+  switches (`people/person-form-fields.tsx`, `use-person-form.ts`): each takes only the permissions it uses. A value shown elsewhere
+  in the form is read with `useWatch` by the small component that shows it. A field about someone else has `autoComplete="off"`,
+  `PhoneInput` included.
 - An error text says what happened in the person's words and what to do next, and names the field, the person or the date it is
   about when that helps ("This backup code is wrong or was already used. Try another one."). After a limit it says how long to
   wait. No code, no "Invalid data", no blame and nothing the reader may not know, such as whose e-mail it is outside their
@@ -168,9 +172,11 @@ paths:
   joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`. One that reads its record from the API as it opens has
   no fields and no Save until it has it: a failed read shows the error with "Try again"
   (`src/components/assistant/knowledge-source-dialog.tsx`, with a test of its own).
-- What few people open does not come with the page: `import()` it when the person approaches or asks (`loadChat`,
-  `src/components/assistant/load-chat.ts`; the authentication client in `user-menu.tsx`), with a skeleton at once and the
-  failure told through `useServerAction`. A helper or constant a client component needs lives in a module without Zod
+- What few people open does not come with the page: `import()` it when the person approaches or asks, with a skeleton at once and
+  the failure told in its place. `OnDemand` (`src/components/on-demand.tsx`) does it, with `preloadOnApproach(load)` on the button.
+  A dialog's title, button and record stay with the page, and its form arrives (`person-form-dialog.tsx`): keep the record in state
+  outside `OnDemand`, so it is the one of the opening. A component test imports the form too, so it does not wait for it to compile.
+  Others: `loadChat` (`src/components/assistant/load-chat.ts`); the authentication client in `user-menu.tsx`. A helper or constant a client component needs lives in a module without Zod
   (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
   The architecture test keeps the shell free of schemas, the authentication client and the chat.
 - First data comes from the page. What the browser must read again (a poll, or what waits until the person asks) goes through

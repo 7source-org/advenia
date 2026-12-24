@@ -2,19 +2,36 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
+import { PhoneInput } from "@/components/phone-input";
 import { registerPersonAction, updatePersonAction } from "./actions";
 import { EditPersonDialog, RegisterPersonDialog } from "./person-form-dialog";
 import type { PersonView } from "./person-view";
+// Loaded on demand: here beforehand, so that no test waits for them to compile
+import "./edit-login-person-form";
+import "./edit-person-form";
+import "./register-person-form";
 
+const address = vi.hoisted(() => ({ path: "/central/people", query: "" }));
 vi.mock("next/navigation", async (original) => ({
     ...(await original<object>()),
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
-    usePathname: () => "/central/people",
-    useSearchParams: () => new URLSearchParams(),
+    usePathname: () => address.path,
+    useSearchParams: () => new URLSearchParams(address.query),
 }));
+// As it is, counting how often a field beside the name is drawn
+vi.mock("@/components/phone-input", async (original) => {
+    const real = await original<{ PhoneInput: typeof PhoneInput }>();
+    return { ...real, PhoneInput: vi.fn(real.PhoneInput) };
+});
 vi.mock("./actions", () => ({ registerPersonAction: vi.fn(), updatePersonAction: vi.fn() }));
 
 const register = vi.mocked(registerPersonAction);
+
+beforeEach(() => {
+    vi.clearAllMocks();
+    address.path = "/central/people";
+    address.query = "";
+});
 
 /** Fills in a new Person and presses "Register", which the server refuses with `refusal`. */
 async function refused(refusal: object, { canManage = true } = {}) {
@@ -23,6 +40,7 @@ async function refused(refusal: object, { canManage = true } = {}) {
         <RegisterPersonDialog
             churchId="c1"
             country="KE"
+            peoplePath="/central/people"
             canWriteNotes
             canManage={canManage}
             ministries={[
@@ -44,8 +62,6 @@ async function refused(refusal: object, { canManage = true } = {}) {
 }
 
 describe("a refused registration", () => {
-    beforeEach(() => vi.clearAllMocks());
-
     it("takes the person to a phone already in use, which may still be registered", async () => {
         const user = await refused({ code: "POSSIBLE_DUPLICATE", details: { names: ["Davi"] } });
 
@@ -66,6 +82,22 @@ describe("a refused registration", () => {
         await waitFor(() => expect(email).toHaveFocus());
         expect(email).toHaveAccessibleDescription(/Davi already uses this e-mail in this Church/);
         expect(screen.getByRole("link", { name: /Davi/ })).toHaveAttribute("href", expect.stringContaining("person=p1"));
+    });
+
+    it("opens who has the e-mail in People, also from a Ministry", async () => {
+        address.path = "/central/ministries/m1";
+        address.query = "people=inactive";
+        await refused({ code: "EMAIL_TAKEN", details: { name: "Davi", inactive: false, personId: "p1" } });
+        expect(await screen.findByRole("link", { name: "Open Davi" })).toHaveAttribute("href", "/central/people?person=p1&tab=data");
+    });
+
+    it("opens who has the e-mail over the list as it is filtered", async () => {
+        address.query = "filter=guests";
+        await refused({ code: "EMAIL_TAKEN", details: { name: "Davi", inactive: false, personId: "p1" } });
+        expect(await screen.findByRole("link", { name: "Open Davi" })).toHaveAttribute(
+            "href",
+            "/central/people?filter=guests&person=p1&tab=data",
+        );
     });
 
     it("takes the person to a phone the service does not accept", async () => {
@@ -111,9 +143,94 @@ describe("a refused registration", () => {
 it("says above the buttons that the e-mail of a person with a login is refused: they have no field for it here", async () => {
     vi.mocked(updatePersonAction).mockResolvedValue({ ok: false, error: "Enter a valid e-mail", code: "EMAIL_INVALID" });
     const person = { id: "p1", name: "Davi", email: "davi@example.com", minor: false, guest: false, hasLogin: true, updatedAt: "v1" };
-    renderWithIntl(<EditPersonDialog churchId="c1" country="KE" canWriteNotes person={person as PersonView} />);
+    renderWithIntl(
+        <EditPersonDialog churchId="c1" country="KE" peoplePath="/central/people" canWriteNotes person={person as PersonView} />,
+    );
     await userEvent.click(screen.getByRole("button", { name: "Edit" }));
     await userEvent.click(await screen.findByRole("button", { name: "Save" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Enter a valid e-mail");
+});
+
+const davi = { id: "p1", name: "Davi", email: "davi@example.com", minor: false, guest: false, hasLogin: false, updatedAt: "v1" };
+
+/** Opens the registration, of an administrator or of a Ministry's leader. */
+async function openRegistration(permissions: { canManage: boolean; canWriteNotes: boolean }) {
+    const user = userEvent.setup();
+    renderWithIntl(<RegisterPersonDialog churchId="c1" country="KE" peoplePath="/central/people" ministries={[]} {...permissions} />);
+    await user.click(screen.getByRole("button", { name: "Register person" }));
+    return { user, name: await screen.findByLabelText("Full name") };
+}
+
+it("offers none of the browser's own data for someone else", async () => {
+    const { user } = await openRegistration({ canManage: true, canWriteNotes: true });
+    await user.click(screen.getByRole("checkbox", { name: "Minor" }));
+
+    for (const field of [
+        "Full name",
+        "Phone (WhatsApp)",
+        "E-mail",
+        "Birth date (optional)",
+        "Guardian’s name",
+        "Guardian’s phone",
+        "Guardian’s e-mail",
+    ]) {
+        expect(screen.getByLabelText(field)).toHaveAttribute("autocomplete", "off");
+    }
+});
+
+it("draws the initials as a name is typed, and not the other fields", async () => {
+    const { user, name } = await openRegistration({ canManage: true, canWriteNotes: true });
+    await user.type(name, "G");
+    vi.mocked(PhoneInput).mockClear();
+    await user.type(name, "race Mwangi");
+
+    expect(screen.getByText("GM")).toBeInTheDocument();
+    expect(PhoneInput).not.toHaveBeenCalled();
+});
+
+describe("who may not write notes", () => {
+    it("registers without the field, and sends none", async () => {
+        const { user, name } = await openRegistration({ canManage: false, canWriteNotes: false });
+        expect(screen.queryByLabelText("Notes (optional)")).not.toBeInTheDocument();
+        register.mockResolvedValue({ ok: true, data: { id: "p2", name: "Grace" } });
+        await user.type(name, "Grace{Enter}");
+        await waitFor(() => expect(register).toHaveBeenCalledOnce());
+        expect(register.mock.calls[0]![1].notes).toBeUndefined();
+    });
+
+    it.each([true, false])("edits without the field, and leaves the notes as they are (login: %s)", async (hasLogin) => {
+        vi.mocked(updatePersonAction).mockResolvedValue({ ok: true, data: { id: "p1", name: "Davi" } });
+        renderWithIntl(
+            <EditPersonDialog
+                churchId="c1"
+                country="KE"
+                peoplePath="/central/people"
+                canWriteNotes={false}
+                person={{ ...davi, hasLogin } as PersonView}
+            />,
+        );
+        await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+        expect(screen.queryByLabelText("Notes (optional)")).not.toBeInTheDocument();
+        await waitFor(() => expect(updatePersonAction).toHaveBeenCalledOnce());
+        expect(vi.mocked(updatePersonAction).mock.calls[0]![2]).not.toHaveProperty("notes");
+    });
+});
+
+it("keeps the form, and what was typed, when the person gets a login meanwhile", async () => {
+    const dialog = (hasLogin: boolean) => (
+        <EditPersonDialog
+            churchId="c1"
+            country="KE"
+            peoplePath="/central/people"
+            canWriteNotes
+            person={{ ...davi, hasLogin } as PersonView}
+        />
+    );
+    const { rerender } = renderWithIntl(dialog(false));
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await userEvent.type(await screen.findByLabelText("Full name"), " Souza");
+    rerender(dialog(true));
+    expect(screen.getByLabelText("Full name")).toHaveValue("Davi Souza");
 });

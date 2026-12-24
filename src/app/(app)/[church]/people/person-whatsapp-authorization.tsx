@@ -16,6 +16,7 @@ import {
     type RecordWhatsAppAuthorization,
     recordWhatsAppAuthorizationSchema,
 } from "@/features/privacy/schemas";
+import { isoDateOf } from "@/features/unavailability/intervals";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { PersonView } from "./person-view";
 import { readPersonWhatsAppAuthorizationAction, recordWhatsAppAuthorizationAction } from "./actions";
@@ -112,7 +113,15 @@ function RecordForm({
                 render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor={`${id}-date`}>{t("authorizedAt")}</FieldLabel>
-                        <Input {...field} id={`${id}-date`} type="date" aria-invalid={fieldState.invalid} />
+                        <Input
+                            {...field}
+                            id={`${id}-date`}
+                            type="date"
+                            autoComplete="off"
+                            // The contract's limit: today, in UTC
+                            max={isoDateOf(new Date())}
+                            aria-invalid={fieldState.invalid}
+                        />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                     </Field>
                 )}
@@ -123,7 +132,7 @@ function RecordForm({
                 render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor={`${id}-source`}>{t("source")}</FieldLabel>
-                        <Input {...field} id={`${id}-source`} maxLength={200} aria-invalid={fieldState.invalid} />
+                        <Input {...field} id={`${id}-source`} autoComplete="off" maxLength={200} aria-invalid={fieldState.invalid} />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                     </Field>
                 )}

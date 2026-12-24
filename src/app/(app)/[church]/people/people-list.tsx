@@ -6,15 +6,15 @@ import { type FormEvent, useEffect, useState, useTransition } from "react";
 import { FilterChips } from "@/components/filter-chips";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { type ListPersonsQuery, PERSON_FILTERS, PERSON_NAME_MAX_LENGTH } from "@/features/persons/schemas";
+import { PERSON_FILTERS, PERSON_NAME_MAX_LENGTH } from "@/features/persons/constants";
+import type { ListPersonsQuery } from "@/features/persons/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { ActionResult } from "@/lib/action";
 import { cn } from "@/lib/utils";
 import { searchPeopleAction } from "./actions";
 import { MinistryFilter } from "./ministry-filter";
 import { PeopleTable } from "./people-table";
-import type { MinistryOption } from "./person-form-dialog";
-import { type PeoplePage, peopleHref } from "./person-view";
+import { type MinistryOption, type PeoplePage, peopleHref } from "./person-view";
 
 type PeopleListProps = {
     churchId: string;

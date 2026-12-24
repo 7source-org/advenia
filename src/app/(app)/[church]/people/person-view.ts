@@ -1,3 +1,4 @@
+import type { MinistryColor } from "@/features/ministries/schemas";
 import type { InvitationState, Person, PersonCounts, PersonMinistry } from "@/features/persons/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { hrefWith } from "@/lib/href";
@@ -48,6 +49,9 @@ export type PersonStatus = Pick<
     consent?: Pick<ConsentView, "state">;
     invitation?: Pick<InvitationView, "state" | "sentAt"> | null;
 };
+
+/** A Ministry a Person may be put in, or the list narrowed to. */
+export type MinistryOption = { id: string; name: string; color: MinistryColor };
 
 /** A row of the People list: only what its table shows. The full record goes to the browser for the open Person alone. */
 export type PersonRow = Pick<PersonView, "id" | "name" | "photo" | "churchOffice"> &

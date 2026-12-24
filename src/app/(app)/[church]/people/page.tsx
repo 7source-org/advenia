@@ -111,6 +111,7 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
                     <RegisterPersonDialog
                         churchId={church.id}
                         country={church.country}
+                        peoplePath={`/${church.slug}/people`}
                         canWriteNotes={can(context, "church:people-notes")}
                         canManage={can(context, "church:manage-people")}
                         ministries={manageableMinistries}

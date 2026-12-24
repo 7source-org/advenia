@@ -80,6 +80,8 @@ export function PositionDialog({ churchId, ministryId, current }: Props) {
                                             id={fieldId}
                                             type={numeric ? "number" : "text"}
                                             {...field}
+                                            autoComplete="off"
+                                            inputMode={numeric ? "numeric" : undefined}
                                             min={numeric ? 1 : undefined}
                                             value={Number.isNaN(field.value) ? "" : field.value}
                                             onChange={(event) => field.onChange(numeric ? event.target.valueAsNumber : event.target.value)}
