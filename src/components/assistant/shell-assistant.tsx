@@ -37,6 +37,8 @@ function ChurchChat({
     children: ReactNode;
 }) {
     const { linkId, name } = church.assistant;
+    const [open, setOpen] = useState(false);
+    const onPage = usePathname() === `/${church.slug}/chat`;
     // Nothing here listens to it: `Session` below would write it again on each change
     const [store] = useState(createChatStore);
     const [Session, setSession] = useState<Session | null>(null);
@@ -52,10 +54,12 @@ function ChurchChat({
                 name={name}
                 churchName={church.name}
                 churchSlug={church.slug}
+                open={open}
+                onOpenChange={setOpen}
                 onStart={start}
                 onRequest={setRequest}
             />
-            {Session && <Session link={church.assistant} store={store} request={request} />}
+            {Session && <Session link={church.assistant} store={store} request={request} open={open || onPage} />}
         </SharedChatContext.Provider>
     );
 }

@@ -6,6 +6,7 @@ import { listMyChurchContexts } from "@/features/churches/service";
 import { myNotificationsQuery } from "@/features/notifications/schemas";
 import { delegatedChurches, listAssistantAccess } from "@/features/assistant/service";
 import { countUnreadNotifications, listMyNotifications } from "@/features/notifications/service";
+import { PrivateReads } from "@/hooks/use-private-read";
 import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
 import { can, churchRolesOf, toRole } from "@/lib/auth/permissions";
@@ -61,14 +62,16 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     };
 
     return (
-        <AppShell
-            notifications={notifications}
-            user={shellUser}
-            churches={churches}
-            visitingChurchRoles={churchRolesOf(null, actor)}
-            showChurchList={can(actor, "churches:manage")}>
-            <ChurchLanguageSync enabled={!isLocale(user.locale)} />
-            {children}
-        </AppShell>
+        <PrivateReads userId={user.id}>
+            <AppShell
+                notifications={notifications}
+                user={shellUser}
+                churches={churches}
+                visitingChurchRoles={churchRolesOf(null, actor)}
+                showChurchList={can(actor, "churches:manage")}>
+                <ChurchLanguageSync enabled={!isLocale(user.locale)} />
+                {children}
+            </AppShell>
+        </PrivateReads>
     );
 }

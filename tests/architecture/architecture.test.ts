@@ -88,6 +88,14 @@ describe("Weight of the first load", () => {
     });
 });
 
+describe("Private reads in the browser", () => {
+    // Lint refuses the static imports; this also covers `import()` and a rule replaced in a later block of its config
+    it("keeps SWR, whose own cache every person on the tab would share, inside its module", () => {
+        const using = filesUnder("src", /\.tsx?$/).filter((file) => /["']swr(\/[^"']*)?["']/.test(read(file)));
+        expect(using).toEqual(["src/hooks/use-private-read.tsx"]);
+    });
+});
+
 describe("API-first", () => {
     it("finds the v1 API routes", () => {
         expect(apiRoutes.length).toBeGreaterThan(0);

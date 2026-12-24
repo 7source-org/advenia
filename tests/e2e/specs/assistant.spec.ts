@@ -2,11 +2,11 @@ import { zipSync, strToU8 } from "fflate";
 import { renderPdf } from "../../../src/lib/pdf";
 import { reserveProvider } from "../setup/provider-lock";
 import { createHmac, randomUUID } from "node:crypto";
-import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
+import { churchRunByNewLogin, createChurchRunBy, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { type Page, test, expect } from "@playwright/test";
+import { type APIRequestContext, type Page, test, expect } from "@playwright/test";
 import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
@@ -539,6 +539,85 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await page.getByRole("textbox", { name: "Message to Daniel" }).press("Enter");
             await expect(page.getByRole("log").getByText("Same workspace.")).toBeVisible();
             await expectAccessible(page, { label: "assistant page", colorSchemes: ["light", "dark"] });
+        });
+
+        await test.step("changing Church, or signing out and in as another person, never shows the count read before", async () => {
+            /** Enables the assistant of a Church where this person has a Link, and accepts it. The Link's id. */
+            const accept = async (person: APIRequestContext, slug: string) => {
+                const access = (await (await person.get("/api/v1/me/assistant")).json()).data as { id: string; churchSlug: string }[];
+                const id = access.find((row) => row.churchSlug === slug)!.id;
+                expect((await person.patch(`/api/v1/me/assistant/${id}`, { data: { accepted: true } })).status()).toBe(200);
+                return id;
+            };
+            const second = await createChurchRunBy(request, administrator);
+            const secondPath = "/api/v1/churches/" + second.id;
+            expect((await api.patch(secondPath, { data: { requireConsent: false } })).status()).toBe(200);
+            const named = await api.patch(secondPath + "/assistant", {
+                data: { enabled: true, name: "Esther", support: "help@example.org" },
+            });
+            expect(named.status()).toBe(200);
+            await accept(api, second.slug);
+            await linkToChurch(api, church, stranger);
+            const strangerLink = await accept(stranger.context.request, church.slug);
+
+            const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+            const tab = await context.newPage();
+            // The first count is answered; those of the next Church and of the next person wait, to see what shows meanwhile
+            let release = () => {};
+            const held = new Promise<void>((resolve) => (release = resolve));
+            await tab.route(/\/me\/assistant\/[^/]+\/(confirmations|tasks)\?/, async (route) => {
+                const url = route.request().url();
+                if (!url.includes(linkId)) await held;
+                const total = url.includes("/tasks") ? 0 : url.includes(linkId) ? 5 : url.includes(strangerLink) ? 2 : 3;
+                await route.fulfill({ json: { data: [], pagination: { page: 1, pageSize: 50, total } } }).catch(() => undefined);
+            });
+            const signIn = async ({ email, password }: { email: string; password: string }) => {
+                await tab.getByLabel("Email").fill(email);
+                await tab.getByLabel("Password").fill(password);
+                await tab.getByRole("button", { name: "Sign in" }).click();
+                await expect(tab.getByRole("button", { name: "User menu" })).toBeVisible();
+            };
+            const switchTo = async (name: string) => {
+                await tab.getByRole("button", { name: /^Switch Church/ }).click();
+                await tab.getByRole("menuitem", { name }).click();
+            };
+            /** From now on, keeps every name the launcher gets, for however short a time. A reload would lose it. */
+            const watch = () =>
+                tab.evaluate(() => {
+                    const names: string[] = [];
+                    Object.assign(window, { launcherNames: names });
+                    new MutationObserver(() => {
+                        for (const button of document.querySelectorAll("button[aria-label]"))
+                            names.push(button.getAttribute("aria-label")!);
+                    }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["aria-label"] });
+                });
+            const seen = () => tab.evaluate(() => (window as unknown as { launcherNames: string[] }).launcherNames);
+            const named5 = "Open the Daniel AI assistant, 5 items await you";
+
+            await tab.goto("/sign-in");
+            await signIn(administrator.user);
+            await switchTo(church.name);
+            await expect(tab.getByRole("button", { name: named5 })).toBeVisible();
+            await watch();
+            await switchTo(second.name);
+            await expect(tab.getByRole("button", { name: "Open the Esther AI assistant", exact: true })).toBeVisible();
+            expect((await seen()).filter((name) => name.includes("Esther") && name.includes("await"))).toEqual([]);
+
+            await switchTo(church.name);
+            await expect(tab.getByRole("button", { name: named5 })).toBeVisible();
+            await tab.getByRole("button", { name: "User menu" }).click();
+            await tab.getByRole("menuitem", { name: "Sign out" }).click();
+            await tab.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
+            await expect(tab).toHaveURL("/sign-in");
+            await watch();
+            // Their only Church opens by itself
+            await signIn(stranger.user);
+            await expect(tab.getByRole("button", { name: "Open the Daniel AI assistant", exact: true })).toBeVisible();
+            release();
+            await expect(tab.getByRole("button", { name: "Open the Daniel AI assistant, 2 items await you" })).toBeVisible();
+            expect(await seen()).toContain("Open the Daniel AI assistant, 2 items await you");
+            expect((await seen()).filter((name) => name.includes("5 items"))).toEqual([]);
+            await context.close();
         });
     } finally {
         ai.close();

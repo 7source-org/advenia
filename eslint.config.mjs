@@ -48,6 +48,12 @@ const unstableUpdateCheck = {
     message: "Call the Server Action through useServerAction (src/hooks/use-server-action.ts), which already handles it.",
 };
 
+// Its default cache is shared by everyone who signs in on the tab: one module gives each person their own
+const swrImport = {
+    group: ["swr", "swr/*"],
+    message: "Read through usePrivateRead (src/hooks/use-private-read.tsx), which keeps each person's and each Church's data apart.",
+};
+
 // Text in the attributes people see or hear; react/jsx-no-literals reads only what is between the tags. An address to
 // follow as an example ("https://") is not text.
 const TEXT_ATTRIBUTES = "/^(aria-(label|description|roledescription|valuetext|placeholder)|title|alt|placeholder)$/";
@@ -271,6 +277,10 @@ const config = [
     {
         files: ["src/**/*.{ts,tsx}"],
         ignores: ["src/hooks/use-server-action.ts", "src/app/**", "src/components/**", "src/features/**"],
+        rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck], patterns: [swrImport] }] },
+    },
+    {
+        files: ["src/hooks/use-private-read.tsx"],
         rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck] }] },
     },
     {
@@ -301,6 +311,7 @@ const config = [
                         },
                         unstableUpdateCheck,
                     ],
+                    patterns: [swrImport],
                 },
             ],
         },
@@ -313,6 +324,7 @@ const config = [
                 "error",
                 {
                     patterns: [
+                        swrImport,
                         {
                             regex: "^(?:ai(?:/|$)|@ai-sdk/)",
                             message: "Use the assistant gateway. Only the AI transport adapter imports the SDK.",

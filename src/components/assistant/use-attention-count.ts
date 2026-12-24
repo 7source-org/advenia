@@ -1,35 +1,40 @@
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { usePrivateRead } from "@/hooks/use-private-read";
 
-const every = 15_000;
+/** One read a minute for each total: it only hints at what waits, and opening the chat reads it all at once. */
+const every = 60_000;
 
-/** How many items of a list of the Link still ask something of the Person. */
-async function total(path: string) {
-    const response = await fetch(path, { cache: "no-store" });
-    if (!response.ok) throw new Error(`${response.status}`);
-    return ((await response.json()) as { pagination: { total: number } }).pagination.total;
+function subscribe(onChange: () => void) {
+    document.addEventListener("visibilitychange", onChange);
+    return () => document.removeEventListener("visibilitychange", onChange);
 }
+const isVisible = () => document.visibilityState !== "hidden";
+const useTabVisible = () => useSyncExternalStore(subscribe, isVisible, () => true);
+
+type Page = { pagination: { total: number } };
 
 /**
- * What awaits the Person before the chat is loaded: confirmations and active tasks, as `useAssistantChat` counts them
- * (`attention`). Reads nothing while `enabled` is false, and keeps the last count.
+ * What awaits the Person while the chat is `closed`: confirmations and active tasks, as `useAssistantChat` counts them
+ * (`attention`). Only the two totals are read, and only in a visible tab. `known` is the count of a chat that was
+ * opened before: it shows until the totals arrive, and one that changes (a reply ended after closing) reads them again.
  */
-export function useAttentionCount(linkId: string, enabled: boolean) {
-    const [count, setCount] = useState(0);
+export function useAttentionCount(linkId: string, closed: boolean, known: number | undefined) {
+    const enabled = useTabVisible() && closed;
+    const scope = { linkId };
+    const base = `/api/v1/me/assistant/${linkId}`;
+    // The server looks again at each confirmation it lists, so a whole page of them is asked for
+    const confirmations = usePrivateRead<Page>(scope, `${base}/confirmations?status=open&pageSize=50`, { enabled, every });
+    const tasks = usePrivateRead<Page>(scope, `${base}/tasks?active=true&pageSize=1`, { enabled, every });
+
+    const forget = useEffectEvent(() => {
+        confirmations.forget();
+        tasks.forget();
+    });
     useEffect(() => {
-        if (!enabled) return;
-        let current = true;
-        const base = `/api/v1/me/assistant/${linkId}`;
-        const read = () =>
-            // The server looks again at each confirmation it lists, so a whole page of them is asked for
-            Promise.all([total(`${base}/confirmations?status=open&pageSize=50`), total(`${base}/tasks?active=true&pageSize=1`)])
-                .then(([confirmations, tasks]) => void (current && setCount(confirmations + tasks)))
-                .catch(() => undefined);
-        void read();
-        const timer = setInterval(() => void read(), every);
-        return () => {
-            current = false;
-            clearInterval(timer);
-        };
-    }, [linkId, enabled]);
-    return count;
+        if (known !== undefined) forget();
+    }, [known]);
+
+    if (confirmations.denied || tasks.denied) return 0;
+    if (!confirmations.data || !tasks.data) return known ?? 0;
+    return confirmations.data.pagination.total + tasks.data.pagination.total;
 }

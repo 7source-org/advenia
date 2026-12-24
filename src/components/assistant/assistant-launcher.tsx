@@ -25,6 +25,8 @@ type Props = {
     name: string;
     churchName: string;
     churchSlug: string;
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
     onStart: (session: ChatCode["ChatSession"]) => void;
     onRequest: (request: AssistantRequest) => void;
 };
@@ -44,19 +46,17 @@ function FocusOnArrival({ popup, composer }: Record<"popup" | "composer", React.
  * squeezes or reflows; on mobile it opens as a full-screen modal dialog with the same workspace. The chat's code loads as
  * the person approaches the pill, and its reads start at the first opening.
  */
-export function AssistantLauncher({ store, linkId, name, churchName, churchSlug, onStart, onRequest }: Props) {
+export function AssistantLauncher({ store, linkId, name, churchName, churchSlug, open, onOpenChange: setOpen, onStart, onRequest }: Props) {
     const t = useTranslations("AssistantChat");
     const mobile = useIsMobile();
     const pathname = usePathname();
-    const [open, setOpen] = React.useState(false);
     const [expanded, setExpanded] = React.useState(false);
     const launcher = React.useRef<HTMLButtonElement | null>(null);
     const composer = React.useRef<HTMLTextAreaElement | null>(null);
     const popup = React.useRef<HTMLDivElement | null>(null);
     const page = `/${churchSlug}/chat`;
     const chat = useStoredChat(store);
-    const waiting = useAttentionCount(linkId, !chat && pathname !== page);
-    const attention = chat ? chat.attention : waiting;
+    const attention = useAttentionCount(linkId, !open && pathname !== page, chat?.attention);
 
     const [code, setCode] = React.useState<ChatCode | null>(null);
     const call = useServerAction();
@@ -74,14 +74,14 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
         requestAnimationFrame(() => {
             if (!document.activeElement || document.activeElement === document.body) launcher.current?.focus();
         });
-    }, [call, onStart]);
+    }, [call, onStart, setOpen]);
 
     const show = React.useCallback(() => {
         setOpen(true);
         void load();
         // While the chat arrives the focus waits in the popup, where Esc closes it
         requestAnimationFrame(() => (composer.current ?? popup.current)?.focus());
-    }, [load]);
+    }, [load, setOpen]);
     const close = () => {
         setOpen(false);
         requestAnimationFrame(() => launcher.current?.focus());

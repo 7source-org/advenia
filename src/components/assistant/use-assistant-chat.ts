@@ -43,8 +43,11 @@ const confirmationsEvery = 15_000;
 export const isOpen = (c: Confirmation, now = Date.now()) =>
     c.status === "pending" || (c.status === "invalidated" && Date.parse(c.expiresAt) > now);
 
-/** Conversations, messages and the reply in progress for one Link: shared by the popup and the dedicated page. */
-export function useAssistantChat(link: ChatLink) {
+/**
+ * Conversations, messages and the reply in progress for one Link: shared by the popup and the dedicated page. While it is
+ * not `open` a reply carries on, but nothing is polled: the launcher counts what awaits (`useAttentionCount`).
+ */
+export function useAssistantChat(link: ChatLink, open = true) {
     const { linkId, name, support, voice, caps } = link;
     const api = useMemo(() => chatApi(linkId), [linkId]);
     const errors = useTranslations("Errors");
@@ -149,10 +152,11 @@ export function useAssistantChat(link: ChatLink) {
         [api, t],
     );
     useEffect(() => {
+        if (!open) return;
         void refreshConfirmations();
         const timer = setInterval(() => void refreshConfirmations(), confirmationsEvery);
         return () => clearInterval(timer);
-    }, [refreshConfirmations]);
+    }, [refreshConfirmations, open]);
 
     const [tasks, setTasks] = useState<Task[]>([]);
     const [notices, setNotices] = useState<Task[]>([]);
@@ -196,10 +200,11 @@ export function useAssistantChat(link: ChatLink) {
     }, [api, pages, refreshConfirmations]);
     const interval = tasks.some((task) => task.status === "running" || task.busy) ? 2000 : 15000;
     useEffect(() => {
+        if (!open) return;
         void refreshTasks();
         const timer = setInterval(() => void refreshTasks(), interval);
         return () => clearInterval(timer);
-    }, [refreshTasks, interval]);
+    }, [refreshTasks, interval, open]);
     async function control(id: string, input: TaskControl) {
         try {
             await api.control(id, input);

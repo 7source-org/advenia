@@ -125,6 +125,13 @@ paths:
   failure told through `useServerAction`. A helper or constant a client component needs lives in a module without Zod
   (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
   The architecture test keeps the shell free of schemas, the authentication client and the chat.
+- First data comes from the page. What the browser must read again (a poll, or what waits until the person asks) goes through
+  `usePrivateRead(scope, path, { enabled, every })` (`src/hooks/use-private-read.tsx`), the only module that imports `swr` (lint
+  and architecture test). It reads the existing `GET` of `/api/v1`. The cache belongs to the signed-in person (`PrivateReads`, in
+  `src/app/(app)/layout.tsx`; a component test wraps with it) and `scope` is the Church's or the Link's id, never its slug.
+  `denied` (`401`, `403`, `404`) hides the data and stops the poll; another failure keeps the data beside `error`. Never keep the
+  previous key's data, preload private data or store the cache on the device. A preview the person approves, a file and an AI
+  reply do not use it: reading again would change or repeat them.
 - Nothing typed is lost without asking "Discard the changes?".
     - A dialog with a form is `FormDialog` (`src/components/form-dialog.tsx`): opened by its `trigger` or by a parent's `open`, it mounts
       the form anew by itself (no `useFormDialog`, no `key`). The form calls `useDialogForm({ dirty, saving })`, closes with its
