@@ -4,7 +4,6 @@ import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
 import { UnavailabilityFormDialog } from "@/components/unavailability/unavailability-form-dialog";
 import { UnavailabilityList } from "@/components/unavailability/unavailability-list";
 import { Button } from "@/components/ui/button";
@@ -33,12 +32,9 @@ export function UnavailabilityTab({ churchId, churchName, person, unavailabiliti
         const result = initial
             ? await call(updateChurchUnavailabilityAction, churchId, person.id, initial.id, values, initial.updatedAt.toISOString())
             : await call(createChurchUnavailabilityAction, churchId, person.id, values);
-        if (!result.ok) {
-            toastFailure(result);
-            return false;
-        }
+        if (!result.ok) return result;
         toast.success(t("saved"));
-        return true;
+        return result;
     }
 
     async function remove(unavailability: Unavailability) {

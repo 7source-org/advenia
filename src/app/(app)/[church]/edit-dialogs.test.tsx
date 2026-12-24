@@ -4,6 +4,9 @@ import type { ReactElement } from "react";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
+import type { Unavailability } from "@/features/unavailability/schemas";
+import { updateMyUnavailabilityAction } from "../settings/actions";
+import { UnavailabilityCard } from "../settings/unavailability-card";
 import { updateMinistryAction } from "./ministries/actions";
 import { MinistryCardActions } from "./ministries/ministry-card-actions";
 import { updatePersonAction } from "./people/actions";
@@ -20,6 +23,12 @@ vi.mock("next/navigation", async (original) => ({
     usePathname: () => "/central/people",
     useSearchParams: () => new URLSearchParams(),
 }));
+vi.mock("../settings/actions", () => ({
+    createMyUnavailabilityAction: vi.fn(),
+    deleteMyUnavailabilityAction: vi.fn(),
+    updateMyUnavailabilityAction: vi.fn(),
+}));
+vi.mock("./schedules/actions", () => ({ respondToAssignmentAction: vi.fn() }));
 vi.mock("./ministries/actions", () => ({ deleteMinistryAction: vi.fn(), updateMinistryAction: vi.fn() }));
 vi.mock("./people/actions", () => ({ registerPersonAction: vi.fn(), updatePersonAction: vi.fn() }));
 vi.mock("./services/actions", () => ({
@@ -45,6 +54,8 @@ type EditDialog = {
     open: (user: UserEvent) => Promise<void>;
     save: string;
     action: ReturnType<typeof vi.fn>;
+    /** Built on `FormDialog`, which asks before discarding */
+    asks?: boolean;
 };
 
 const press = (name: string) => (user: UserEvent) => user.click(screen.getByRole("button", { name }));
@@ -95,6 +106,7 @@ const dialogs: Record<string, EditDialog> = {
         ),
         open: press("Edit"),
         action: vi.mocked(updateServiceAction),
+        asks: true,
     },
     series: {
         ...names,
@@ -116,6 +128,7 @@ const dialogs: Record<string, EditDialog> = {
         ),
         open: press("Edit"),
         action: vi.mocked(updateServiceSeriesAction),
+        asks: true,
     },
     pause: {
         render: (effectiveStartDate, version) => (
@@ -132,6 +145,7 @@ const dialogs: Record<string, EditDialog> = {
         open: press("Pause"),
         save: "Pause series",
         action: vi.mocked(pauseServiceSeriesAction),
+        asks: true,
     },
     resume: {
         render: (resumesOn, version) => (
@@ -148,6 +162,39 @@ const dialogs: Record<string, EditDialog> = {
         open: press("Resume"),
         save: "Resume series",
         action: vi.mocked(resumeServiceSeriesAction),
+        asks: true,
+    },
+    Unavailability: {
+        render: (reason, version) => (
+            <UnavailabilityCard
+                churches={["Central"]}
+                unavailabilities={[
+                    {
+                        id: "u1",
+                        scope: "own",
+                        church: null,
+                        kind: "dates",
+                        startDate: "2028-12-01",
+                        endDate: null,
+                        weekday: null,
+                        startTime: null,
+                        endTime: null,
+                        reason,
+                        editable: true,
+                        createdAt: new Date(OPENED),
+                        updatedAt: new Date(version),
+                    } satisfies Unavailability,
+                ]}
+            />
+        ),
+        before: "Travelling",
+        after: "Working",
+        typed: "Personal reason",
+        field: "Reason (optional)",
+        open: async (user) => user.click(screen.getByRole("button", { name: /^Edit / })),
+        save: "Save",
+        action: vi.mocked(updateMyUnavailabilityAction),
+        asks: true,
     },
 };
 
@@ -220,10 +267,32 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
         await user.clear(await field());
         await user.type(await field(), dialog.typed);
         await user.keyboard("{Escape}");
+        if (dialog.asks) await user.click(await screen.findByRole("button", { name: "Discard" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
         rerender(dialog.render(dialog.after, NEWER));
         await dialog.open(user);
         expect(await field()).toHaveValue(dialog.after);
+    });
+
+    it.runIf(dialog.asks)("asks before discarding what was typed, and only then", async () => {
+        const user = userEvent.setup();
+        renderWithIntl(dialog.render(dialog.before, OPENED));
+        await dialog.open(user);
+        const typed = await field();
+        await user.clear(typed);
+        await user.type(typed, dialog.typed);
+        await user.keyboard("{Escape}");
+        expect(await screen.findByRole("alertdialog", { name: "Discard the changes?" })).toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Keep editing" }));
+        await waitFor(() => expect(typed).toHaveFocus());
+        expect(typed).toHaveValue(dialog.typed);
+
+        // What it opened with, typed again, is no change
+        await user.clear(typed);
+        await user.type(typed, dialog.before);
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 });

@@ -125,6 +125,18 @@ paths:
   failure told through `useServerAction`. A helper or constant a client component needs lives in a module without Zod
   (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
   The architecture test keeps the shell free of schemas, the authentication client and the chat.
+- Nothing typed is lost without asking "Discard the changes?".
+    - A dialog with a form is `FormDialog` (`src/components/form-dialog.tsx`): opened by its `trigger` or by a parent's `open`, it mounts
+      the form anew by itself (no `useFormDialog`, no `key`). The form calls `useDialogForm({ dirty, saving })`, closes with its
+      `close` once saved and ends with `FormDialogFooter`, which shows Cancel and the refusal (`failure`), never a toast too. Another
+      Cancel is a `DialogClose`.
+    - A form on a page calls `useUnsavedChanges(dirty)` (`src/hooks/use-unsaved-changes.tsx`) and always renders its `question`; the
+      page asks once for all its forms. Links of the app and closing the tab ask by themselves. What discards in another way
+      ("Load the current version", a button that navigates with `router.push`) goes through `ask(() => …)`.
+    - `dirty` compares with what the form opened with, so a letter typed and deleted is no change: `formState.isDirty` when every field is a plain
+      value changed by the person; with `setValue`, or a list whose order says nothing, compare the values (`sameServiceForm`).
+    - **The browser's Back does not ask**: Next.js has no reliable way to block it. The limit is accepted. Filters and searches do not
+      ask either: never pass them as `dirty`.
 - Client components receive plain data from server components; they never import server modules (`@/lib/db`,
   services, `@/lib/env`).
 - Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to

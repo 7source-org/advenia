@@ -5,12 +5,11 @@ import { PlusIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useFormDialog } from "@/hooks/use-form-dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
     type CreateServiceInput,
     type SelectableServiceMinistry,
@@ -19,11 +18,11 @@ import {
     createServiceSchema,
 } from "@/features/services/schemas";
 import { createServiceAction, updateServiceAction } from "./actions";
-import type { ConfirmResult } from "@/hooks/use-confirm";
+import type { ConfirmResult, Refusal } from "@/hooks/use-confirm";
 import { useServerAction } from "@/hooks/use-server-action";
 import { DraftDiscardConfirmation, useDraftDiscardConfirmation } from "./draft-discard-confirmation";
 import { ServiceInput, ServiceNextDay } from "./service-fields";
-import { ServicePlanEditor, planToInput, samePlanInput } from "./service-plan-editor";
+import { ServicePlanEditor, planToInput, samePlanInput, sameServiceForm } from "./service-plan-editor";
 
 type ServiceDialogProps = {
     churchId: string;
@@ -42,54 +41,48 @@ type ServiceDialogProps = {
 
 export function ServiceDialog(props: ServiceDialogProps) {
     const t = useTranslations("Services");
-    const { open, opening, onOpenChange } = useFormDialog();
-    const confirmation = useDraftDiscardConfirmation();
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogTrigger render={<Button variant={props.service ? "outline" : "default"} />}>
-                {!props.service && <PlusIcon />}
-                {t(props.service ? "edit" : "new")}
-            </DialogTrigger>
-            <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg">
-                <ServiceForm key={opening} {...props} confirmation={confirmation} onClose={() => onOpenChange(false)} />
-            </DialogContent>
-            <DraftDiscardConfirmation confirmation={confirmation} />
-        </Dialog>
+        <FormDialog
+            className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg"
+            trigger={
+                <Button variant={props.service ? "outline" : "default"}>
+                    {!props.service && <PlusIcon />}
+                    {t(props.service ? "edit" : "new")}
+                </Button>
+            }>
+            <ServiceForm {...props} />
+        </FormDialog>
     );
 }
 
 /** The dialog's form: a new Service, or one as the page had it when the dialog opened. */
-function ServiceForm({
-    churchId,
-    href,
-    month,
-    timeZone,
-    availableMinistries,
-    service: current,
-    confirmation,
-    onClose,
-}: ServiceDialogProps & { confirmation: ReturnType<typeof useDraftDiscardConfirmation>; onClose: () => void }) {
+function ServiceForm({ churchId, href, month, timeZone, availableMinistries, service: current }: ServiceDialogProps) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const [service] = useState(current);
     const id = useId();
     const router = useRouter();
+    const confirmation = useDraftDiscardConfirmation();
+    const [failure, setFailure] = useState<Refusal>();
     const initialPlan = service ? planToInput(service.ministries) : [];
+    const initial: CreateServiceInput = service
+        ? {
+              name: service.name,
+              localDate: service.localDate,
+              startTime: service.startTime,
+              endTime: service.endTime,
+              endsNextDay: service.endsNextDay,
+              ministries: initialPlan,
+          }
+        : { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false, ministries: [] };
     const form = useForm<CreateServiceInput>({
         resolver: zodResolver(createServiceSchema(validation)),
-        defaultValues: service
-            ? {
-                  name: service.name,
-                  localDate: service.localDate,
-                  startTime: service.startTime,
-                  endTime: service.endTime,
-                  endsNextDay: service.endsNextDay,
-                  ministries: initialPlan,
-              }
-            : { name: "", localDate: "", startTime: "", endTime: "", endsNextDay: false, ministries: [] },
+        defaultValues: initial,
     });
+    const values = useWatch({ control: form.control });
+    const { close } = useDialogForm({ dirty: !sameServiceForm(values, initial), saving: form.formState.isSubmitting });
 
     async function submit(values: CreateServiceInput, discardDraftIds?: string[]): Promise<ConfirmResult> {
         let result;
@@ -110,15 +103,16 @@ function ServiceForm({
         if (confirmation.requireConfirmation(result, (ids) => submit(values, ids))) return { ok: false };
         if (!result.ok) return result;
         toast.success(t(service ? "updated" : "created"));
-        onClose();
+        close();
         const savedMonth = result.data.slice(0, 7);
         if (savedMonth !== month) router.push(`${href}?month=${savedMonth}`);
         return { ok: true };
     }
 
     async function save(values: CreateServiceInput) {
+        setFailure(undefined);
         const result = await submit(values);
-        if (!result.ok && result.error) toastFailure(result);
+        if (!result.ok) setFailure(result);
     }
 
     return (
@@ -171,11 +165,8 @@ function ServiceForm({
                     />
                 )}
             />
-            <DialogFooter>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {t(service ? "save" : "create")}
-                </Button>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t(service ? "save" : "create")} failure={failure} />
+            <DraftDiscardConfirmation confirmation={confirmation} />
         </form>
     );
 }

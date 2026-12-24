@@ -563,6 +563,7 @@ test("administrators plan Ministries, Positions and coverage targets on a series
         await expect(seriesEditor.getByRole("button", { name: "Remove Welcome" })).toHaveCount(0);
         await expect(seriesEditor.getByLabel("Coverage target for Projection")).toHaveValue("4");
         await seriesEditor.press("Escape");
+        await page.getByRole("alertdialog").getByRole("button", { name: "Discard" }).click();
         await expect(seriesEditor).toBeHidden();
 
         expect(

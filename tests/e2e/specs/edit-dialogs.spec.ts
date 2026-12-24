@@ -1,7 +1,9 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, unique } from "../setup/churches";
 
 // Someone else's change against an open edit dialog, on the real services: the dialog sends the version it opened with.
+// Then what is typed in one against each gesture that would discard it.
 
 /**
  * The page reads its data again without closing what is open, as it does after a Server Action or a `router.refresh()`
@@ -125,6 +127,106 @@ test("an edit dialog opened before someone else's change is refused, even when t
         });
     } finally {
         await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});
+
+test("a Service being written is discarded only after asking", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const page = await administrator.context.newPage();
+    const dialog = page.getByRole("dialog", { name: "New Service" });
+    const question = page.getByRole("alertdialog", { name: "Discard the changes?" });
+    const keepEditing = question.getByRole("button", { name: "Keep editing" });
+    const opener = page.getByRole("button", { name: "New Service" });
+    const name = dialog.getByLabel("Name");
+    // The menu behind the dialog is out of reach of the pointer: the link is followed from the page itself
+    const followPeople = () => page.getByRole("link", { name: "People", exact: true, includeHidden: true }).dispatchEvent("click");
+    const gestures: Record<string, () => Promise<void>> = {
+        Esc: () => page.keyboard.press("Escape"),
+        "a tap outside": () => page.mouse.click(5, 5),
+        X: () => dialog.getByRole("button", { name: "Close" }).click(),
+        Cancel: () => dialog.getByRole("button", { name: "Cancel" }).click(),
+        "a menu link": followPeople,
+    };
+    const services = new RegExp(`/${church.slug}/services`);
+    try {
+        await page.goto(`/${church.slug}/services?month=2028-03`);
+
+        for (const [gesture, leave] of Object.entries(gestures)) {
+            if (leave === followPeople) continue;
+
+            await test.step(`${gesture} closes it at once without changes`, async () => {
+                await opener.click();
+                await name.fill("V");
+                await name.press("Backspace");
+                await leave();
+                await expect(dialog).toBeHidden();
+                await expect(question).toBeHidden();
+            });
+        }
+
+        await opener.click();
+        await name.fill("Vigil");
+        for (const [gesture, leave] of Object.entries(gestures)) {
+            await test.step(`${gesture} asks, and keeps the text and the focus`, async () => {
+                await leave();
+                await keepEditing.click();
+                await expect(question).toBeHidden();
+                await expect(name).toBeFocused();
+                await expect(name).toHaveValue("Vigil");
+                await expect(page).toHaveURL(services);
+            });
+        }
+
+        await test.step("Esc on the question closes only the question", async () => {
+            await page.keyboard.press("Escape");
+            await expect(question).toBeVisible();
+            await expectAccessible(page, { label: "Discard question", colorSchemes: ["light", "dark"] });
+            await page.keyboard.press("Escape");
+            await expect(question).toBeHidden();
+            await expect(name).toBeFocused();
+        });
+
+        await test.step("reloading or closing the tab asks through the browser", async () => {
+            const asked: string[] = [];
+            page.on("dialog", async (native) => {
+                asked.push(native.type());
+                await native.dismiss();
+            });
+            await page.close({ runBeforeUnload: true });
+            await expect.poll(() => asked).toEqual(["beforeunload"]);
+            await expect(name).toHaveValue("Vigil");
+            page.removeAllListeners("dialog");
+        });
+
+        await test.step("Discard closes it, gives the focus back and leaves nothing typed", async () => {
+            await page.keyboard.press("Escape");
+            await question.getByRole("button", { name: "Discard" }).click();
+            await expect(dialog).toBeHidden();
+            await expect(opener).toBeFocused();
+            await opener.click();
+            await expect(name).toHaveValue("");
+        });
+
+        await test.step("Discard follows the menu link", async () => {
+            await name.fill("Vigil");
+            await followPeople();
+            await question.getByRole("button", { name: "Discard" }).click();
+            await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+            await expect(page).toHaveURL(new RegExp(`/${church.slug}/people`));
+            await expect(dialog).toBeHidden();
+        });
+
+        await test.step("the browser's Back does not ask", async () => {
+            await page.goBack();
+            await opener.click();
+            await name.fill("Vigil");
+            await page.goForward();
+            await expect(page.getByRole("heading", { level: 1, name: "People" })).toBeVisible();
+            await expect(question).toBeHidden();
+        });
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         await administrator.context.close();
     }
 });

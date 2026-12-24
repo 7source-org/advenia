@@ -50,6 +50,17 @@ export function samePlanInput(a: ServicePlanInput, b: ServicePlanInput): boolean
     return normalizePlanSignature(a) === normalizePlanSignature(b);
 }
 
+type ServiceFormValues = Readonly<Record<string, unknown>> & { ministries?: ServicePlanInput };
+
+/** Whether a Service's or a series' form holds what it opened with. The plan's order says nothing. */
+export function sameServiceForm(values: { ministries?: unknown }, initial: ServiceFormValues): boolean {
+    const now = values as ServiceFormValues;
+    return (
+        Object.keys(initial).every((field) => field === "ministries" || now[field] === initial[field]) &&
+        samePlanInput(now.ministries ?? [], initial.ministries ?? [])
+    );
+}
+
 export function ServicePlanEditor({
     id,
     availableMinistries,

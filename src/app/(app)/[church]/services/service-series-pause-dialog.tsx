@@ -5,16 +5,16 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { useFormDialog } from "@/hooks/use-form-dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
     type PauseServiceSeriesFormInput,
     type ResumeServiceSeriesInput,
     pauseServiceSeriesFormSchema,
     resumeServiceSeriesSchema,
 } from "@/features/services/schemas";
+import type { Refusal } from "@/hooks/use-confirm";
 import { useServerAction } from "@/hooks/use-server-action";
 import { pauseServiceSeriesAction, resumeServiceSeriesAction } from "./actions";
 import { ServiceInput } from "./service-fields";
@@ -27,24 +27,20 @@ type PauseServiceSeriesDialogProps = {
 
 export function PauseServiceSeriesDialog(props: PauseServiceSeriesDialogProps) {
     const t = useTranslations("Services");
-    const { open, opening, onOpenChange } = useFormDialog();
-
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogTrigger render={<Button variant="outline" />}>{t("pauseSeries")}</DialogTrigger>
-            <DialogContent>
-                <PauseServiceSeriesForm key={opening} {...props} onClose={() => onOpenChange(false)} />
-            </DialogContent>
-        </Dialog>
+        <FormDialog trigger={<Button variant="outline">{t("pauseSeries")}</Button>}>
+            <PauseServiceSeriesForm {...props} />
+        </FormDialog>
     );
 }
 
 /** The dialog's form, over the series as the page had it when the dialog opened. */
-function PauseServiceSeriesForm({ churchId, today, series: current, onClose }: PauseServiceSeriesDialogProps & { onClose: () => void }) {
+function PauseServiceSeriesForm({ churchId, today, series: current }: PauseServiceSeriesDialogProps) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const [series] = useState(current);
+    const [failure, setFailure] = useState<Refusal>();
     const id = useId();
     const earliest = series.effectiveStartDate > today ? series.effectiveStartDate : today;
     const defaultValues = { pauseDate: earliest, resumeDate: "" };
@@ -52,15 +48,17 @@ function PauseServiceSeriesForm({ churchId, today, series: current, onClose }: P
         resolver: zodResolver(pauseServiceSeriesFormSchema(validation)),
         defaultValues,
     });
+    const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(values: PauseServiceSeriesFormInput) {
+        setFailure(undefined);
         const payload = values.resumeDate
             ? { pauseDate: values.pauseDate, resumeDate: values.resumeDate }
             : { pauseDate: values.pauseDate };
         const result = await call(pauseServiceSeriesAction, churchId, series.id, payload, series.version);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return setFailure(result);
         toast.success(t("seriesPaused"));
-        onClose();
+        close();
     }
 
     return (
@@ -83,11 +81,7 @@ function PauseServiceSeriesForm({ churchId, today, series: current, onClose }: P
                     <ServiceInput {...field} id={`${id}-resume-date`} label={t("resumeDateOptional")} type="date" error={error} />
                 )}
             />
-            <DialogFooter>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {t("confirmPause")}
-                </Button>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("confirmPause")} failure={failure} />
         </form>
     );
 }
@@ -100,24 +94,20 @@ type ResumeServiceSeriesDialogProps = {
 
 export function ResumeServiceSeriesDialog(props: ResumeServiceSeriesDialogProps) {
     const t = useTranslations("Services");
-    const { open, opening, onOpenChange } = useFormDialog();
-
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogTrigger render={<Button variant="outline" />}>{t("resumeSeries")}</DialogTrigger>
-            <DialogContent>
-                <ResumeServiceSeriesForm key={opening} {...props} onClose={() => onOpenChange(false)} />
-            </DialogContent>
-        </Dialog>
+        <FormDialog trigger={<Button variant="outline">{t("resumeSeries")}</Button>}>
+            <ResumeServiceSeriesForm {...props} />
+        </FormDialog>
     );
 }
 
 /** The dialog's form, over the series as the page had it when the dialog opened. */
-function ResumeServiceSeriesForm({ churchId, today, series: current, onClose }: ResumeServiceSeriesDialogProps & { onClose: () => void }) {
+function ResumeServiceSeriesForm({ churchId, today, series: current }: ResumeServiceSeriesDialogProps) {
     const t = useTranslations("Services");
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const [series] = useState(current);
+    const [failure, setFailure] = useState<Refusal>();
     const id = useId();
     const defaultResumeDate = series.resumesOn ?? (series.pausedFrom > today ? series.pausedFrom : today);
     const defaultValues = { resumeDate: defaultResumeDate };
@@ -125,12 +115,14 @@ function ResumeServiceSeriesForm({ churchId, today, series: current, onClose }: 
         resolver: zodResolver(resumeServiceSeriesSchema(validation)),
         defaultValues,
     });
+    const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(values: ResumeServiceSeriesInput) {
+        setFailure(undefined);
         const result = await call(resumeServiceSeriesAction, churchId, series.id, values, series.version);
-        if (!result.ok) return void toastFailure(result);
+        if (!result.ok) return setFailure(result);
         toast.success(t("seriesResumed"));
-        onClose();
+        close();
     }
 
     return (
@@ -146,11 +138,7 @@ function ResumeServiceSeriesForm({ churchId, today, series: current, onClose }: 
                     <ServiceInput {...field} id={`${id}-resume-date`} label={t("resumeDate")} type="date" error={error} />
                 )}
             />
-            <DialogFooter>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {t("confirmResume")}
-                </Button>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("confirmResume")} failure={failure} />
         </form>
     );
 }

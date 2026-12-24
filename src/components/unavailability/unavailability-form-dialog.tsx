@@ -2,11 +2,11 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useMemo } from "react";
+import { useId, useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
-import { Button } from "@/components/ui/button";
+import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -19,6 +19,7 @@ import {
     type UnavailabilityFormValues,
     unavailabilityFormSchema,
 } from "@/features/unavailability/schemas";
+import type { ConfirmResult, Refusal } from "@/hooks/use-confirm";
 import { cn } from "@/lib/utils";
 import { weekdayName } from "./describe-unavailability";
 
@@ -32,8 +33,8 @@ type UnavailabilityFormDialogProps = {
     reasonAudience: string;
     /** The one being edited; absent: a new one */
     initial?: Unavailability;
-    /** Saves; true closes the dialog (a failure keeps it open, its toast already shown) */
-    onSave: (values: UnavailabilityFormOutput) => Promise<boolean>;
+    /** Saves, telling a success itself; a refusal keeps the dialog open and is shown in it */
+    onSave: (values: UnavailabilityFormOutput) => Promise<ConfirmResult>;
 };
 
 const valuesOf = (initial?: Unavailability): UnavailabilityFormValues => ({
@@ -53,33 +54,16 @@ const valuesOf = (initial?: Unavailability): UnavailabilityFormValues => ({
  */
 export function UnavailabilityFormDialog({ open, onOpenChange, ...props }: UnavailabilityFormDialogProps) {
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-md">
-                {/* Remounted per opening, so the form starts from the one being edited */}
-                {open && (
-                    <UnavailabilityForm
-                        key={props.initial?.id ?? "new"}
-                        onCancel={() => onOpenChange(false)}
-                        onClose={() => onOpenChange(false)}
-                        {...props}
-                    />
-                )}
-            </DialogContent>
-        </Dialog>
+        <FormDialog open={open} onOpenChange={onOpenChange} className="sm:max-w-md">
+            <UnavailabilityForm {...props} />
+        </FormDialog>
     );
 }
 
-function UnavailabilityForm({
-    title,
-    description,
-    reasonAudience,
-    initial,
-    onSave,
-    onCancel,
-    onClose,
-}: Omit<UnavailabilityFormDialogProps, "open" | "onOpenChange"> & { onCancel: () => void; onClose: () => void }) {
+function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogProps, "open" | "onOpenChange">) {
+    // As they were at the opening: closing clears `initial` in the parent while the dialog still fades out
+    const [{ title, description, reasonAudience, initial }] = useState(props);
     const t = useTranslations("Unavailability");
-    const tCommon = useTranslations("Common");
     const tValidation = useTranslations("Validation");
     const format = useFormatter();
     const id = useId();
@@ -88,11 +72,16 @@ function UnavailabilityForm({
         resolver: zodResolver(schema),
         defaultValues: valuesOf(initial),
     });
+    const [failure, setFailure] = useState<Refusal>();
+    const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
     const [kind, allDay] = useWatch({ control: form.control, name: ["kind", "allDay"] });
     const weekdays = Object.fromEntries(Array.from({ length: 7 }, (_, day) => [day, weekdayName(format, day)]));
 
     async function onSubmit(values: UnavailabilityFormOutput) {
-        if (await onSave(values)) onClose();
+        setFailure(undefined);
+        const result = await onSave(values);
+        if (result.ok) close();
+        else setFailure(result);
     }
 
     const text = (name: "startDate" | "endDate" | "startTime" | "endTime", label: string, type: "date" | "time", hint?: string) => (
@@ -217,14 +206,7 @@ function UnavailabilityForm({
                     )}
                 />
             </FieldGroup>
-            <DialogFooter>
-                <Button type="button" variant="ghost" onClick={onCancel}>
-                    {tCommon("cancel")}
-                </Button>
-                <Button type="submit" disabled={form.formState.isSubmitting}>
-                    {form.formState.isSubmitting ? t("saving") : t("save")}
-                </Button>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("save")} failure={failure} />
         </form>
     );
 }

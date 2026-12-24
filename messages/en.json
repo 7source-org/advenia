@@ -14,7 +14,14 @@
         "toggleSidebar": "Toggle Sidebar",
         "closeToast": "Close toast",
         "menu": "Menu",
-        "menuDescription": "The pages you can open."
+        "menuDescription": "The pages you can open.",
+        "saving": "Saving…"
+    },
+    "UnsavedChanges": {
+        "title": "Discard the changes?",
+        "description": "What you changed here has not been saved.",
+        "keepEditing": "Keep editing",
+        "discard": "Discard"
     },
     "Validation": {
         "emailInvalid": "Enter a valid email",
@@ -2549,7 +2556,6 @@
         "reasonSeenByChurch": "The leaders and administrators of {church} will see it.",
         "churchRecordedNote": "Recorded by {church}: it holds only there. You can change it or delete it.",
         "save": "Save",
-        "saving": "Saving...",
         "saved": "Unavailability saved",
         "edit": "Edit",
         "editLabel": "Edit {period}",

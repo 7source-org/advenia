@@ -5,7 +5,9 @@ import { useServerAction } from "@/hooks/use-server-action";
 export type ConfirmResult =
     | { ok: true }
     /** Refused: the dialog stays open and shows `error`; without one, it stays as it is, asking something new */
-    | { ok: false; error?: string; code?: string };
+    | Refusal;
+
+export type Refusal = { ok: false; error?: string; code?: string };
 
 /**
  * The life of a confirmation dialog, one place for `ConfirmDialog` and `TypedConfirmDialog`: it can't be closed while the
@@ -14,7 +16,7 @@ export type ConfirmResult =
  */
 export function useConfirm(open: boolean, onOpenChange: (open: boolean) => void) {
     const call = useServerAction();
-    const [failure, setFailure] = useState<Extract<ConfirmResult, { ok: false }>>();
+    const [failure, setFailure] = useState<Refusal>();
     const [pending, startTransition] = useTransition();
     // The act may close the dialog itself and still be refused: that error must not wait for the next question
     if (!open && failure) setFailure(undefined);

@@ -4,7 +4,6 @@ import { PlusIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
 import { UnavailabilityFormDialog } from "@/components/unavailability/unavailability-form-dialog";
 import { UnavailabilityList } from "@/components/unavailability/unavailability-list";
 import { Button } from "@/components/ui/button";
@@ -40,14 +39,11 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
         const result = initial
             ? await call(updateMyUnavailabilityAction, initial.id, values, initial.updatedAt.toISOString())
             : await call(createMyUnavailabilityAction, values);
-        if (!result.ok) {
-            toastFailure(result);
-            return false;
-        }
+        if (!result.ok) return result;
         // The offer says it was saved itself
         if (result.data.length) setOffer(result.data);
         else toast.success(t("saved"));
-        return true;
+        return result;
     }
 
     async function remove(unavailability: Unavailability) {

@@ -14,7 +14,14 @@
         "toggleSidebar": "Mostrar ou ocultar o menu",
         "closeToast": "Fechar aviso",
         "menu": "Menu",
-        "menuDescription": "As páginas que você pode abrir."
+        "menuDescription": "As páginas que você pode abrir.",
+        "saving": "Salvando…"
+    },
+    "UnsavedChanges": {
+        "title": "Descartar as alterações?",
+        "description": "O que você alterou aqui ainda não foi salvo.",
+        "keepEditing": "Continuar editando",
+        "discard": "Descartar"
     },
     "Validation": {
         "emailInvalid": "Informe um e-mail válido",
@@ -2549,7 +2556,6 @@
         "reasonSeenByChurch": "Os líderes e administradores de {church} vão ver.",
         "churchRecordedNote": "Registrada por {church}: vale só lá. Você pode alterar ou excluir.",
         "save": "Salvar",
-        "saving": "Salvando...",
         "saved": "Indisponibilidade salva",
         "edit": "Editar",
         "editLabel": "Editar {period}",
