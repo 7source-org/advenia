@@ -1,6 +1,7 @@
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { NothingInFilter, NothingYet } from "@/components/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import type { SwapRequest } from "@/features/swaps/schemas";
 import { cn } from "@/lib/utils";
@@ -189,7 +190,13 @@ export function SwapQueue({
                     </div>
 
                     {list.data.length === 0 ? (
-                        <p className="py-8 text-center text-xs text-muted-foreground">{t("emptyList")}</p>
+                        status !== "all" || filters.ministryId ? (
+                            <NothingInFilter clearHref={queueHref(church.slug, { scope: filters.scope, status: "all", page: 1 })}>
+                                {t("noneInFilter")}
+                            </NothingInFilter>
+                        ) : (
+                            <NothingYet hint={canPropose && filters.scope === "mine" && t("emptyListHint")}>{t("emptyList")}</NothingYet>
+                        )
                     ) : (
                         <ul className="space-y-1.5">
                             {list.data.map((request) => (

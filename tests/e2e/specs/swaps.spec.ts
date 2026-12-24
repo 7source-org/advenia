@@ -144,7 +144,10 @@ test("proposes a Swap and a Handover from /<church>/swaps and inspects the split
 
         // Filter Pending vs History
         await alicePage.getByRole("link", { name: "History", exact: true }).click();
-        await expect(alicePage.getByText("No Swap or Handover requests here yet.")).toBeVisible();
+        await expect(alicePage.getByText("No request matches this filter.")).toBeVisible();
+        await alicePage.getByRole("link", { name: "Clear filters" }).click();
+        await expect(alicePage).toHaveURL(`/${f.church.slug}/swaps`);
+        await expect(alicePage.getByText("Alice Swap → Carol Swap").first()).toBeVisible();
         await alicePage.getByRole("link", { name: "Pending", exact: true }).click();
         await expect(alicePage.getByText("Alice Swap → Bob Swap").first()).toBeVisible();
     } finally {
@@ -371,24 +374,24 @@ test("a stale link says what is not available and selects nothing else", async (
 
         // An Assignment that already has a request: the composer says so and preselects no other
         const alicePage = await f.alice.context.newPage();
-        const ownAssignment = alicePage.getByLabel("1. Your Assignment");
+        const ownAssignment = alicePage.getByRole("combobox", { name: "1. Your Assignment" });
         await alicePage.goto(`${swaps}?new=1&assignmentId=${f.aliceAssign1.id}&kind=swap`);
         await expect(alicePage.getByText("The Assignment you chose can no longer be swapped or handed over.")).toBeVisible();
-        await expect(ownAssignment).toHaveValue("");
+        await expect(ownAssignment).toContainText("Choose an Assignment");
         await expectAccessible(alicePage, { label: "composer from a stale link" });
 
         // A colleague's Assignment that stopped being eligible is reported, and the person's own stays chosen
         const target = `kind=swap&targetAssignmentId=${f.bobAssign2.id}&ministryId=${f.sound.id}`;
         await alicePage.goto(`${swaps}?new=1&${target}&assignmentId=${f.aliceAssign3.id}`);
         await expect(alicePage.getByText("The colleague's Assignment you chose is not available for a Swap with yours.")).toBeVisible();
-        await expect(ownAssignment).toHaveValue(f.aliceAssign3.id);
+        await expect(ownAssignment).toContainText("Sabbath week 3");
 
         // With nothing at all to offer, it says that too
         const bobPage = await f.bob.context.newPage();
         await bobPage.goto(`${swaps}?new=1&assignmentId=${f.bobAssign2.id}&kind=handover`);
         await expect(bobPage.getByText("The Assignment you chose can no longer be swapped or handed over.")).toBeVisible();
         await expect(bobPage.getByText("You have no Assignment that can be swapped or handed over now.")).toBeVisible();
-        await bobPage.getByRole("button", { name: "Back to requests" }).click();
+        await bobPage.getByRole("link", { name: "Back to requests" }).click();
         await expect(bobPage.getByRole("heading", { level: 1, name: "Swaps and handovers" })).toBeVisible();
     } finally {
         await f.close();
@@ -468,6 +471,140 @@ test("follows the address with the composer open, and sends no reason of a reque
         await f.close();
     }
 });
+
+test("the composer has an address, says what is missing and what could not be read", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const swaps = `/${f.church.slug}/swaps`;
+        const page = await f.alice.context.newPage();
+        const composerTitle = page.getByRole("heading", { level: 1, name: "New Swap or Handover request" });
+        const listTitle = page.getByRole("heading", { level: 1, name: "Swaps and handovers" });
+
+        // Back returns to the list, and a reload keeps the composer
+        await page.goto(swaps);
+        await page.getByRole("link", { name: "New request" }).click();
+        await expect(composerTitle).toBeVisible();
+        await expect(page).toHaveURL(`${swaps}?new=1`);
+        await page.goBack();
+        await expect(listTitle).toBeVisible();
+        await page.goForward();
+        await page.reload();
+        await expect(composerTitle).toBeVisible();
+
+        // Sent without a colleague: the step says so and has the focus
+        const send = page.getByRole("button", { name: "Send request" });
+        await send.click();
+        const step = page.getByRole("group", { name: "3. Choose a colleague's Assignment" });
+        await expect(step).toBeFocused();
+        await expect(step).toHaveAccessibleDescription("Choose who you want to ask before sending.");
+        // axe would also check the color of the button under the mouse
+        await page.mouse.move(0, 0);
+        await expectAccessible(page, { label: "composer sent without a colleague", colorSchemes: ["light", "dark"] });
+
+        // The options of another Assignment, first without connection
+        await page.getByRole("combobox", { name: "1. Your Assignment" }).click();
+        await withoutConnection(page, () => page.getByRole("option", { name: /Sabbath week 3/ }).click());
+        await expect(step.getByRole("alert")).toHaveText("No connection. Try again.");
+        await expect(page.getByText(/Nobody/)).toHaveCount(0);
+        await expectAccessible(page, { label: "composer whose options failed", colorSchemes: ["light", "dark"] });
+        await step.getByRole("button", { name: "Try again" }).click();
+        await step.getByRole("button", { name: /Bob Swap/ }).click();
+        await expect(step.getByRole("alert")).toHaveCount(0);
+        await expect(page).toHaveURL(`${swaps}?new=1`);
+    } finally {
+        await f.close();
+    }
+});
+
+for (const { device, viewport } of [
+    { device: "a wide screen", viewport: { width: 1280, height: 800 } },
+    { device: "a phone", viewport: { width: 390, height: 844 } },
+]) {
+    test(`asks before a typed reason is lost, on ${device}`, async ({ request, browser, baseURL }) => {
+        const f = await setupSwapChurch(request, browser, baseURL!);
+        try {
+            const received = await f.bob.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "swap",
+                    requesterAssignmentId: f.bobAssign2.id,
+                    requesterSchedulePublishedAt: f.s2.schedule.publishedAt,
+                    targetAssignmentId: f.aliceAssign3.id,
+                    targetSchedulePublishedAt: f.s3.schedule.publishedAt,
+                },
+            });
+            expect(received.status()).toBe(201);
+            await expect
+                .poll(async () =>
+                    (await (await f.alice.context.request.get("/api/v1/me/notifications?unread=true")).json()).data.map(
+                        ({ kind }: { kind: string }) => kind,
+                    ),
+                )
+                .toContain("swapRequested");
+
+            const page = await f.alice.context.newPage();
+            await page.setViewportSize(viewport);
+            const swaps = `/${f.church.slug}/swaps`;
+            const reason = page.getByLabel("Reason (optional)");
+            const question = page.getByRole("alertdialog", { name: "Discard the changes?" });
+            const listTitle = page.getByRole("heading", { level: 1, name: "Swaps and handovers" });
+            const phoneMenu = page.getByRole("dialog", { name: "Menu", exact: true });
+            const followMenu = async () => {
+                if (device === "a phone") {
+                    await page.getByRole("button", { name: "Toggle Sidebar" }).click();
+                    await phoneMenu.getByRole("link", { name: "Swaps and handovers", exact: true }).click();
+                } else {
+                    await page.getByRole("link", { name: "Swaps and handovers", exact: true }).click();
+                }
+            };
+            const followBell = async () => {
+                await page.getByRole("button", { name: /Notifications/ }).click();
+                await page.getByRole("menuitem", { name: /Swap request received/ }).click();
+            };
+            const write = async () => {
+                await page.goto(`${swaps}?new=1`);
+                if (device === "a phone") await expect(page.locator('[data-slot="sidebar"]')).toHaveCount(0);
+                await reason.fill("Out of town that Sabbath");
+                await expect(page.getByText("24/200")).toBeVisible();
+                expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+            };
+
+            await write();
+            const leave = page.getByRole("link", { name: "Cancel", exact: true });
+            for (const follow of [followMenu, followBell, () => leave.click()]) {
+                await follow();
+                await expect(question).toBeVisible();
+                await question.getByRole("button", { name: "Keep editing" }).click();
+                await expect(question).toHaveCount(0);
+                await expect(phoneMenu).toHaveCount(0);
+                await expect(page.getByRole("menu")).toHaveCount(0);
+                await expect(page).toHaveURL(`${swaps}?new=1`);
+                await expect(reason).toHaveValue("Out of town that Sabbath");
+                await expect(reason).toBeFocused();
+            }
+
+            // "Discard" goes where the person was going
+            for (const { follow, arrived } of [
+                { follow: followMenu, arrived: listTitle },
+                { follow: () => leave.click(), arrived: listTitle },
+                { follow: followBell, arrived: page.getByRole("heading", { level: 2, name: "Bob Swap → Alice Swap" }) },
+            ]) {
+                await follow();
+                await question.getByRole("button", { name: "Discard" }).click();
+                await expect(arrived).toBeVisible();
+                await expect(reason).toHaveCount(0);
+                await write();
+            }
+
+            // Nothing typed, nothing asked
+            await reason.fill("");
+            await followMenu();
+            await expect(listTitle).toBeVisible();
+            await expect(question).toHaveCount(0);
+        } finally {
+            await f.close();
+        }
+    });
+}
 
 test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ request, browser, baseURL }) => {
     const f = await setupSwapChurch(request, browser, baseURL!);

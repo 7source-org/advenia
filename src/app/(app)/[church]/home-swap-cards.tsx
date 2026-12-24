@@ -79,17 +79,16 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
                         </p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                             <span>
-                                {t("youTake")}
-                                {": "}
-                                <AssignmentSummary assignment={item.requesterAssignment} />
+                                {t.rich("youTake", { assignment: () => <AssignmentSummary assignment={item.requesterAssignment} /> })}
                             </span>
                             {item.targetAssignment && (
                                 <>
                                     <ArrowRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
                                     <span>
-                                        {t("theyTake", { name: requesterLabel })}
-                                        {": "}
-                                        <AssignmentSummary assignment={item.targetAssignment} />
+                                        {t.rich("theyTake", {
+                                            name: requesterLabel,
+                                            assignment: () => <AssignmentSummary assignment={item.targetAssignment!} />,
+                                        })}
                                     </span>
                                 </>
                             )}

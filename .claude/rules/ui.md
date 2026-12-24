@@ -106,6 +106,13 @@ paths:
   is about Consent, My Churches or an export of personal data goes into the architecture test's list of screens without one
   instead. The subjects are
   in the description of `GET /api/v1/welcome-phrases`, which a new screen updates too.
+- A list with nothing to show says which of three things happened (`src/components/empty-state.tsx`), never one in place of another:
+    - `NothingYet`: it was read and is empty; `hint` says how to start.
+    - `NothingInFilter`: the filters of the address leave nothing; `clearHref` is the same list without them ("Clear filters").
+    - `LoadFailed`: it could not be read; it shows the refusal, with its remedy, and "Try again". No toast too. `onRetry` first moves the
+      focus to the list's title or group, since the button goes away while the list is read.
+- The submit button of a form stays enabled until the work starts. Sent with something missing, the form says what at that field or
+  step and moves the focus there (`swap-composer.tsx`). Typed confirmations are the exception.
 - Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of
   `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
 - Motion: name the properties that animate (lint refuses `transition-all` without a written reason), and never animate

@@ -34,9 +34,8 @@ export function SwapTargetPicker({
 }) {
     const t = useTranslations("Swaps");
     const line = useAssignmentLine();
-    if (targets.length === 0) return <PickerNotice>{t("noSwapTargets")}</PickerNotice>;
     return (
-        <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+        <div className="-m-1 max-h-72 space-y-2 overflow-y-auto p-1">
             {targets.map((target) => (
                 <OptionCard
                     key={target.assignmentId}
@@ -63,10 +62,8 @@ export function HandoverPicker({
     selectedId: string | null;
     onSelect: (personId: string) => void;
 }) {
-    const t = useTranslations("Swaps");
-    if (recipients.length === 0) return <PickerNotice>{t("noHandoverRecipients")}</PickerNotice>;
     return (
-        <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+        <div className="-m-1 max-h-72 space-y-2 overflow-y-auto p-1">
             {recipients.map(({ personId, name }) => (
                 <OptionCard key={personId} selected={personId === selectedId} onSelect={() => onSelect(personId)}>
                     <p className="font-semibold">{name}</p>
@@ -76,7 +73,11 @@ export function HandoverPicker({
     );
 }
 
-/** Why there is nothing to pick. */
-export function PickerNotice({ children }: { children: ReactNode }) {
-    return <p className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">{children}</p>;
+/** Why there is nothing to pick yet. */
+export function PickerNotice({ id, children }: { id: string; children: ReactNode }) {
+    return (
+        <p id={id} className="rounded-lg border bg-muted/40 p-3 text-sm text-muted-foreground">
+            {children}
+        </p>
+    );
 }

@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -36,6 +36,9 @@ const SOURCE_GONE = "The Assignment you chose can no longer be swapped or handed
 const TARGET_GONE = "The colleague's Assignment you chose is not available for a Swap with yours.";
 const NOTHING_TO_OFFER = "You have no Assignment that can be swapped or handed over now.";
 
+const SWAP_STEP = "3. Choose a colleague's Assignment";
+const NO_SWAP = "Nobody in this Ministry has an Assignment you can swap for this one.";
+
 const composer = (initial: Partial<ComposerData>) => (
     <SwapComposer
         churchId="c1"
@@ -43,6 +46,13 @@ const composer = (initial: Partial<ComposerData>) => (
         initial={{ kind: "swap", assignmentId: null, targetAssignmentId: null, assignments: [], options: null, ...initial }}
     />
 );
+
+const assignmentField = () => screen.getByRole("combobox", { name: "1. Your Assignment" });
+
+async function chooseAssignment(user: ReturnType<typeof userEvent.setup>, name: RegExp) {
+    await user.click(assignmentField());
+    await user.click(await screen.findByRole("option", { name }));
+}
 
 function openComposer(initial: Partial<ComposerData>) {
     const view = renderWithIntl(composer(initial));
@@ -64,7 +74,7 @@ it("opens with the options the server sent, and asks for them only when another 
     expect(screen.getByRole("button", { name: /Bob/ })).toBeInTheDocument();
     expect(loadSwapOptionsAction).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText("1. Your Assignment"), "a3");
+    await chooseAssignment(user, /Week 3/);
     expect(await screen.findByRole("button", { name: /Bob/ })).toBeInTheDocument();
     expect(loadSwapOptionsAction).toHaveBeenCalledExactlyOnceWith("c1", "a3");
 });
@@ -74,10 +84,10 @@ it("says that the chosen Assignment can no longer be swapped and selects no othe
     openComposer({ assignmentId: "a1", assignments: [week3] });
 
     expect(screen.getByText(SOURCE_GONE)).toBeInTheDocument();
-    expect(screen.getByLabelText("1. Your Assignment")).toHaveValue("");
+    expect(assignmentField()).toHaveTextContent("Choose an Assignment");
     expect(loadSwapOptionsAction).not.toHaveBeenCalled();
 
-    await user.selectOptions(screen.getByLabelText("1. Your Assignment"), "a3");
+    await chooseAssignment(user, /Week 3/);
     expect(await screen.findByRole("button", { name: /Bob/ })).toBeInTheDocument();
     expect(screen.queryByText(SOURCE_GONE)).not.toBeInTheDocument();
 });
@@ -88,7 +98,7 @@ it("says so when there is nothing at all to offer", () => {
     expect(screen.getByText(SOURCE_GONE)).toBeInTheDocument();
     expect(screen.getByText(NOTHING_TO_OFFER)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Send request" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Back to requests" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Back to requests" })).toHaveAttribute("href", "/central/swaps");
 });
 
 it("reports a colleague's Assignment that stopped being eligible, until another is chosen", async () => {
@@ -104,13 +114,13 @@ it("reports a colleague's Assignment when none of the person's own can be swappe
     openComposer({ targetAssignmentId: "gone", assignments: [week1] });
 
     expect(screen.getByText(TARGET_GONE)).toBeInTheDocument();
-    expect(screen.getByLabelText("1. Your Assignment")).toHaveValue("");
+    expect(assignmentField()).toHaveTextContent("Choose an Assignment");
 });
 
 it("selects both Assignments of a link that is still valid", () => {
     openComposer({ assignmentId: "a3", targetAssignmentId: "b2", assignments: [week1, week3], options: optionsOf("a3") });
 
-    expect(screen.getByLabelText("1. Your Assignment")).toHaveValue("a3");
+    expect(assignmentField()).toHaveTextContent("Week 3");
     expect(screen.getByRole("button", { name: /Bob/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.queryByText(SOURCE_GONE)).not.toBeInTheDocument();
     expect(screen.queryByText(TARGET_GONE)).not.toBeInTheDocument();
@@ -165,11 +175,93 @@ it("keeps the request being written when there is no connection", async () => {
     expect(createSwapAction).toHaveBeenCalledOnce();
 });
 
-it("stops loading the options when there is no connection", async () => {
+it("says in place that the options could not be read, never that there is nobody, and tries again", async () => {
+    const user = userEvent.setup();
     vi.mocked(loadSwapOptionsAction).mockRejectedValueOnce(new TypeError("Failed to fetch"));
     openComposer({ assignmentId: "a1", assignments: [week1, week3], options: optionsOf("a1") });
-    await userEvent.selectOptions(screen.getByLabelText("1. Your Assignment"), "a3");
+    await chooseAssignment(user, /Week 3/);
 
-    expect(await screen.findByText("No connection. Try again.")).toBeInTheDocument();
+    const step = screen.getByRole("group", { name: SWAP_STEP });
+    expect(await within(step).findByRole("alert")).toHaveTextContent("No connection. Try again.");
+    expect(screen.queryByText(NO_SWAP)).not.toBeInTheDocument();
     expect(screen.queryByText("Loading eligible options...")).not.toBeInTheDocument();
+
+    await user.click(within(step).getByRole("button", { name: "Try again" }));
+    expect(await within(step).findByRole("button", { name: /Bob/ })).toBeInTheDocument();
+    expect(within(step).queryByRole("alert")).not.toBeInTheDocument();
+    expect(loadSwapOptionsAction).toHaveBeenCalledTimes(2);
+    // The button that had the focus is gone
+    expect(step).toHaveFocus();
+});
+
+it("says so when there is truly nobody to ask", async () => {
+    const user = userEvent.setup();
+    openComposer({ assignmentId: "a1", assignments: [week1], options: { ...optionsOf("a1"), swapTargets: [], handoverRecipients: [] } });
+
+    expect(screen.getByText(NO_SWAP)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Try again" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Handover" }));
+    expect(screen.getByText("Nobody else in this Ministry can take this Assignment.")).toBeInTheDocument();
+
+    // Sending points at the reason, not at a choice that does not exist
+    await user.click(screen.getByRole("button", { name: "Send request" }));
+    expect(screen.getByRole("group", { name: "3. Choose a colleague in this Ministry" })).toHaveFocus();
+    expect(screen.queryByText("Choose who you want to ask before sending.")).not.toBeInTheDocument();
+});
+
+it("says what is missing at its step when sent without a colleague, until one is chosen", async () => {
+    const user = userEvent.setup();
+    openComposer({ assignmentId: "a1", assignments: [week1], options: optionsOf("a1") });
+    const send = screen.getByRole("button", { name: "Send request" });
+    expect(send).toBeEnabled();
+    await user.click(send);
+
+    const step = screen.getByRole("group", { name: SWAP_STEP });
+    expect(step).toHaveFocus();
+    expect(step).toHaveAccessibleDescription("Choose who you want to ask before sending.");
+    expect(createSwapAction).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: /Bob/ }));
+    expect(screen.queryByText("Choose who you want to ask before sending.")).not.toBeInTheDocument();
+});
+
+it("points at the Assignment when sent without one", async () => {
+    const user = userEvent.setup();
+    openComposer({ assignmentId: "a1", assignments: [week3] });
+    await user.click(screen.getByRole("button", { name: "Send request" }));
+
+    expect(assignmentField()).toHaveFocus();
+    expect(assignmentField()).toBeInvalid();
+    expect(assignmentField()).toHaveAccessibleDescription("Choose the Assignment you want to swap or hand over.");
+    await chooseAssignment(user, /Week 3/);
+    expect(assignmentField()).toBeValid();
+});
+
+it.each(["Cancel", "Back to requests"])("asks before %s discards a typed reason, and not once it is empty again", async (name) => {
+    const user = userEvent.setup();
+    openComposer({ assignmentId: "a1", assignments: [week1], options: optionsOf("a1") });
+    const reason = screen.getByLabelText("Reason (optional)");
+    const leave = screen.getByRole("link", { name });
+    const followed = vi.fn((event: Event) => event.preventDefault());
+    leave.addEventListener("click", followed);
+
+    await user.type(reason, "Out");
+    await user.click(leave);
+    const question = await screen.findByRole("alertdialog", { name: "Discard the changes?" });
+    expect(followed).not.toHaveBeenCalled();
+    await user.click(within(question).getByRole("button", { name: "Keep editing" }));
+    await waitFor(() => expect(reason).toHaveFocus());
+    expect(reason).toHaveValue("Out");
+
+    await user.clear(reason);
+    await user.click(leave);
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(followed).toHaveBeenCalledOnce();
+});
+
+it("ties the reason to its counter and hint, and keeps it out of the browser's suggestions", () => {
+    openComposer({ assignmentId: "a1", assignments: [week1], options: optionsOf("a1") });
+    const reason = screen.getByLabelText("Reason (optional)");
+    expect(reason).toHaveAttribute("autocomplete", "off");
+    expect(reason).toHaveAccessibleDescription(/0\/200.*Visible to your colleague/);
 });

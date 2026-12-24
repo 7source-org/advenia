@@ -89,7 +89,14 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
                     render={({ field, fieldState }) => (
                         <Field data-invalid={fieldState.invalid}>
                             <FieldLabel htmlFor={`${idPrefix}-email`}>{t("contactEmail")}</FieldLabel>
-                            <Input {...field} id={`${idPrefix}-email`} type="email" autoComplete="off" aria-invalid={fieldState.invalid} />
+                            <Input
+                                {...field}
+                                id={`${idPrefix}-email`}
+                                type="email"
+                                autoComplete="off"
+                                spellCheck={false}
+                                aria-invalid={fieldState.invalid}
+                            />
                             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                         </Field>
                     )}
