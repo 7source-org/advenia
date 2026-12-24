@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { cache } from "react";
+import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 import { getPrivacyPage } from "@/features/privacy/service";
@@ -37,6 +38,7 @@ export default async function PublicPrivacyPage({ params }: PublicPrivacyPagePro
             </CardHeader>
             {notice && (
                 <CardContent>
+                    <DatesInReaderTimeZone />
                     <PrivacyNoticeView notice={notice} />
                 </CardContent>
             )}

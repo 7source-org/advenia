@@ -1,7 +1,6 @@
 "use client";
 
 import { LanguagesIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toastFailure } from "@/components/action-failure";
@@ -21,7 +20,6 @@ export function LocaleSwitcher() {
     const t = useTranslations("Language");
     const call = useServerAction();
     const locale = useLocale();
-    const router = useRouter();
     const [pending, startTransition] = useTransition();
 
     return (
@@ -36,7 +34,6 @@ export function LocaleSwitcher() {
                         startTransition(async () => {
                             const result = await call(setLocaleAction, value);
                             if (!result.ok) return toastFailure(result);
-                            router.refresh();
                         })
                     }>
                     {locales.map((option) => (

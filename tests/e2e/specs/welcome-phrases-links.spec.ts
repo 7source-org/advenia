@@ -3,6 +3,7 @@ import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { publishAssignments } from "../setup/notifications";
+import { rendersDuring } from "../setup/renders";
 import { stopRemindersToken, whatsAppActionTokens, whatsAppOptOutToken } from "../setup/reminders";
 import { expectPhraseOf, phraseOf } from "../setup/welcome-phrases";
 
@@ -78,14 +79,11 @@ test.describe("on the access pages", () => {
 
         const context = await browser.newContext({ baseURL, timezoneId, locale: "en-US", ...signedOut });
         const page = await context.newPage();
-        const title = "Sign in";
-        // The refresh that follows the browser's time zone brings another title, to tell when it is in
-        await page.route(/\/sign-in\?.*_rsc=/, async (route) => {
-            const response = await route.fetch();
-            await route.fulfill({ response, body: (await response.text()).replaceAll(title, "Refreshed") });
+        const renders = await rendersDuring(page, async () => {
+            await page.goto("/sign-in");
+            await expect.poll(async () => (await context.cookies()).map(({ name }) => name)).toContain("tz");
         });
-        await page.goto("/sign-in");
-        await expect(page).toHaveTitle(/Refreshed/);
+        expect(renders).toEqual(["load"]);
         await expectPhraseOf(page, "access", { timeZone: "UTC" });
 
         await page.goto("/sign-in");

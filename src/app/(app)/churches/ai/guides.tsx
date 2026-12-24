@@ -29,6 +29,7 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
     useEffect(() => {
         if (!checking) return;
         const timer = setTimeout(() => {
+            // eslint-disable-next-line advenia/refresh-with-reason -- a job does the work after the action has answered
             router.refresh();
             setWatching((left) => left - 1);
         }, 3000);

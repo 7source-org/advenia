@@ -10,7 +10,7 @@ import { ChurchSettingsForm } from "./church-settings-form";
 
 vi.mock("next/navigation", async (original) => ({
     ...(await original<object>()),
-    useRouter: () => ({ push: vi.fn(), refresh: () => readPage() }),
+    useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -33,19 +33,22 @@ const someoneElse = (change: object) => {
     Object.assign(server.church, change);
 };
 vi.mock("./actions", () => {
-    /** An action that saves one field of the Church and answers with it as `kept`. */
-    const saves = (field: string | null, kept: string) => async (_id: string, value: unknown, version: string) => {
-        if (version !== versionNow()) return { ok: false, code: "STALE_RESOURCE", error: "Stale" };
-        someoneElse(field ? { [field]: value } : (value as object));
-        await server.answer;
-        return { ok: true, data: field ? { [kept]: value, version: versionNow() } : { ...(value as object), version: versionNow() } };
-    };
+    /** An action that saves one field of the Church and answers with it as `kept`. The page it brings back arrives, or is late. */
+    const saves =
+        (field: string | null, kept: string, page: "arrives" | "late" = "late") =>
+        async (_id: string, value: unknown, version: string) => {
+            if (version !== versionNow()) return { ok: false, code: "STALE_RESOURCE", error: "Stale" };
+            someoneElse(field ? { [field]: value } : (value as object));
+            await server.answer;
+            if (page === "arrives") readPage();
+            return { ok: true, data: field ? { [kept]: value, version: versionNow() } : { ...(value as object), version: versionNow() } };
+        };
     return {
-        updateChurchSettingsAction: saves(null, ""),
+        updateChurchSettingsAction: saves(null, "", "arrives"),
         updateConfirmationDeadlineAction: saves("confirmationDeadlineDays", "days"),
         updateReminderDaysAction: saves("reminderDays", "days"),
         updateDataProtectionContactAction: saves("dataProtectionContact", "contact"),
-        updateRequireConsentAction: saves("requireConsent", "requireConsent"),
+        updateRequireConsentAction: saves("requireConsent", "requireConsent", "arrives"),
         updateRetentionAction: saves("retentionMonths", "months"),
         previewRetentionAction: async () => ({ ok: true, data: { count: 0, removalDate: null } }),
         previewConsentRecipientsAction: vi.fn(),

@@ -2,7 +2,6 @@
 
 import { AlertTriangleIcon, ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -33,7 +32,6 @@ function AssignmentSummary({ assignment }: { assignment: AssignmentLine }) {
 function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: ReceivedSwapItem }) {
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
-    const router = useRouter();
     const call = useServerAction();
     const [pendingAction, setPendingAction] = useState<"accept" | "refuse">();
     const [isPending, startTransition] = useTransition();
@@ -46,7 +44,6 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
             const result = await call(acceptSwapAction, churchId, item.id);
             if (result.ok) {
                 toast.success(swaps("acceptedToast"));
-                router.refresh();
             } else {
                 toastFailure(result);
             }
@@ -59,7 +56,6 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
             const result = await call(refuseSwapAction, churchId, item.id);
             if (result.ok) {
                 toast.success(swaps("refusedToast"));
-                router.refresh();
             } else {
                 toastFailure(result);
             }
@@ -188,7 +184,6 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
     const format = useFormatter();
-    const router = useRouter();
     const call = useServerAction();
     const withdrawConfirm = useConfirmDialog();
     const recipientLabel = item.recipientName ?? swaps("nameUnavailable");
@@ -230,7 +225,6 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
                                 const result = await call(withdrawSwapAction, churchId, item.id);
                                 if (result.ok) {
                                     toast.success(swaps("withdrawnToast"));
-                                    router.refresh();
                                 }
                                 return result;
                             }}

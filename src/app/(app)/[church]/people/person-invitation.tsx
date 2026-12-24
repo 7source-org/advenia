@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { type ReactNode, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -40,14 +39,12 @@ function useRefusal({ email, active }: PersonView) {
 function useSendInvitation({ churchId, person }: PersonProps) {
     const t = useTranslations("People");
     const call = useServerAction();
-    const router = useRouter();
     const [pending, startTransition] = useTransition();
     const send = (asChurchAdministrator: boolean) =>
         startTransition(async () => {
             const result = await call(sendInvitationAction, churchId, person.id, { asChurchAdministrator });
             if (!result.ok) return void toastFailure(result);
             toast.success(t("invitationSent", { email: person.email ?? "" }));
-            router.refresh();
         });
     return { pending, send };
 }
@@ -190,13 +187,11 @@ function InvitationActions({
 function CancelInvitation({ churchId, person }: PersonProps) {
     const t = useTranslations("People");
     const call = useServerAction();
-    const router = useRouter();
     const [asking, setAsking] = useState(false);
     const cancel = async () => {
         const result = await call(cancelInvitationAction, churchId, person.id);
         if (!result.ok) return result;
         toast.success(t("invitationCancelled", { name: person.name }));
-        router.refresh();
         return result;
     };
     return (

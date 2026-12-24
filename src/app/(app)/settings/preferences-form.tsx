@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
@@ -37,7 +36,6 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
     const t = useTranslations("Settings");
     const call = useServerAction();
     const format = useFormatter();
-    const router = useRouter();
     const form = useForm<FormValues>({ defaultValues: valuesOf(preferences) });
     const page = usePageForm(form, { values: valuesOf(preferences), version: undefined }, { focus: "locale" });
     const timeZone = useWatch({ control: form.control, name: "timeZone" });
@@ -58,7 +56,6 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
         );
         if (!result.ok) return;
         toast.success(t("saved"));
-        router.refresh();
     }
 
     return (

@@ -1,15 +1,6 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
-import path from "node:path";
+import { fromServerModule } from "./server-modules.mjs";
 
-const SOURCE_ROOT = path.resolve(import.meta.dirname, "../src");
 const HOOK = "useServerAction";
-
-/** Whether a module (a path without its extension) starts with "use server": everything it exports is a Server Action. */
-function isServerModule(base) {
-    const file = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`].find((name) => existsSync(name) && statSync(name).isFile());
-    // Read at every import, not cached: an editor's lint server outlives the change that adds the directive
-    return file !== undefined && /^\s*(?:(?:\/\/.*|\/\*[\s\S]*?\*\/)\s*)*["']use server["']/.test(readFileSync(file, "utf8"));
-}
 
 /**
  * A Server Action is only ever the first argument of what `useServerAction()` gives (`call(saveAction, id)`), or one side
@@ -32,11 +23,6 @@ export const serverActionThroughHelper = {
         const { sourceCode } = context;
         if (sourceCode.ast.body[0]?.directive === "use server") return {};
 
-        const fromServerModule = (source) => {
-            if (typeof source?.value !== "string") return false;
-            if (source.value.startsWith("@/")) return isServerModule(path.join(SOURCE_ROOT, source.value.slice(2)));
-            return source.value.startsWith(".") && isServerModule(path.resolve(path.dirname(context.filename), source.value));
-        };
         const isHelper = (callee) => {
             if (callee.type !== "Identifier") return false;
             let scope = sourceCode.getScope(callee);
@@ -54,12 +40,12 @@ export const serverActionThroughHelper = {
             );
         };
         const reload = (node) => {
-            if (node.exportKind !== "type" && fromServerModule(node.source)) context.report({ node, messageId: "load" });
+            if (node.exportKind !== "type" && fromServerModule(node.source, context.filename)) context.report({ node, messageId: "load" });
         };
 
         return {
             ImportDeclaration(node) {
-                if (node.importKind === "type" || !fromServerModule(node.source)) return;
+                if (node.importKind === "type" || !fromServerModule(node.source, context.filename)) return;
                 for (const specifier of node.specifiers) {
                     if (specifier.type === "ImportNamespaceSpecifier") context.report({ node: specifier, messageId: "load" });
                     else if (specifier.importKind !== "type") {

@@ -130,6 +130,7 @@ export function NoticeEditor({
         startTransition(async () => {
             if (await save()) {
                 toast.success(t("draftSaved"));
+                // eslint-disable-next-line advenia/refresh-with-reason -- saving the draft revalidates nothing
                 router.refresh();
             }
         });
@@ -145,7 +146,6 @@ export function NoticeEditor({
             toast.success(t("published", { version: result.data.number }));
             setPublishing(false);
             setSummary("");
-            router.refresh();
         });
     }
 
@@ -177,7 +177,6 @@ export function NoticeEditor({
                         if (result.ok) {
                             page.stored({}, { values: everyLanguage(result.data.texts), version: result.data.version });
                             toast.success(t("readyTextPulled"));
-                            router.refresh();
                         }
                         return result;
                     }}

@@ -125,8 +125,8 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/churches/ai": {
-            "size": 371521,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 377047,
+            "reason": "5.4 KB since the last record: incremental changes, mostly forms and tabs that keep what is typed. The last change crossed the limit with 0.3 KB"
         },
         "/churches/ai/usage": {
             "size": 291310

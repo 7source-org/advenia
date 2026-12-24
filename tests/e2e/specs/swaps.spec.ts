@@ -4,6 +4,7 @@ import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { withoutConnection } from "../setup/lost-connection";
 import { waitForEmail } from "../setup/mailpit";
+import { rendersDuring } from "../setup/renders";
 import { newUserContext, setSessionExpiry } from "../setup/users";
 
 const signedOut = { storageState: { cookies: [], origins: [] } };
@@ -754,6 +755,64 @@ test("an answer belongs to its request, which stays open after it", async ({ req
         await expect(detail.getByText(/Sabbath week 2/).first()).toBeVisible();
         await expect(detail.getByText("Accepted", { exact: true })).toBeVisible();
         await expect(page).toHaveURL(/\?status=pending&request=/);
+    } finally {
+        await f.close();
+    }
+});
+
+test("an answer renders its page once, in Swaps and on Church Home", async ({ request, browser, baseURL }) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        for (const { from, assignment, schedule } of [
+            { from: f.alice, assignment: f.aliceAssign1, schedule: f.s1.schedule },
+            { from: f.bob, assignment: f.bobAssign2, schedule: f.s2.schedule },
+            { from: f.alice, assignment: f.aliceAssign3, schedule: f.s3.schedule },
+        ]) {
+            const response = await from.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: assignment.id,
+                    requesterSchedulePublishedAt: schedule.publishedAt,
+                    recipientPersonId: f.carolId,
+                },
+            });
+            expect(response.status()).toBe(201);
+        }
+        const page = await f.carol.context.newPage();
+        const requests = page.getByRole("region", { name: "Requests" });
+        const detail = page.getByRole("region", { name: /→ Carol Swap/ });
+        const toast = page.getByText("Request accepted. The Schedule has been updated.");
+
+        // Open without being in the address: week 3, the first of the list
+        await page.goto(`/${f.church.slug}/swaps?status=pending`);
+        await expect(detail.getByText(/Sabbath week 3/).first()).toBeVisible();
+        const unnamed = await rendersDuring(page, async () => {
+            await detail.getByRole("button", { name: "Accept handover" }).click();
+            await expect(toast).toBeVisible();
+            await expect(requests.getByRole("link", { name: /Sabbath week 3/ })).toHaveCount(0);
+            await expect(detail.getByText("Accepted", { exact: true })).toBeVisible();
+            await expect(detail.getByText(/Sabbath week 3/).first()).toBeVisible();
+        });
+        expect(unnamed).toEqual(["action"]);
+
+        // Chosen in the list, so in the address
+        await requests.getByRole("link", { name: /Sabbath week 1/ }).click();
+        await expect(detail.getByText(/Sabbath week 1/).first()).toBeVisible();
+        const chosen = await rendersDuring(page, async () => {
+            await detail.getByRole("button", { name: "Refuse" }).click();
+            await expect(detail.getByText("Refused", { exact: true })).toBeVisible();
+            await expect(requests.getByRole("link", { name: /Sabbath week 1/ })).toHaveCount(0);
+        });
+        expect(chosen).toEqual(["action"]);
+
+        await page.goto(`/${f.church.slug}`);
+        const received = page.getByRole("region", { name: "Swaps and handovers awaiting your answer" });
+        const home = await rendersDuring(page, async () => {
+            await received.getByRole("button", { name: "Accept handover" }).click();
+            await expect(toast).toBeVisible();
+            await expect(received).toBeHidden();
+        });
+        expect(home).toEqual(["action"]);
     } finally {
         await f.close();
     }

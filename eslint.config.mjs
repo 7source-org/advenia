@@ -13,6 +13,7 @@ import globals from "globals";
 import { authErrorThroughHelper } from "./eslint/auth-error-through-helper.mjs";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
+import { refreshWithReason } from "./eslint/refresh-with-reason.mjs";
 import { serverActionThroughHelper } from "./eslint/server-action-through-helper.mjs";
 import { stableTableColumns } from "./eslint/stable-table-columns.mjs";
 
@@ -92,6 +93,7 @@ const advenia = {
         "auth-error-through-helper": authErrorThroughHelper,
         "no-query-in-loop": noQueryInLoop,
         "no-transition-all": noTransitionAll,
+        "refresh-with-reason": refreshWithReason,
         "server-action-through-helper": serverActionThroughHelper,
         "stable-table-columns": stableTableColumns,
     },
@@ -270,12 +272,16 @@ const config = [
         rules: { "advenia/no-query-in-loop": "error" },
     },
     {
-        // the browser calls Server Actions through useServerAction, which survives a lost connection, and never shows what Better
-        // Auth writes in English (.claude/rules/ui.md)
+        // the browser calls Server Actions through useServerAction, which survives a lost connection, renders the page only once after
+        // them, and never shows what Better Auth writes in English (.claude/rules/ui.md)
         files: ["src/**/*.{ts,tsx}"],
         ignores: ["src/**/*.test.{ts,tsx}"],
         plugins: { advenia },
-        rules: { "advenia/server-action-through-helper": "error", "advenia/auth-error-through-helper": "error" },
+        rules: {
+            "advenia/server-action-through-helper": "error",
+            "advenia/refresh-with-reason": "error",
+            "advenia/auth-error-through-helper": "error",
+        },
     },
     {
         files: ["src/**/*.{ts,tsx}"],

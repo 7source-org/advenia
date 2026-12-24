@@ -78,6 +78,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
             if (result.code === "CHURCH_LOGIN_EXISTS") {
                 // The login already has the Church: the Invitation was cancelled, so the link now shows it dead
                 toast.error(t("alreadyLinked", { church: invitation.churchName }));
+                // eslint-disable-next-line advenia/refresh-with-reason -- a refused action revalidates nothing
                 router.refresh();
                 return;
             }
@@ -86,6 +87,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
         }
         toast.success(t("accepted", { church: invitation.churchName }));
         router.replace(`/${result.data.slug}`);
+        // eslint-disable-next-line advenia/refresh-with-reason -- the Church's page may be in another language than this one
         router.refresh();
     }
 
@@ -113,6 +115,7 @@ export function InvitationCard({ token, invitation, signedInAs, signedInAsInvite
                 toastFailure(refusal.code === "NO_CONNECTION" ? refusal : { error: t("signOutFailed") });
                 return;
             }
+            // eslint-disable-next-line advenia/refresh-with-reason -- signing out is no action
             router.refresh();
         } finally {
             setBusy(false);

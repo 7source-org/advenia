@@ -85,6 +85,10 @@ paths:
   argument of `call`, or a side of a condition there (`call(isNew ? createAction : updateAction, id)`). It is refused under another
   name, in an object or as a prop: pass a function that makes the call (`save={(input) => call(saveAction, id, input)}`), and the
   component that receives it does not wrap it again. What lint can't see is whether the refusal is shown.
+- A page is rendered once after an action. An action that calls `revalidatePath`, or writes a cookie, answers with the page already
+  rendered, so its caller never calls `router.refresh()`. A refresh is for what no action revalidates: a save through `/api/v1` or Better
+  Auth, a job that ends later. Lint (`advenia/refresh-with-reason`) refuses it in a file that imports an action, unless the
+  `eslint-disable` says what is not revalidated. An e2e test counts the renders with `rendersDuring` (`tests/e2e/setup/renders.ts`).
 - The two other ways to call the server answer with the same shape, so their refusal is shown the same way. `/api/v1` with
   `fetch`: `const request = useApiRequest()` (`src/hooks/use-api-request.ts`) sends JSON, `If-Match` from `version` and answers
   with the refused fields in `fieldErrors`; a stream or a file reads its own body with `src/lib/api/browser.ts`. Better Auth's

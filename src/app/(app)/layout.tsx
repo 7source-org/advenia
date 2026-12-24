@@ -1,5 +1,6 @@
 import { toChatLink } from "@/components/assistant/chat-link";
 import { ChurchLanguageSync } from "@/components/church-language-sync";
+import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { AppShell } from "@/components/layout/app-shell";
 import { myChurchContextsQuery } from "@/features/churches/schemas";
 import { listMyChurchContexts } from "@/features/churches/service";
@@ -70,6 +71,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 visitingChurchRoles={churchRolesOf(null, actor)}
                 showChurchList={can(actor, "churches:manage")}>
                 <ChurchLanguageSync enabled={!isLocale(user.locale)} />
+                <DatesInReaderTimeZone />
                 {children}
             </AppShell>
         </PrivateReads>

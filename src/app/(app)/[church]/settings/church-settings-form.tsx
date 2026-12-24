@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -83,7 +82,6 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
-    const router = useRouter();
     const schema = useMemo(() => churchSettingsSchema(tValidation), [tValidation]);
     const form = useForm<ChurchSettingsInput>({
         resolver: zodResolver(schema),
@@ -98,8 +96,6 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
         );
         if (!result.ok) return;
         toast.success(t("saved"));
-        // The Church's language may have changed for whoever follows it
-        router.refresh();
     }
 
     return (

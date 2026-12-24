@@ -8,7 +8,8 @@ import { LOCALE_COOKIE, isLocale } from "./config";
 
 /**
  * Language switcher: saves the choice in the user's profile when signed in (follows them to any device)
- * and always in a cookie (keeps it on sign-in/sign-up pages). The page must refresh to re-render with it.
+ * and always in a cookie (keeps it on sign-in/sign-up pages). An action that writes a cookie answers with the whole page
+ * rendered again, in the new language: the browser asks for nothing more.
  */
 export async function setLocaleAction(locale: string) {
     return runAction(async () => {

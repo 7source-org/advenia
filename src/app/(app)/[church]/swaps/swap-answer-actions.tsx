@@ -1,7 +1,6 @@
 "use client";
 
 import { CheckIcon, XIcon } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -38,7 +37,6 @@ export function SwapAnswerActions({
     openHref?: string;
 }) {
     const t = useTranslations("Swaps");
-    const router = useRouter();
     const call = useServerAction();
     const [pending, setPending] = useState<Answer | null>(null);
 
@@ -56,7 +54,6 @@ export function SwapAnswerActions({
         setPending(null);
         if (!result.ok) return toastFailure(result);
         toast.success(t(chosen === "accept" ? "acceptedToast" : chosen === "refuse" ? "refusedToast" : "withdrawnToast"));
-        router.refresh();
     }
 
     return (

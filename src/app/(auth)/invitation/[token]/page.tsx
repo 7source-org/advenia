@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, getLocale } from "next-intl/server";
+import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { getInvitationByToken } from "@/features/persons/service";
 import { ApiError } from "@/lib/api/errors";
 import { getSession } from "@/lib/auth";
@@ -30,6 +31,14 @@ export default async function InvitationPage({ params }: InvitationPageProps) {
     const signedInAs = session?.user.email ?? null;
     // E-mails are stored lower-cased; the service decides again by the login itself
     return (
-        <InvitationCard token={token} invitation={invitation} signedInAs={signedInAs} signedInAsInvitee={signedInAs === invitation.email} />
+        <>
+            <DatesInReaderTimeZone />
+            <InvitationCard
+                token={token}
+                invitation={invitation}
+                signedInAs={signedInAs}
+                signedInAsInvitee={signedInAs === invitation.email}
+            />
+        </>
     );
 }

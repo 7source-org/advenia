@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin } from "../setup/churches";
+import { rendersDuring } from "../setup/renders";
 
 // Several cards filled in on one page: saving one, changing tab, following a link of the page or reading it again loses nothing.
 
@@ -230,6 +231,39 @@ test("a profile being edited survives saving the preferences and a change of the
         await refresh(page);
         await expect(name).toHaveValue("Miriam Written");
         await expect(questionOf(page)).toBeHidden();
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});
+
+test("saving a profile and a Church setting renders the page once each", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const page = await administrator.context.newPage();
+    try {
+        await page.goto("/settings");
+        const profile = page.locator("form").filter({ has: page.getByLabel("Name", { exact: true }) });
+        const savedProfile = await rendersDuring(page, async () => {
+            await profile.getByLabel("Name", { exact: true }).fill("Miriam Once");
+            await profile.getByRole("button", { name: /^Save/ }).click();
+            // The name in the menu comes from the page the save brought back
+            await expect(page.getByRole("button", { name: /Miriam Once/ })).toBeVisible();
+        });
+        expect(savedProfile).toEqual(["action"]);
+
+        await page.goto(`/${church.slug}/settings`);
+        const name = page.getByLabel("Name", { exact: true });
+        const settings = page.locator("form").filter({ has: name });
+        const renamed = `${church.name} once`;
+        const savedChurch = await rendersDuring(page, async () => {
+            await name.fill(renamed);
+            await settings.getByRole("button", { name: "Save settings" }).click();
+            // In the menu and in the description of the page
+            await expect(page.getByText(renamed, { exact: true })).toBeVisible();
+            await expect(page.getByText(`How ${renamed} is named`)).toBeVisible();
+        });
+        expect(savedChurch).toEqual(["action"]);
+        church.name = renamed;
     } finally {
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         await administrator.context.close();

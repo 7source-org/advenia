@@ -3,7 +3,6 @@
 import type { Church } from "@/features/churches/schemas";
 import { RetentionSetting } from "./retention-setting";
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -87,7 +86,6 @@ function RequireConsentSetting({
 }) {
     const t = useTranslations("Consent");
     const call = useServerAction();
-    const router = useRouter();
     const [value, setValue] = useState(initial);
     const [seen, setSeen] = useState(version);
     const [pending, start] = useTransition();
@@ -111,7 +109,6 @@ function RequireConsentSetting({
                             else {
                                 setValue(checked === true);
                                 toast.success(t("saved"));
-                                router.refresh();
                             }
                         })
                     }

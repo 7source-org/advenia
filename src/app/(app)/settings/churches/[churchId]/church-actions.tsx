@@ -46,7 +46,6 @@ export function MyChurchActions({ details }: { details: MyChurchDetails }) {
                     const result = await call(revokeOwnConsentAction, data.church.id);
                     if (!result.ok) return result;
                     toast.success(t("revoked"));
-                    router.refresh();
                     return result;
                 }}
             />
@@ -64,7 +63,6 @@ export function MyChurchActions({ details }: { details: MyChurchDetails }) {
                     if (!result.ok) return result;
                     toast.success(t("left"));
                     router.replace("/settings/churches");
-                    router.refresh();
                     return result;
                 }}
             />

@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useRef, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -47,7 +46,6 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
     const schema = useMemo(() => profileFormSchema(tValidation), [tValidation]);
     const form = useForm<ProfileFormValues>({ resolver: zodResolver(schema), defaultValues: valuesOf(profile) });
     const page = usePageForm(form, { values: valuesOf(profile), version: undefined }, { focus: "name", fieldOfCode });
-    const router = useRouter();
 
     async function save(values: ProfileFormValues) {
         const result = await page.save(
@@ -56,7 +54,6 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
         );
         if (!result.ok) return;
         toast.success(t("profileSaved"));
-        router.refresh();
     }
 
     return (
@@ -135,7 +132,6 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
     const t = useTranslations("Settings");
     const tErrors = useTranslations("Errors.codes");
     const call = useServerAction();
-    const router = useRouter();
     const input = useRef<HTMLInputElement>(null);
     const [pending, startTransition] = useTransition();
 
@@ -151,7 +147,6 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
             const result = await call(uploadAvatarAction, formData);
             if (!result.ok) return void toastFailure(result);
             toast.success(t("avatarSaved"));
-            router.refresh();
         });
     }
 
@@ -160,7 +155,6 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
             const result = await call(removeAvatarAction);
             if (!result.ok) return void toastFailure(result);
             toast.success(t("avatarRemoved"));
-            router.refresh();
         });
     }
 

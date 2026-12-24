@@ -1,7 +1,6 @@
 "use client";
 import { useTransition } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
@@ -15,7 +14,6 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
     const t = useTranslations("Consent");
     const call = useServerAction();
     const format = useFormatter();
-    const router = useRouter();
     const [pending, start] = useTransition();
     const consent = person.consent;
     if (!consent) return null;
@@ -26,7 +24,6 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
             if (!result.ok) toastFailure(result);
             else {
                 toast.success(t("sent"));
-                router.refresh();
             }
         });
     const copy = () =>
@@ -39,7 +36,6 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
             try {
                 await navigator.clipboard.writeText(result.data.url);
                 toast.success(t("copied"));
-                router.refresh();
             } catch {
                 toast.error(t("copyFailed"));
             }

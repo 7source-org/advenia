@@ -20,8 +20,7 @@ export function OwnConsentActions({ churchId, answer }: { churchId: string; answ
         const result = await call(answerOwnConsentAction, churchId, answer, give);
         if (!result.ok) return result;
         toast.success(t(give ? "given" : "refused"));
-        if (give) router.refresh();
-        else router.replace("/settings/churches");
+        if (!give) router.replace("/settings/churches");
         return result;
     }
     return (

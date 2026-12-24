@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { toast } from "sonner";
@@ -11,7 +10,6 @@ import { nameMyselfAdministratorAction } from "./people/actions";
 /** The read-only banner's way out: the Instance administrator becomes this Church's administrator (the Church sees it). */
 export function NameMyselfButton({ churchId }: { churchId: string }) {
     const t = useTranslations("ChurchBanner");
-    const router = useRouter();
     const call = useServerAction();
     const [pending, startTransition] = useTransition();
 
@@ -23,7 +21,6 @@ export function NameMyselfButton({ churchId }: { churchId: string }) {
                 return;
             }
             toast.success(t("named"));
-            router.refresh();
         });
 
     return (

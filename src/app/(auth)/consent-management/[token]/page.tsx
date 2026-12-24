@@ -3,6 +3,7 @@ import { getSession, sessionActor } from "@/lib/auth";
 import { LOCALE_COOKIE, isLocale } from "@/i18n/config";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
+import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { getConsentManagement, getManagedWhatsAppAuthorization } from "@/features/privacy/service";
 import { ApiError } from "@/lib/api/errors";
 import { ManagementCard } from "./management-card";
@@ -34,7 +35,10 @@ export default async function ConsentPage({ params }: { params: Promise<{ token:
         reason = error.code === "CONSENT_LINK_EXPIRED" ? "expired" : "invalid";
     }
     return data && authorization ? (
-        <ManagementCard token={token} data={data} authorization={authorization} />
+        <>
+            <DatesInReaderTimeZone />
+            <ManagementCard token={token} data={data} authorization={authorization} />
+        </>
     ) : (
         <div className="rounded-xl border bg-card p-6">
             <h1 className="type-title">{t("title")}</h1>
