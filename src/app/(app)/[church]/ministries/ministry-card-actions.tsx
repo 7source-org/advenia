@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { useFormDialog } from "@/hooks/use-form-dialog";
 import {
-    type Ministry,
     type MinistryDeletionBlockedDetails,
     type UpdateMinistryFormValues,
     type UpdateMinistryInput,
@@ -32,9 +31,7 @@ import { useServerAction } from "@/hooks/use-server-action";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { deleteMinistryAction, updateMinistryAction } from "./actions";
 import { MinistryFormFields } from "./ministry-form-fields";
-
-/** A Ministry as the page sends it: its version (updatedAt) as ISO, sent back to update it safely. */
-export type MinistryRow = Pick<Ministry, "id" | "name" | "description" | "icon" | "color"> & { updatedAt: string };
+import type { MinistryRow } from "./ministry-row";
 
 /** A Church administrator's actions on a Ministry card: edit (dialog) and delete (confirmed). */
 export function MinistryCardActions({ churchId, churchSlug, ministry }: { churchId: string; churchSlug: string; ministry: MinistryRow }) {

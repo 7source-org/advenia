@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AddressSearch } from "@/components/address-search";
+import { AddressPager } from "@/components/pager";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { getMinistryCatalog, listMinistries, suggestedMinistryColor } from "@/features/ministries/service";
-import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
+import { MAX_PAGE_SIZE, pageOrLast } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { AddFromCatalogDialog } from "./add-from-catalog-dialog";
 import { CreateMinistryDialog } from "./create-ministry-dialog";
 import { MinistryCard } from "./ministry-card";
 import { MinistryCardActions } from "./ministry-card-actions";
+import { toMinistryRow } from "./ministry-row";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("Ministries");
@@ -34,20 +34,17 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
     const t = await getTranslations("Ministries");
     // Same filters as GET /api/v1/churches/{id}/ministries, a whole grid per page; invalid params fall back to page 1
     const pageQuery = listMinistriesQuery.extend({ pageSize: listMinistriesQuery.shape.pageSize.default(MAX_PAGE_SIZE) });
-    const query = pageQuery.catch(pageQuery.parse({})).parse(await searchParams);
+    const { search, ...address } = await searchParams;
+    // An empty search is none: what the browser sends by itself before the page is interactive
+    const query = pageQuery.catch(pageQuery.parse({})).parse({ ...address, search: search || undefined });
     const [ministries, suggestedColor, catalog] = await Promise.all([
-        listMinistries(context, query),
+        pageOrLast((asked) => listMinistries(context, asked), query),
         canManage ? suggestedMinistryColor(context) : null,
         canManage ? getMinistryCatalog(context) : [],
     ]);
     const { church } = context;
     // No Ministry at all (not just none matching a search): the page invites the first one
     const isEmpty = ministries.pagination.total === 0 && !query.search;
-    const { page, pageSize, total } = ministries.pagination;
-    const pageHref = (target: number) => {
-        const params = new URLSearchParams({ page: String(target), ...(query.search && { search: query.search }) });
-        return `/${church.slug}/ministries?${params}`;
-    };
 
     return (
         <>
@@ -77,18 +74,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                 </div>
             ) : (
                 <>
-                    <form role="search" className="flex max-w-md gap-2">
-                        <Input
-                            name="search"
-                            type="search"
-                            defaultValue={query.search}
-                            placeholder={t("searchPlaceholder")}
-                            aria-label={t("search")}
-                        />
-                        <Button type="submit" variant="outline">
-                            {t("searchSubmit")}
-                        </Button>
-                    </form>
+                    <AddressSearch label={t("search")} placeholder={t("searchPlaceholder")} submitLabel={t("searchSubmit")} />
                     {ministries.data.length === 0 ? (
                         <p className="text-muted-foreground">{t("noResults")}</p>
                     ) : (
@@ -103,7 +89,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                                                 <MinistryCardActions
                                                     churchId={church.id}
                                                     churchSlug={church.slug}
-                                                    ministry={{ ...ministry, updatedAt: ministry.updatedAt.toISOString() }}
+                                                    ministry={toMinistryRow(ministry)}
                                                 />
                                             )
                                         }
@@ -112,20 +98,7 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
                             ))}
                         </ul>
                     )}
-                    {total > pageSize && (
-                        <nav aria-label={t("pagination")} className="flex items-center gap-2">
-                            {page > 1 && (
-                                <Link href={pageHref(page - 1)} prefetch={false} className={buttonVariants({ variant: "outline" })}>
-                                    {t("previous")}
-                                </Link>
-                            )}
-                            {page * pageSize < total && (
-                                <Link href={pageHref(page + 1)} prefetch={false} className={buttonVariants({ variant: "outline" })}>
-                                    {t("next")}
-                                </Link>
-                            )}
-                        </nav>
-                    )}
+                    <AddressPager pagination={ministries.pagination} />
                 </>
             )}
             <WelcomePhrase subject="ministries" />

@@ -29,7 +29,7 @@ test("a Ministry leader manages Positions only in the Ministry they lead", async
         await dialog.getByLabel("Name").fill(keyboard.name);
         await dialog.getByLabel("Default coverage").fill(String(keyboard.defaultCoverage));
         await dialog.getByRole("button", { name: "Create Position" }).click();
-        await expect(positions.getByRole("cell", { name: "Keyboard" })).toBeVisible();
+        await expect(positions.getByRole("cell", { name: "Keyboard", exact: true })).toBeVisible();
         await expect(positions.getByRole("cell", { name: "General" })).toHaveCount(0);
 
         const edit = positions.getByRole("button", { name: "Edit Position" });
@@ -39,9 +39,9 @@ test("a Ministry leader manages Positions only in the Ministry they lead", async
         await edit.click();
         await dialog.getByLabel("Name").fill("Piano");
         await dialog.getByRole("button", { name: "Save changes" }).click();
-        await expect(positions.getByRole("cell", { name: "Piano" })).toBeVisible();
+        await expect(positions.getByRole("cell", { name: "Piano", exact: true })).toBeVisible();
         await expect(edit).toBeFocused();
-        await positions.getByRole("button", { name: "Archive Position" }).click();
+        await positions.getByRole("button", { name: "Archive Position Piano" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Archive Position" }).click();
         await expect(positions.getByRole("cell", { name: "General" })).toBeVisible();
         // The row went away with its button

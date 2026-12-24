@@ -38,6 +38,12 @@ paths:
   links with the whole address (`AddressPager`, `src/components/pager.tsx`, also for a list that is not a table), never prefetched.
   A table is busy and dimmed by itself while its page opens; filters show it too when they change the address with
   `useListAddress().replace` (`src/components/layout/link-pending.tsx`). Opening a page adds to the history; order and filters replace.
+  A second paged list on one page has its own parameter and opens at its title (`param`, `startsAt`; `[ministryId]/paged-people.tsx`),
+  and a filter's link keeps the rest of the address. A page past the end shows the last one: `pageOrLast` (`src/lib/api/pagination.ts`).
+- A search whose text may be in the address, never one for people, is `AddressSearch` (`src/components/address-search.tsx`): inside the
+  application, and by the browser alone before the page is interactive.
+- A list whose rows open a dialog has one dialog of each kind, given the row as it was at the click, not one per row
+  (`[ministryId]/serving-list.tsx`). In a table, whose cells are stable, a row's dialog may stay when its form loads on demand.
 - The columns of a table are stable: defined outside the component or, when they depend on props, made by a function outside
   it and `useMemo` (`columnsFor`, `users-table.tsx`). React takes a new `cell` function for another component, so new columns mount
   every cell again and the button that opened a dialog is gone when it closes. Lint enforces it (`advenia/stable-table-columns`), and
@@ -207,7 +213,7 @@ paths:
 - What few people open does not come with the page: `import()` it when the person approaches or asks, with a skeleton at once and
   the failure told in its place. `OnDemand` (`src/components/on-demand.tsx`) does it, with `preloadOnApproach(load)` on the button.
   A dialog's title, button and record stay with the page, and its form arrives (`person-form-dialog.tsx`): keep the record in state
-  outside `OnDemand`, so it is the one of the opening. A component test imports the form too, so it does not wait for it to compile.
+  outside `OnDemand`, so it is the one of the opening. The skeleton is `FormSkeleton` (`src/components/form-skeleton.tsx`). A component test imports the form too, so it does not wait for it to compile.
   Others: `loadChat` (`src/components/assistant/load-chat.ts`); the authentication client in `user-menu.tsx`. A helper or constant a client component needs lives in a module without Zod
   (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
   The architecture test keeps the shell free of schemas, the authentication client and the chat.

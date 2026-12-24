@@ -4,10 +4,10 @@ import { PencilIcon, UserPlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
+import { FormSkeleton } from "@/components/form-skeleton";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import type { MinistryOption, PersonView } from "./person-view";
 
 // Only the buttons and the dialogs' titles come with the page. The forms, with the schemas, the phone library and the photo
@@ -47,24 +47,6 @@ export type EditPersonFormProps = PersonFormProps & { peoplePath: string; person
 
 export type EditLoginPersonFormProps = PersonFormProps & { person: PersonView };
 
-/** A form's fields while its code arrives. */
-function FormSkeleton() {
-    const t = useTranslations("Common");
-    return (
-        <div className="grid gap-5">
-            <p role="status" className="sr-only">
-                {t("loading")}
-            </p>
-            {Array.from({ length: 5 }, (_, index) => (
-                <div key={index} className="grid gap-2">
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-8 w-full" />
-                </div>
-            ))}
-        </div>
-    );
-}
-
 /** Registering a Person: the button atop the People list (and on a Ministry page) and its dialog. */
 export function RegisterPersonDialog(props: RegisterPersonFormProps) {
     const t = useTranslations("People");
@@ -80,7 +62,7 @@ export function RegisterPersonDialog(props: RegisterPersonFormProps) {
                 <DialogTitle>{t("register")}</DialogTitle>
                 <DialogDescription>{t("registerDescription")}</DialogDescription>
             </DialogHeader>
-            <OnDemand load={loadRegisterForm} fallback={<FormSkeleton />} takesFocus>
+            <OnDemand load={loadRegisterForm} fallback={<FormSkeleton fields={5} />} takesFocus>
                 {({ RegisterPersonForm }) => <RegisterPersonForm {...props} />}
             </OnDemand>
         </FormDialog>
@@ -117,11 +99,11 @@ function EditPerson({ person: current, peoplePath, ...props }: EditPersonFormPro
                 <DialogDescription>{t(person.hasLogin ? "editLoginDescription" : "editDescription")}</DialogDescription>
             </DialogHeader>
             {person.hasLogin ? (
-                <OnDemand load={loadEditLoginForm} fallback={<FormSkeleton />} takesFocus>
+                <OnDemand load={loadEditLoginForm} fallback={<FormSkeleton fields={5} />} takesFocus>
                     {({ EditLoginPersonForm }) => <EditLoginPersonForm {...props} person={person} />}
                 </OnDemand>
             ) : (
-                <OnDemand load={loadEditForm} fallback={<FormSkeleton />} takesFocus>
+                <OnDemand load={loadEditForm} fallback={<FormSkeleton fields={5} />} takesFocus>
                     {({ EditPersonForm }) => <EditPersonForm {...props} peoplePath={peoplePath} person={person} />}
                 </OnDemand>
             )}

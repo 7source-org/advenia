@@ -28,6 +28,7 @@ export function ArchivePositionButton({ churchId, ministryId, id, name, version 
             <Button
                 variant="outline"
                 size="sm"
+                aria-label={t("archiveNamed", { name })}
                 onClick={() => {
                     setExpectedVersion(version);
                     confirm.show();

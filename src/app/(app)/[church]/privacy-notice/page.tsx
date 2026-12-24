@@ -33,13 +33,13 @@ export default async function PrivacyNoticePage({ params, searchParams }: Privac
     if (!can(context, "church:view")) notFound();
     const { church } = context;
     const t = await getTranslations("PrivacyNotice");
-    const { notice } = await getPrivacyPage({ id: church.id }, await getLocale());
     const canEdit = can(context, "church:administer");
-    const canSeeVersions = can(context, "church:privacy-notice");
-    const draft = canEdit ? await getNoticeDraft(context) : null;
-    const versions = canSeeVersions
-        ? await listNoticeVersions(context, listNoticeVersionsQuery.catch(listNoticeVersionsQuery.parse({})).parse(await searchParams))
-        : null;
+    const versionsQuery = listNoticeVersionsQuery.catch(listNoticeVersionsQuery.parse({})).parse(await searchParams);
+    const [{ notice }, draft, versions] = await Promise.all([
+        getPrivacyPage({ id: church.id }, await getLocale()),
+        canEdit ? getNoticeDraft(context) : null,
+        can(context, "church:privacy-notice") ? listNoticeVersions(context, versionsQuery) : null,
+    ]);
 
     return (
         <>

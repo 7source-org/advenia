@@ -43,7 +43,7 @@ export function useListAddress() {
     const router = useRouter();
     const pathname = usePathname();
     return {
-        reloading: navigation?.pendingHref?.split("?")[0] === pathname,
+        reloading: navigation?.pendingHref?.split(/[?#]/)[0] === pathname,
         replace: navigation?.replace ?? ((href: string) => router.replace(href, { scroll: false })),
     };
 }

@@ -27,7 +27,7 @@ const FIRST = ["button", "input:not([type=file], [type=hidden])", "select", "tex
  * const loadForm = () => import("./edit-person-form");
  *
  * <FormDialog trigger={<Button {...preloadOnApproach(loadForm)}>{t("edit")}</Button>}>
- *     <OnDemand load={loadForm} fallback={<FormSkeleton />} takesFocus>
+ *     <OnDemand load={loadForm} fallback={<FormSkeleton fields={3} />} takesFocus>
  *         {({ EditPersonForm }) => <EditPersonForm person={person} />}
  *     </OnDemand>
  * </FormDialog>

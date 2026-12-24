@@ -10,6 +10,8 @@ import { PositionsTable } from "./[church]/ministries/[ministryId]/positions-tab
 import { deleteWebhookAction } from "./[church]/webhooks/actions";
 import { WebhooksTable } from "./[church]/webhooks/webhooks-table";
 import { UsersTable } from "./users/users-table";
+// Loaded on demand: here beforehand, so that no test waits for it to compile
+import "./[church]/ministries/[ministryId]/position-form";
 
 vi.mock("next/navigation", () => ({
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
@@ -119,7 +121,7 @@ type Case = {
     name: string;
     screen: (...names: string[]) => ReactElement;
     /** The button of the row of "Beta" that opens the dialog, and the item of its menu */
-    button: { name: string; within?: string };
+    button: { name: string };
     item?: string;
     title: string;
 };
@@ -129,16 +131,13 @@ const cases: Case[] = [
     { name: "webhooks", screen: webhooks, button: { name: "Actions for https://Beta" }, item: "Delete", title: "Webhooks" },
     { name: "Knowledge categories", screen: knowledge, button: { name: "Edit Beta" }, title: "Categories" },
     { name: "Knowledge sources", screen: knowledge, button: { name: "Delete Beta source" }, title: "Sources" },
-    { name: "a Ministry's Positions", screen: positions, button: { name: "Edit Position", within: "Beta" }, title: "Positions" },
+    { name: "a Ministry's Positions", screen: positions, button: { name: "Edit Position Beta" }, title: "Positions" },
 ];
 
 const anyDialog = () => screen.queryByRole("dialog") ?? screen.queryByRole("alertdialog");
 
 describe.each(cases)("$name", ({ screen: ui, button, item, title }) => {
-    const find = () =>
-        within(button.within ? screen.getByRole("row", { name: new RegExp(button.within) }) : document.body).getByRole("button", {
-            name: button.name,
-        });
+    const find = () => screen.getByRole("button", { name: button.name });
 
     async function open() {
         const user = userEvent.setup();

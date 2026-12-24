@@ -16,6 +16,19 @@ export type Paginated<T> = {
     pagination: { page: number; pageSize: number; total: number };
 };
 
+/**
+ * One page of a list for a screen: `read` for `query` or, when its page is past the end (the last record of the last page was
+ * removed, or an old link), for the last page there is. `pagination.page` says which. The API answers such a page empty.
+ */
+export async function pageOrLast<Q extends PaginationQuery, List extends Paginated<unknown>>(
+    read: (query: Q) => Promise<List>,
+    query: Q,
+): Promise<List> {
+    const asked = await read(query);
+    const last = Math.max(1, Math.ceil(asked.pagination.total / asked.pagination.pageSize));
+    return query.page > last ? read({ ...query, page: last }) : asked;
+}
+
 /** Zod schema of the envelope, for the OpenAPI documentation. */
 export const paginatedSchema = <T extends z.ZodType>(item: T) =>
     z.object({

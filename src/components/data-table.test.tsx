@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
 import { AddressDataTable, CallbackDataTable, ClientDataTable, type DataTableColumn } from "./data-table";
 import { NavigationProvider } from "./layout/link-pending";
+import { AddressPager } from "./pager";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 const address = vi.hoisted(() => ({ query: "" }));
@@ -60,6 +61,13 @@ describe("pages in the address", () => {
         expect(link("Next")).toHaveAttribute("href", "/central/people?filter=guests&sort=name%3Adesc&page=3");
         for (const name of ["Previous", "Next"]) expect(link(name)).toHaveAttribute("data-prefetch", "false");
         expect(screen.getByText("Page 2 of 3")).toHaveClass("tabular-nums");
+    });
+
+    it("pages a second list on the page by its own parameter, from its title", () => {
+        address.query = "people=inactive&page=2&peoplePage=2";
+        renderWithIntl(<AddressPager pagination={pagination} param="peoplePage" startsAt="people-title" />);
+        expect(link("Previous")).toHaveAttribute("href", "/central/people?people=inactive&page=2#people-title");
+        expect(link("Next")).toHaveAttribute("href", "/central/people?people=inactive&page=2&peoplePage=3#people-title");
     });
 
     it("keeps the focus on a link that has no page to open any more, and opens nothing", async () => {

@@ -4,6 +4,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
 import { searchPeopleCandidatesAction } from "../actions";
 import { PersonPickerDialog } from "./person-picker-dialog";
+// Loaded on demand: here beforehand, so that no test waits for it to compile
+import "./person-picker-form";
 
 vi.mock("../actions", () => ({
     addMinistryPersonAction: vi.fn(),

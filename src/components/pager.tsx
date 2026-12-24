@@ -31,11 +31,19 @@ function Pager({ current, total, children }: { current: number; total: number; c
     );
 }
 
+type AddressPagerProps = {
+    pagination: Pagination;
+    /** The query parameter that holds the page: a second list on the same page needs its own (`peoplePage`) */
+    param?: string;
+    /** The id of the list's title: a page opens there, for a list that is not at the top of its page */
+    startsAt?: string;
+};
+
 /**
  * The pages of a list whose page lives in the address (`?page=`): links with its filters and order, which open in a new
  * tab too. Never prefetched: rendering a Church page, a prefetch too, records the visit.
  */
-export function AddressPager({ pagination }: { pagination: Pagination }) {
+export function AddressPager({ pagination, param = "page", startsAt }: AddressPagerProps) {
     const t = useTranslations("DataTable");
     const addressWith = useAddressWith();
     const total = pageCount(pagination);
@@ -43,9 +51,10 @@ export function AddressPager({ pagination }: { pagination: Pagination }) {
 
     const linkTo = (target: number, label: string) => {
         const missing = target < 1 || target > total;
+        const address = addressWith(missing ? {} : { [param]: target > 1 ? String(target) : null });
         return (
             <NavigationLink
-                href={addressWith(missing ? {} : { page: target > 1 ? String(target) : null })}
+                href={startsAt ? `${address}#${startsAt}` : address}
                 prefetch={false}
                 // At the first or last page it stays a link, unavailable: another element would lose the focus of who just used it
                 aria-disabled={missing || undefined}

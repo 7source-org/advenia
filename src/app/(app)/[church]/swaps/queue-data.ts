@@ -2,6 +2,7 @@ import type { ChurchContext } from "@/features/churches/service";
 import { listSwapsQuery, type SwapRequestDetail, type SwapScope } from "@/features/swaps/schemas";
 import { getSwap, listMyInitiableAssignments, listSwaps, listSwapsOversightMinistries } from "@/features/swaps/service";
 import { ApiError } from "@/lib/api/errors";
+import { pageOrLast } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import type { QueueAddress } from "./swaps-address";
 
@@ -46,17 +47,11 @@ export async function readQueue(context: ChurchContext, address: QueueAddress) {
         const asked = listSwapsQuery
             .catch(listSwapsQuery.parse({ scope: scopeOf(context, undefined, null) }))
             .parse({ status: address.status, page: address.page, scope, ministryId });
-        let query = asked;
-        let list = await listSwaps(context, query);
         // Past the end, as after answering the last request of the last page: the last page there is
-        const lastPage = Math.max(1, Math.ceil(list.pagination.total / list.pagination.pageSize));
-        if (query.page > lastPage) {
-            query = { ...asked, page: lastPage };
-            list = await listSwaps(context, query);
-        }
+        const list = await pageOrLast((query) => listSwaps(context, query), asked);
         // A request asked for and not readable is reported as such: opening another in its place would mislead
         const first = address.request ? undefined : list.data.at(0);
-        return { query, list, first: first ? await readableSwap(context, first.id) : null };
+        return { query: { ...asked, page: list.pagination.page }, list, first: first ? await readableSwap(context, first.id) : null };
     };
 
     const [{ query, list, first }, requestedDetail, initiable] = await Promise.all([
