@@ -181,6 +181,13 @@ paths:
     - A form on a page calls `useUnsavedChanges(dirty)` (`src/hooks/use-unsaved-changes.tsx`) and always renders its `question`; the
       page asks once for all its forms. Links of the app and closing the tab ask by themselves. What discards in another way
       ("Load the current version", a button that navigates with `router.push`) goes through `ask(() => …)`.
+      A form the page keeps mounted passes `staysOnPage: true`: links that change only the query (a filter, a tab, a list beside it)
+      lose nothing and do not ask.
+    - A form on a page is never keyed by its record's version: `usePageRecord` (`src/hooks/use-page-record.ts`) shows a refresh in the
+      untouched fields, keeps the edited ones and gives the version to send. Its action returns the new version and what was kept.
+    - A version refusal keeps the text and offers "Load the current version", which asks first. `FormDialogFooter` does it by itself: the
+      form's record must come from the page's props, not from a copy its parent took on opening. On a page:
+      `<ActionFailure failure={failureOf(form)} current={{ load: () => ask(page.load), loading: page.loading }} />`.
     - `dirty` compares with what the form opened with, so a letter typed and deleted is no change: `formState.isDirty` when every field is a plain
       value changed by the person; with `setValue`, or a list whose order says nothing, compare the values (`sameServiceForm`).
     - **The browser's Back does not ask**: Next.js has no reliable way to block it. The limit is accepted. Filters and searches do not

@@ -156,7 +156,6 @@ export default async function MinistryPage(props: MinistryPageProps) {
                 )}
             </section>
             <MinistryNoteSection
-                key={ministry.updatedAt.toISOString()}
                 churchId={church.id}
                 ministryId={ministry.id}
                 note={ministry.note}

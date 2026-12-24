@@ -17,9 +17,10 @@ import { ServiceDialog } from "./services/service-dialog";
 import { EditServiceSeriesDialog } from "./services/service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./services/service-series-pause-dialog";
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
     ...(await original<object>()),
-    useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+    useRouter: () => ({ push: vi.fn(), refresh }),
     usePathname: () => "/central/people",
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -91,6 +92,7 @@ const dialogs: Record<string, EditDialog> = {
         ),
         open: press("Edit"),
         action: vi.mocked(updatePersonAction),
+        asks: true,
     },
     Service: {
         ...names,
@@ -210,6 +212,7 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
     };
 
     beforeEach(() => {
+        refresh.mockReset();
         dialog.action.mockReset();
         dialog.action.mockResolvedValue({ ok: false, code: "STALE_RESOURCE", error: "Changed by someone else" });
     });
@@ -294,5 +297,34 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
         await user.keyboard("{Escape}");
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    });
+
+    it.runIf(dialog.asks)("keeps the text when someone else saved first, and loads their version only after asking", async () => {
+        const user = userEvent.setup();
+        const { rerender } = renderWithIntl(dialog.render(dialog.before, OPENED));
+        refresh.mockImplementation(() => rerender(dialog.render(dialog.after, NEWER)));
+        await dialog.open(user);
+        await user.clear(await field());
+        await user.type(await field(), dialog.typed);
+        await save(user);
+
+        const load = await within(screen.getByRole("dialog")).findByRole("button", { name: "Load the current version" });
+        expect(screen.getByRole("alert")).toHaveTextContent("What you wrote is still here");
+        await user.click(load);
+        await user.click(await screen.findByRole("button", { name: "Keep editing" }));
+        expect(await field()).toHaveValue(dialog.typed);
+        expect(refresh).not.toHaveBeenCalled();
+
+        await user.click(load);
+        await user.click(await screen.findByRole("button", { name: "Discard" }));
+        await waitFor(async () => expect(await field()).toHaveValue(dialog.after));
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await waitFor(() => expect(screen.getByRole("dialog")).toContainElement(document.activeElement as HTMLElement));
+
+        // Written again over their version, it is saved with it
+        dialog.action.mockClear();
+        await user.clear(await field());
+        await user.type(await field(), dialog.typed);
+        expect((await save(user)).at(-1)).toBe(NEWER);
     });
 });

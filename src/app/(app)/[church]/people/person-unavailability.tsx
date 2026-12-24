@@ -26,11 +26,12 @@ export function UnavailabilityTab({ churchId, churchName, person, unavailabiliti
     const t = useTranslations("Unavailability");
     const call = useServerAction();
     const [editing, setEditing] = useState<Unavailability | "new" | null>(null);
-    const initial = editing === "new" ? undefined : (editing ?? undefined);
+    // As the page has it now: "Load the current version" reads the page again
+    const initial = editing && editing !== "new" ? (unavailabilities.items.find(({ id }) => id === editing.id) ?? editing) : undefined;
 
-    async function save(values: UnavailabilityFormOutput) {
-        const result = initial
-            ? await call(updateChurchUnavailabilityAction, churchId, person.id, initial.id, values, initial.updatedAt.toISOString())
+    async function save(values: UnavailabilityFormOutput, opened?: Unavailability) {
+        const result = opened
+            ? await call(updateChurchUnavailabilityAction, churchId, person.id, opened.id, values, opened.updatedAt.toISOString())
             : await call(createChurchUnavailabilityAction, churchId, person.id, values);
         if (!result.ok) return result;
         toast.success(t("saved"));

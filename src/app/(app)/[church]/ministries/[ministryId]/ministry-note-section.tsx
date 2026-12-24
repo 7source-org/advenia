@@ -1,16 +1,17 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ActionFailure } from "@/components/action-failure";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { MINISTRY_NOTE_MAX_LENGTH, type MinistryNoteInput, ministryNoteSchema } from "@/features/ministries/schemas";
+import { usePageRecord } from "@/hooks/use-page-record";
 import { useServerAction } from "@/hooks/use-server-action";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { updateMinistryNoteAction } from "../actions";
 
@@ -34,19 +35,23 @@ export function MinistryNoteSection({
     canEdit: boolean;
 }) {
     const t = useTranslations("Ministries");
+    const tCommon = useTranslations("Common");
     const validation = useTranslations("Validation");
     const call = useServerAction();
-    const router = useRouter();
     const form = useForm<FormValues, unknown, MinistryNoteInput>({
         resolver: zodResolver(ministryNoteSchema(validation)),
         defaultValues: { note: note ?? "" },
     });
 
+    const page = usePageRecord(form, { values: { note: note ?? "" }, version }, () => form.setFocus("note"));
+    const { ask, question } = useUnsavedChanges(canEdit && form.formState.isDirty, { staysOnPage: true });
+
     async function submit(values: MinistryNoteInput) {
-        const result = await call(updateMinistryNoteAction, churchId, ministryId, values, version);
+        const typed = form.getValues();
+        const result = await call(updateMinistryNoteAction, churchId, ministryId, values, page.version());
         if (!result.ok) return applyRefusal(form, result);
+        page.stored(typed, { values: { note: result.data.note ?? "" }, version: result.data.version });
         toast.success(t("noteSaved"));
-        router.refresh();
     }
 
     return (
@@ -82,16 +87,21 @@ export function MinistryNoteSection({
                             </Field>
                         )}
                     />
-                    <ActionFailure failure={failureOf(form)} />
+                    <ActionFailure failure={failureOf(form)} current={{ load: () => ask(page.load), loading: page.loading }} />
                     <div>
-                        <Button type="submit" disabled={form.formState.isSubmitting || !form.formState.isDirty}>
+                        <PendingButton
+                            type="submit"
+                            pending={form.formState.isSubmitting}
+                            pendingLabel={tCommon("saving")}
+                            disabled={!form.formState.isDirty}>
                             {t("noteSave")}
-                        </Button>
+                        </PendingButton>
                     </div>
                 </form>
             ) : (
                 <p className={note ? "break-words whitespace-pre-line" : "text-muted-foreground"}>{note ?? t("noNote")}</p>
             )}
+            {question}
         </section>
     );
 }

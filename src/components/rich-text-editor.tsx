@@ -1,10 +1,10 @@
 "use client";
 
-import { EditorContent, type Editor, useEditor, useEditorState } from "@tiptap/react";
+import { createDocument, type Editor, EditorContent, getHTMLFromFragment, useEditor, useEditorState } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { BoldIcon, Heading2Icon, Heading3Icon, ItalicIcon, LinkIcon, ListIcon, ListOrderedIcon, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState } from "react";
+import { type Ref, useEffect, useId, useImperativeHandle, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -32,10 +32,22 @@ function pastedParagraphs(text: string) {
         .map((line) => ({ type: "paragraph", content: [{ type: "text", text: line }] }));
 }
 
+/** A text as the editor writes it, whatever order or attributes the stored one had. */
+const asWritten = (editor: Editor, html: string) => getHTMLFromFragment(createDocument(html, editor.schema).content, editor.schema);
+
+export type RichTextEditorHandle = {
+    focus: () => void;
+    /** Copies the whole text, with and without its formatting. False: the browser could not, and the text is selected instead. */
+    copy: () => Promise<boolean>;
+};
+
 type RichTextEditorProps = {
-    /** Initial HTML: remount (`key`) to load another text */
+    /** The HTML shown; another one from outside replaces the text */
     value: string;
     onChange: (html: string) => void;
+    /** The text as it is kept: written back to it, `onChange` gives it as it was, so it is no change */
+    original?: string;
+    ref?: Ref<RichTextEditorHandle>;
     /** The label's id: names the editing area */
     labelledBy: string;
     disabled?: boolean;
@@ -46,7 +58,9 @@ type RichTextEditorProps = {
  * A minimal WYSIWYG editor for rich text (the Privacy notice, first): headings, bold, italic, bullet and numbered lists
  * and links; nothing else, pasted formatting included. Its HTML is sanitised again on the server.
  */
-export function RichTextEditor({ value, onChange, labelledBy, disabled = false, className }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, original, ref, labelledBy, disabled = false, className }: RichTextEditorProps) {
+    /** The text here, as `value` last had it or `onChange` last gave it */
+    const shown = useRef(value);
     // This editor, for its paste handler (set before any paste can happen)
     const editorRef = useRef<Editor | null>(null);
     const editor = useEditor({
@@ -88,11 +102,43 @@ export function RichTextEditor({ value, onChange, labelledBy, disabled = false, 
             // Dropped content would bring its formatting (and images) along
             handleDrop: () => true,
         },
-        onUpdate: ({ editor: current }) => onChange(current.isEmpty ? "" : current.getHTML()),
+        onUpdate: ({ editor: current }) => {
+            const html = current.isEmpty ? "" : current.getHTML();
+            shown.current = original && html === asWritten(current, original) ? original : html;
+            onChange(shown.current);
+        },
     });
     useEffect(() => {
         editorRef.current = editor;
     }, [editor]);
+    useEffect(() => {
+        if (!editor || value === shown.current) return;
+        shown.current = value;
+        // A save gives the same text back, cleaned: the caret stays
+        if (asWritten(editor, value) === editor.getHTML()) return;
+        // Not a step to undo: it would bring back a text that is no longer the kept one
+        editor.chain().setMeta("addToHistory", false).setContent(value, { emitUpdate: false }).run();
+    }, [editor, value]);
+    useImperativeHandle(
+        ref,
+        () => ({
+            focus: () => void editor?.commands.focus(),
+            copy: async () => {
+                if (!editor) return false;
+                try {
+                    const formats = { "text/html": editor.getHTML(), "text/plain": editor.getText({ blockSeparator: "\n\n" }) };
+                    const blobs = Object.entries(formats).map(([type, text]) => [type, new Blob([text], { type })]);
+                    await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(blobs))]);
+                    return true;
+                } catch {
+                    // No permission, or a page without HTTPS
+                    editor.chain().focus().selectAll().run();
+                    return false;
+                }
+            },
+        }),
+        [editor],
+    );
 
     return (
         <div

@@ -1,8 +1,20 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { createContext, Fragment, type ReactElement, type ReactNode, use, useLayoutEffect, useState } from "react";
-import { ActionFailure } from "@/components/action-failure";
+import {
+    createContext,
+    Fragment,
+    type ReactElement,
+    type ReactNode,
+    use,
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useTransition,
+} from "react";
+import { ActionFailure, type CurrentVersion } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
@@ -18,7 +30,9 @@ type FormState = {
 
 const UNTOUCHED: FormState = { dirty: false, saving: false };
 
-const FormDialogContext = createContext<{ saving: boolean; report: (state: FormState) => void; close: () => void } | null>(null);
+type FormDialogState = { saving: boolean; report: (state: FormState) => void; close: () => void; current: CurrentVersion };
+
+const FormDialogContext = createContext<FormDialogState | null>(null);
 
 function useFormDialogContext() {
     const context = use(FormDialogContext);
@@ -39,7 +53,8 @@ type FormDialogProps = {
 
 /**
  * A dialog with a form. Esc, a tap outside, X, Cancel, a link of the app and closing the tab ask "Discard the changes?" when
- * something changed, and nothing closes it while it saves.
+ * something changed, and nothing closes it while it saves. A save refused because someone else changed the record keeps the
+ * text and offers "Load the current version": the page is read again and the form mounted anew with its record.
  *
  * @example
  * <FormDialog trigger={<Button>{t("edit")}</Button>}>
@@ -59,6 +74,23 @@ export function FormDialog({ trigger, open: outerOpen, onOpenChange: onOuterOpen
     const [{ dirty, saving }, report] = useState(UNTOUCHED);
     const { ask, question } = useUnsavedChanges(open && dirty);
     const close = () => onOpenChange(false);
+    const router = useRouter();
+    const content = useRef<HTMLDivElement>(null);
+    const [loads, setLoads] = useState(0);
+    const [loading, startLoading] = useTransition();
+
+    function load() {
+        startLoading(() => {
+            router.refresh();
+            // In the same transition: the new form mounts together with the record the page read
+            setLoads((count) => count + 1);
+        });
+    }
+
+    // The button that loaded it went away with the old form
+    useEffect(() => {
+        if (loads > 0) content.current?.focus();
+    }, [loads]);
 
     function change(next: boolean) {
         if (next) onOpenChange(true);
@@ -68,9 +100,9 @@ export function FormDialog({ trigger, open: outerOpen, onOpenChange: onOuterOpen
     return (
         <Dialog open={open} onOpenChange={change}>
             {trigger && <DialogTrigger render={trigger} />}
-            <DialogContent className={className}>
-                <FormDialogContext value={{ saving, report, close }}>
-                    <Fragment key={opening}>{children}</Fragment>
+            <DialogContent ref={content} className={className}>
+                <FormDialogContext value={{ saving, report, close, current: { load: () => ask(load), loading } }}>
+                    <Fragment key={`${opening}:${loads}`}>{children}</Fragment>
                 </FormDialogContext>
             </DialogContent>
             {/* Inside this dialog's root, so that Esc closes only the question */}
@@ -101,10 +133,10 @@ type FormDialogFooterProps = {
 /** The end of a dialog's form: the refusal, Cancel and the button that saves. */
 export function FormDialogFooter({ submitLabel, pendingLabel, failure }: FormDialogFooterProps) {
     const t = useTranslations("Common");
-    const { saving } = useFormDialogContext();
+    const { saving, current } = useFormDialogContext();
     return (
         <>
-            <ActionFailure failure={failure} />
+            <ActionFailure failure={failure} current={current} />
             <DialogFooter>
                 <DialogClose disabled={saving} render={<Button type="button" variant="outline" />}>
                     {t("cancel")}

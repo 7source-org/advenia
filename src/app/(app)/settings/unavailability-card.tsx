@@ -27,7 +27,8 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
     const [editing, setEditing] = useState<Unavailability | "new" | null>(null);
     // The published Assignments the one just saved covers: the offer to decline them
     const [offer, setOffer] = useState<AffectedAssignment[]>([]);
-    const initial = editing === "new" ? undefined : (editing ?? undefined);
+    // As the page has it now: "Load the current version" reads the page again
+    const initial = editing && editing !== "new" ? (unavailabilities.find(({ id }) => id === editing.id) ?? editing) : undefined;
     // A Church's one is read there only; the person's own in every Church where they serve
     const audience = initial?.church
         ? t("reasonSeenByChurch", { church: initial.church.name })
@@ -35,9 +36,9 @@ export function UnavailabilityCard({ unavailabilities, churches }: Unavailabilit
           ? t("reasonSeenBy", { churches: format.list(churches, { type: "conjunction" }) })
           : t("reasonSeenByNone");
 
-    async function save(values: UnavailabilityFormOutput) {
-        const result = initial
-            ? await call(updateMyUnavailabilityAction, initial.id, values, initial.updatedAt.toISOString())
+    async function save(values: UnavailabilityFormOutput, opened?: Unavailability) {
+        const result = opened
+            ? await call(updateMyUnavailabilityAction, opened.id, values, opened.updatedAt.toISOString())
             : await call(createMyUnavailabilityAction, values);
         if (!result.ok) return result;
         // The offer says it was saved itself

@@ -8,13 +8,13 @@ import { pullNoticeReadyText, publishNotice, saveNoticeDraft } from "@/features/
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
 
-/** Saves the draft; `version` = its updatedAt when loaded: STALE_RESOURCE if someone saved since. Returns the new one. */
+/** Saves the draft; `version` = its updatedAt when loaded: STALE_RESOURCE if someone saved since. Returns the new one, with the texts as they were kept. */
 export async function saveNoticeDraftAction(churchId: string, input: SaveNoticeDraftInput, version: string) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         const data = saveNoticeDraftSchema(await getTranslations("Validation")).parse(input);
         const draft = await saveNoticeDraft(context, data, new Date(version));
-        return { version: draft.updatedAt.toISOString() };
+        return { texts: draft.texts, version: draft.updatedAt.toISOString() };
     });
 }
 

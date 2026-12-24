@@ -20,6 +20,7 @@ const label = {
     write: "Write",
     load: "Load the current version",
     top: "Top",
+    filter: "Inactive",
     file: "File",
     account: "Account",
     settings: "Settings",
@@ -181,7 +182,7 @@ describe("following a link of the app", () => {
     function Page() {
         const [notice, setNotice] = useState("");
         const [note, setNote] = useState("");
-        const forNotice = useUnsavedChanges(notice !== "");
+        const forNotice = useUnsavedChanges(notice !== "", { staysOnPage: true });
         const forNote = useUnsavedChanges(note !== "");
         return (
             <>
@@ -192,6 +193,7 @@ describe("following a link of the app", () => {
                 {forNote.question}
                 <AppLink href="/central/people">{label.people}</AppLink>
                 <AppLink href="#top">{label.top}</AppLink>
+                <AppLink href="?people=inactive">{label.filter}</AppLink>
                 <AppLink href="/api/v1/me/export">{label.file}</AppLink>
                 <DropdownMenu>
                     <DropdownMenuTrigger>{label.account}</DropdownMenuTrigger>
@@ -234,6 +236,20 @@ describe("following a link of the app", () => {
         await user.click(screen.getByRole("link", { name: "File" }));
         expect(followed).toHaveBeenCalledTimes(3);
         expect(question()).not.toBeInTheDocument();
+    });
+
+    it("does not ask for a filter of the page when the form stays on it, and asks for one that does not", async () => {
+        const user = userEvent.setup();
+        renderWithIntl(<Page />);
+        await user.type(screen.getByLabelText("Notice"), "Privacy");
+        await user.click(screen.getByRole("link", { name: "Inactive" }));
+        expect(followed).toHaveBeenCalledExactlyOnceWith("?people=inactive");
+        expect(question()).not.toBeInTheDocument();
+
+        await user.type(screen.getByLabelText("Note"), "Keys");
+        await user.click(screen.getByRole("link", { name: "Inactive" }));
+        expect(await screen.findByRole("alertdialog")).toBeInTheDocument();
+        expect(followed).toHaveBeenCalledOnce();
     });
 
     it.each([

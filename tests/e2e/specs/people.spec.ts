@@ -75,6 +75,7 @@ test.describe("People (UI)", () => {
         await dialog.getByRole("button", { name: "Register", exact: true }).click();
         await expect(dialog.getByText(`Grace ${id} already uses this e-mail in this Church.`)).toBeVisible();
         await dialog.getByRole("button", { name: "Cancel" }).click();
+        await page.getByRole("alertdialog", { name: "Discard the changes?" }).getByRole("button", { name: "Discard" }).click();
 
         // Filter chips with counts, in the URL, and search by name, out of it
         const filters = page.getByRole("navigation", { name: "Filter people" });
@@ -195,8 +196,11 @@ test.describe("People (UI)", () => {
         await expect(other.getByText(`Davi Souza ${id} was saved`)).toBeVisible();
         await edit.getByLabel("Church office (optional)").fill("Elder");
         await edit.getByRole("button", { name: "Save", exact: true }).click();
-        await expect(edit.getByRole("alert")).toContainText(`Someone else changed Davi Souza ${id} while you were editing`);
-        await edit.getByRole("button", { name: "Reload" }).click();
+        await expect(edit.getByRole("alert")).toContainText("Someone else changed this before you saved.");
+        await edit.getByRole("button", { name: "Load the current version" }).click();
+        await page.getByRole("alertdialog", { name: "Discard the changes?" }).getByRole("button", { name: "Discard" }).click();
+        await expect(edit.getByLabel("Church office (optional)")).toHaveValue("Deacon");
+        await page.keyboard.press("Escape");
         await expect(page.getByRole("dialog", { name: `Davi Souza ${id}`, exact: true })).toContainText("Deacon");
 
         // A login's Person: name and contacts are their own

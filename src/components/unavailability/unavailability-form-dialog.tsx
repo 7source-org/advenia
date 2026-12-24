@@ -34,8 +34,8 @@ type UnavailabilityFormDialogProps = {
     reasonAudience: string;
     /** The one being edited; absent: a new one */
     initial?: Unavailability;
-    /** Saves, telling a success itself; a refusal keeps the dialog open and is shown in it */
-    onSave: (values: UnavailabilityFormOutput) => Promise<ConfirmResult>;
+    /** Saves over `initial` as the form opened with it, telling a success itself; a refusal is shown in the dialog */
+    onSave: (values: UnavailabilityFormOutput, initial?: Unavailability) => Promise<ConfirmResult>;
 };
 
 /** The service's codes that belong to one field of the form. */
@@ -87,7 +87,7 @@ function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogP
     const weekdays = Object.fromEntries(Array.from({ length: 7 }, (_, day) => [day, weekdayName(format, day)]));
 
     async function onSubmit(values: UnavailabilityFormOutput) {
-        const result = await onSave(values);
+        const result = await onSave(values, initial);
         if (result.ok) close();
         else applyRefusal(form, result, fieldOfCode);
     }

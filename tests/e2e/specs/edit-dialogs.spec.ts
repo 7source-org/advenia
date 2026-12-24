@@ -21,7 +21,7 @@ test("an edit dialog opened before someone else's change is refused, even when t
     const api = administrator.context.request;
     const base = `/api/v1/churches/${church.id}`;
     const page = await administrator.context.newPage();
-    const refused = page.getByText("This was changed by someone else. Reload the page and try again.");
+    const refused = page.getByRole("alert").filter({ hasText: "Someone else changed this before you saved." });
 
     async function create(path: string, data: object) {
         const response = await api.post(`${base}/${path}`, { data });
@@ -58,7 +58,8 @@ test("an edit dialog opened before someone else's change is refused, even when t
 
             await dialog.getByRole("radio", { name: "Rose" }).check();
             const shown = page.getByText("Worship team", { exact: true });
-            await refuseUnder(dialog, () => rename(music, { name: "Worship team" }), shown, "Save changes");
+            const refusal = page.getByText("This was changed by someone else. Reload the page and try again.");
+            await refuseUnder(dialog, () => rename(music, { name: "Worship team" }), shown, "Save changes", refusal);
             expect(await nameOf(music)).toBe("Worship team");
 
             // Closed and opened again: the record as it is now
@@ -78,8 +79,7 @@ test("an edit dialog opened before someone else's change is refused, even when t
             const dialog = page.getByRole("dialog", { name: `Edit ${before}` });
             await dialog.getByLabel("Church office (optional)").fill("Elder");
             const shown = page.getByRole("heading", { name: after, includeHidden: true });
-            const refusal = dialog.getByRole("alert").filter({ hasText: "while you were editing" });
-            await refuseUnder(dialog, () => rename(davi, { name: after }), shown, "Save", refusal);
+            await refuseUnder(dialog, () => rename(davi, { name: after }), shown, "Save");
             await expect(dialog.getByLabel("Church office (optional)")).toHaveValue("Elder");
             expect(await nameOf(davi)).toBe(after);
         });

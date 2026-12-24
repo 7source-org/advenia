@@ -56,13 +56,14 @@ export async function updateMinistryAction(churchId: string, id: string, input: 
     });
 }
 
-/** The Ministry's note, by its leaders or the Church administrators; `version` as for `updateMinistryAction`. */
+/** The Ministry's note, by its leaders or the Church administrators; `version` as for `updateMinistryAction`. Returns the new one. */
 export async function updateMinistryNoteAction(churchId: string, id: string, input: MinistryNoteInput, version: string) {
     return runAction(async () => {
         const context = await resolveChurchContext(await requireActor(), { id: churchId });
         const { note } = ministryNoteSchema(await getTranslations("Validation")).parse(input);
-        await updateMinistry(context, id, { note }, new Date(version));
+        const ministry = await updateMinistry(context, id, { note }, new Date(version));
         revalidatePath(`/${context.church.slug}/ministries/${id}`);
+        return { note: ministry.note, version: ministry.updatedAt.toISOString() };
     });
 }
 

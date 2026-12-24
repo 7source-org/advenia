@@ -8,18 +8,17 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
+import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { PhoneInput } from "@/components/phone-input";
 import { type PhotoChoice, PhotoField, photoUploadIdOf } from "@/components/photo-field";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldContent, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { useFormDialog } from "@/hooks/use-form-dialog";
 import {
     type EmailTakenDetails,
     type PossibleDuplicateDetails,
@@ -81,7 +80,7 @@ const fieldOfCode: Record<string, keyof RegisterPersonFormValues> = {
 const valuesOf = (person: PersonView, country: string): RegisterPersonFormValues => ({
     minor: person.minor,
     guardianName: person.guardian?.name ?? "",
-    guardianPhone: person.guardian?.phone ?? "",
+    guardianPhone: person.guardian?.phone ? formatPhone(person.guardian.phone, country) : "",
     guardianEmail: person.guardian?.email ?? "",
     name: person.name,
     phone: person.phone ? formatPhone(person.phone, country) : "",
@@ -144,23 +143,20 @@ type PersonFormProps = PersonFormDialogProps &
 
 function PersonFormDialog(props: PersonFormProps) {
     const t = useTranslations("People");
-    const { open, opening, onOpenChange } = useFormDialog();
+    const trigger = props.person ? (
+        <Button variant="outline" size="sm">
+            <PencilIcon /> {t("edit")}
+        </Button>
+    ) : (
+        <Button>
+            <UserPlusIcon /> {t("register")}
+        </Button>
+    );
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            {props.person ? (
-                <DialogTrigger render={<Button variant="outline" size="sm" />}>
-                    <PencilIcon /> {t("edit")}
-                </DialogTrigger>
-            ) : (
-                <DialogTrigger render={<Button />}>
-                    <UserPlusIcon /> {t("register")}
-                </DialogTrigger>
-            )}
-            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-                <PersonForm key={opening} {...props} onClose={() => onOpenChange(false)} />
-            </DialogContent>
-        </Dialog>
+        <FormDialog trigger={trigger} className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+            <PersonForm {...props} />
+        </FormDialog>
     );
 }
 
@@ -174,8 +170,7 @@ function PersonForm({
     defaultMinistryIds = [],
     openAfterRegister = true,
     person: current,
-    onClose,
-}: PersonFormProps & { onClose: () => void }) {
+}: PersonFormProps) {
     const t = useTranslations("People");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
@@ -185,8 +180,6 @@ function PersonForm({
     const [person] = useState(current);
     const [emailTaken, setEmailTaken] = useState<EmailTakenDetails>();
     const [duplicate, setDuplicate] = useState<PossibleDuplicateDetails>();
-    /** Someone else changed the Person since the dialog opened */
-    const [stale, setStale] = useState(false);
     const [photo, setPhoto] = useState<PhotoChoice>({ kind: "keep" });
     const [photoError, setPhotoError] = useState<string>();
     // In state, not a ref: `save` is read while rendering
@@ -203,6 +196,8 @@ function PersonForm({
         resolver: zodResolver(schema),
         defaultValues: person ? valuesOf(person, country) : { ...empty, ministryIds: startingMinistryIds },
     });
+    const submitting = form.formState.isSubmitting;
+    const { close } = useDialogForm({ dirty: form.formState.isDirty || photo.kind !== "keep", saving: submitting });
     const minor = useWatch({ control: form.control, name: "minor" });
     const guest = useWatch({ control: form.control, name: "guest" });
     const name = useWatch({ control: form.control, name: "name" });
@@ -216,14 +211,7 @@ function PersonForm({
     const clearWarnings = () => {
         setEmailTaken(undefined);
         setDuplicate(undefined);
-        setStale(false);
         setPhotoError(undefined);
-    };
-
-    /** After someone else's change: read the Person again, to edit from their version. */
-    const reload = () => {
-        onClose();
-        router.refresh();
     };
 
     async function save(values: RegisterPersonFormValues, confirmDuplicate = false) {
@@ -246,7 +234,7 @@ function PersonForm({
               });
         if (result.ok) {
             toast.success(t(editing ? "saved" : values.invite ? "registeredInvited" : "registered", { name: result.data.name }));
-            onClose();
+            close();
             // The new Person opens over the list
             if (!editing && openAfterRegister)
                 router.push(peopleHref(pathname, searchParams, { person: result.data.id, tab: "data" }), { scroll: false });
@@ -254,7 +242,6 @@ function PersonForm({
         }
         // Only now: "Register anyway" keeps its place, and the focus, while it works
         clearWarnings();
-        if (result.code === "STALE_RESOURCE") return setStale(true);
         if (result.code && PHOTO_CODES.has(result.code)) {
             setPhotoError(result.error);
             choosePhoto?.focus();
@@ -276,7 +263,6 @@ function PersonForm({
         applyRefusal(form, { ...result, error }, sourceField && result.code ? { [result.code]: sourceField } : fieldOfCode);
     }
 
-    const submitting = form.formState.isSubmitting;
     const languageItems = { [CHURCH_LANGUAGE]: t("churchLanguage"), ...localeNames };
 
     return (
@@ -377,7 +363,7 @@ function PersonForm({
                                                             tab: "data",
                                                         })}
                                                         scroll={false}
-                                                        onClick={onClose}
+                                                        onClick={close}
                                                         className="underline underline-offset-3">
                                                         {t("openPerson", { name: emailTaken.name })}
                                                     </Link>
@@ -594,10 +580,13 @@ function PersonForm({
                                                     aria-labelledby={`${id}-label`}
                                                     checked={field.value.includes(ministry.id)}
                                                     onCheckedChange={(checked) =>
+                                                        // In the list's order: one unticked and ticked again is no change
                                                         field.onChange(
-                                                            checked === true
-                                                                ? [...field.value, ministry.id]
-                                                                : field.value.filter((value) => value !== ministry.id),
+                                                            ministries
+                                                                .map(({ id }) => id)
+                                                                .filter((id) =>
+                                                                    id === ministry.id ? checked === true : field.value.includes(id),
+                                                                ),
                                                         )
                                                     }
                                                 />
@@ -666,26 +655,12 @@ function PersonForm({
                         <p>{t(sent ? "emailCancelsInvitation" : "noEmailCancelsInvitation", { name: person?.name ?? "" })}</p>
                     </div>
                 )}
-                {stale && (
-                    <div role="alert" className="flex flex-col gap-2 rounded-lg bg-secondary p-3 text-secondary-foreground">
-                        <p>{t("stale", { name: person?.name ?? "" })}</p>
-                        <div>
-                            <Button type="button" variant="outline" size="sm" onClick={reload}>
-                                {t("reload")}
-                            </Button>
-                        </div>
-                    </div>
-                )}
             </FieldGroup>
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <Button type="button" variant="outline" onClick={onClose}>
-                    {t("cancel")}
-                </Button>
-                <PendingButton type="submit" pending={submitting} pendingLabel={editing ? t("saving") : t("submitting")}>
-                    {editing ? t("save") : t("submit")}
-                </PendingButton>
-            </DialogFooter>
+            <FormDialogFooter
+                submitLabel={editing ? t("save") : t("submit")}
+                pendingLabel={editing ? undefined : t("submitting")}
+                failure={failureOf(form)}
+            />
         </form>
     );
 }

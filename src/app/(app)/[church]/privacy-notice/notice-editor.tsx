@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { RichTextEditor } from "@/components/rich-text-editor";
+import { RichTextEditor, type RichTextEditorHandle } from "@/components/rich-text-editor";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,7 +16,10 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTICE_SUMMARY_MAX_LENGTH, type NoticeTexts } from "@/features/privacy/schemas";
+import type { Refusal } from "@/hooks/use-confirm";
+import { usePageRecord } from "@/hooks/use-page-record";
 import { useServerAction } from "@/hooks/use-server-action";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { type Locale, localeNames, locales } from "@/i18n/config";
 import { pullNoticeReadyTextAction, publishNoticeAction, saveNoticeDraftAction } from "./actions";
 
@@ -34,6 +37,44 @@ type NoticeEditorProps = {
     settingsHref: string;
 };
 
+type NoticeForm = Record<Locale, string>;
+
+/** Every language, the ones without a text blank. */
+const everyLanguage = (texts: NoticeTexts) => Object.fromEntries(locales.map((locale) => [locale, texts[locale] ?? ""])) as NoticeForm;
+
+/** The texts typed and kept, with one refusal for all: React Hook Form would add 16 KB to this page. */
+function useNoticeForm(initial: NoticeForm) {
+    const [texts, setTexts] = useState(initial);
+    const [saved, setSaved] = useState(initial);
+    const [failure, setFailure] = useState<Refusal>();
+    /** The texts as last typed, before they are rendered */
+    const latest = useRef(texts);
+
+    function show(next: NoticeForm) {
+        latest.current = next;
+        setTexts(next);
+    }
+    const write = (language: Locale, html: string) => show({ ...latest.current, [language]: html });
+
+    return {
+        texts,
+        saved,
+        failure,
+        setFailure,
+        write,
+        /** For `usePageRecord` */
+        form: {
+            getValues: () => latest.current,
+            reset(next: NoticeForm, { keepErrors }: { keepErrors: boolean }) {
+                show(next);
+                setSaved(next);
+                if (!keepErrors) setFailure(undefined);
+            },
+            setValue: write,
+        },
+    };
+}
+
 /**
  * The Privacy notice's draft, per language (the default one required, translations optional), saved and published
  * here. Publishing saves what is unsaved first.
@@ -41,8 +82,8 @@ type NoticeEditorProps = {
 export function NoticeEditor({
     churchId,
     defaultLanguage,
-    texts: initialTexts,
-    version: initialVersion,
+    texts: draft,
+    version,
     nextVersion,
     hasContact,
     newerReadyTextAvailable,
@@ -55,36 +96,33 @@ export function NoticeEditor({
     const labelId = useId();
     const summaryId = useId();
     const [language, setLanguage] = useState<Locale>(defaultLanguage);
-    const [texts, setTexts] = useState<NoticeTexts>(initialTexts);
-    const [saved, setSaved] = useState<NoticeTexts>(initialTexts);
-    const [version, setVersion] = useState(initialVersion);
+    const editor = useRef<RichTextEditorHandle>(null);
+    const { texts, saved, failure, setFailure, write, form } = useNoticeForm(everyLanguage(draft));
+    const page = usePageRecord(form, { values: everyLanguage(draft), version }, () => editor.current?.focus());
     const [confirmPull, setConfirmPull] = useState(false);
-    const [readyTextPulls, setReadyTextPulls] = useState(0);
     const [publishing, setPublishing] = useState(false);
     // The number the dialog was opened for: the page refreshes to the next one while it fades out
     const [publishingVersion, setPublishingVersion] = useState(nextVersion);
     const [summary, setSummary] = useState("");
+    const [publishFailure, setPublishFailure] = useState<Refusal>();
     const [pending, startTransition] = useTransition();
     // The default language first, then the translations
     const languages = [defaultLanguage, ...locales.filter((locale) => locale !== defaultLanguage)];
-    const changed = locales.filter((locale) => (texts[locale] ?? "") !== (saved[locale] ?? ""));
+    const changed = locales.filter((locale) => texts[locale] !== saved[locale]);
+    const { ask, question } = useUnsavedChanges(changed.length > 0 || summary !== "", { staysOnPage: true });
     const blockedByContact = nextVersion === 1 && !hasContact;
 
-    /** Saves the languages changed; false when it failed (the error is already shown). */
+    /** Saves the languages changed; false when it was refused, which the form then shows. */
     async function save(): Promise<boolean> {
         if (changed.length === 0) return true;
-        const result = await call(
-            saveNoticeDraftAction,
-            churchId,
-            { texts: Object.fromEntries(changed.map((locale) => [locale, texts[locale] ?? ""])) },
-            version,
-        );
+        setFailure(undefined);
+        const sent = Object.fromEntries(changed.map((locale) => [locale, texts[locale]]));
+        const result = await call(saveNoticeDraftAction, churchId, { texts: sent }, page.version());
         if (!result.ok) {
-            toastFailure(result);
+            setFailure(result);
             return false;
         }
-        setSaved(texts);
-        setVersion(result.data.version);
+        page.stored(sent, { values: everyLanguage(result.data.texts), version: result.data.version });
         return true;
     }
 
@@ -99,17 +137,21 @@ export function NoticeEditor({
 
     function onPublish() {
         startTransition(async () => {
-            if (!(await save())) return;
+            setPublishFailure(undefined);
+            // The refusal is about the text, which the dialog covers
+            if (!(await save())) return setPublishing(false);
             const result = await call(publishNoticeAction, churchId, { summary: summary.trim() || null });
-            if (!result.ok) {
-                toastFailure(result);
-                return;
-            }
+            if (!result.ok) return setPublishFailure(result);
             toast.success(t("published", { version: result.data.number }));
             setPublishing(false);
             setSummary("");
             router.refresh();
         });
+    }
+
+    async function onCopy() {
+        if (await editor.current?.copy()) toast.success(t("textCopied"));
+        else toast.error(t("copyTextFailed"));
     }
 
     return (
@@ -131,12 +173,9 @@ export function NoticeEditor({
                     confirmLabel={t("pullReadyText")}
                     destructive
                     onConfirm={async () => {
-                        const result = await call(pullNoticeReadyTextAction, churchId, version);
+                        const result = await call(pullNoticeReadyTextAction, churchId, page.version());
                         if (result.ok) {
-                            setTexts(result.data.texts);
-                            setSaved(result.data.texts);
-                            setVersion(result.data.version);
-                            setReadyTextPulls((count) => count + 1);
+                            page.stored({}, { values: everyLanguage(result.data.texts), version: result.data.version });
                             toast.success(t("readyTextPulled"));
                             router.refresh();
                         }
@@ -163,9 +202,11 @@ export function NoticeEditor({
                         : t("translationHint", { language: localeNames[defaultLanguage] })}
                 </p>
                 <RichTextEditor
-                    key={`${language}:${readyTextPulls}`}
-                    value={texts[language] ?? ""}
-                    onChange={(html) => setTexts((current) => ({ ...current, [language]: html }))}
+                    key={language}
+                    ref={editor}
+                    value={texts[language]}
+                    original={saved[language]}
+                    onChange={(html) => write(language, html)}
                     labelledBy={labelId}
                     disabled={pending}
                 />
@@ -177,14 +218,25 @@ export function NoticeEditor({
                         </Link>
                     </p>
                 )}
+                <ActionFailure failure={failure} current={{ load: () => ask(page.load), loading: page.loading }}>
+                    <Button type="button" size="sm" variant="outline" onClick={onCopy}>
+                        {t("copyText")}
+                    </Button>
+                </ActionFailure>
             </CardContent>
             <CardFooter className="flex flex-wrap justify-end gap-2">
-                <Button variant="outline" onClick={onSave} disabled={pending || changed.length === 0}>
+                <PendingButton
+                    variant="outline"
+                    onClick={onSave}
+                    pending={pending && !publishing}
+                    pendingLabel={tCommon("saving")}
+                    disabled={changed.length === 0}>
                     {t("saveDraft")}
-                </Button>
+                </PendingButton>
                 <Button
                     onClick={() => {
                         setPublishingVersion(nextVersion);
+                        setPublishFailure(undefined);
                         setPublishing(true);
                     }}
                     disabled={pending || blockedByContact || !texts[defaultLanguage]}>
@@ -213,6 +265,7 @@ export function NoticeEditor({
                             <FieldDescription>{t("summaryHint")}</FieldDescription>
                         </Field>
                     )}
+                    <ActionFailure failure={publishFailure} />
                     <DialogFooter>
                         <Button variant="outline" onClick={() => setPublishing(false)} disabled={pending}>
                             {tCommon("cancel")}
@@ -227,6 +280,7 @@ export function NoticeEditor({
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {question}
         </Card>
     );
 }

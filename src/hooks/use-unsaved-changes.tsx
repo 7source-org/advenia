@@ -15,8 +15,13 @@ import {
 import { Button } from "@/components/ui/button";
 
 type Leave = () => void;
-/** A form with something to lose: asks, then follows the link */
-type Guard = (link: HTMLAnchorElement) => void;
+/** A form with something to lose */
+type Guard = {
+    /** Asks, then follows the link */
+    ask: (link: HTMLAnchorElement) => void;
+    /** It loses nothing when only the address's query changes */
+    staysOnPage: boolean;
+};
 
 /** The forms with something to lose, the latest last: that one asks, once for all of them */
 const guards = new Set<Guard>();
@@ -39,11 +44,13 @@ function leavingLink(event: MouseEvent) {
 /** Before the link's own handlers: Next.js would already be navigating, and a menu closing. */
 function onClick(event: MouseEvent) {
     const link = following ? null : leavingLink(event);
-    const guard = [...guards].at(-1);
-    if (!link || !guard) return;
+    if (!link) return;
+    const samePage = new URL(link.href).pathname === window.location.pathname;
+    const guard = [...guards].filter(({ staysOnPage }) => !(samePage && staysOnPage)).at(-1);
+    if (!guard) return;
     event.preventDefault();
     event.stopPropagation();
-    guard(link);
+    guard.ask(link);
 }
 
 const onBeforeUnload = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -68,14 +75,20 @@ function protect(guard: Guard) {
  * reloading the tab ask by themselves; anything else that discards goes through `ask`, which runs it at once when there is
  * nothing to lose. The browser's Back does not ask: Next.js has no reliable way to block it.
  *
+ * A form that a page keeps mounted passes `staysOnPage`: a filter, a tab or another page of a list beside it, whose links change
+ * only the query, lose nothing and do not ask.
+ *
  * Render `question` always, inside the form's own dialog when it has one (`FormDialog` already does all this).
  *
  * @example
- * const { ask, question } = useUnsavedChanges(form.formState.isDirty);
+ * const { ask, question } = useUnsavedChanges(form.formState.isDirty, { staysOnPage: true });
  * <Button onClick={() => ask(() => form.reset())}>{t("undo")}</Button>
  * {question}
  */
-export function useUnsavedChanges(dirty: boolean): { ask: (discard: Leave) => void; question: ReactNode } {
+export function useUnsavedChanges(
+    dirty: boolean,
+    { staysOnPage = false }: { staysOnPage?: boolean } = {},
+): { ask: (discard: Leave) => void; question: ReactNode } {
     const t = useTranslations("UnsavedChanges");
     const router = useRouter();
     const [discard, setDiscard] = useState<Leave | null>(null);
@@ -99,7 +112,7 @@ export function useUnsavedChanges(dirty: boolean): { ask: (discard: Leave) => vo
     // Before the next gesture, however soon: an ordinary effect may run after it
     useLayoutEffect(() => {
         if (!dirty) return;
-        return protect((link) => {
+        const ask = (link: HTMLAnchorElement) => {
             // A menu over the form closes now, as it would on following the link: "Keep editing" returns to the form
             const layer = link.closest("[role=dialog], [role=menu]");
             if (layer && !layer.contains(lastField.current)) {
@@ -112,8 +125,9 @@ export function useUnsavedChanges(dirty: boolean): { ask: (discard: Leave) => vo
                 link.click();
                 following = false;
             });
-        });
-    }, [dirty, open, router]);
+        };
+        return protect({ ask, staysOnPage });
+    }, [dirty, staysOnPage, open, router]);
 
     const question = (
         <AlertDialog open={discard !== null} onOpenChange={(next) => !next && setDiscard(null)}>
