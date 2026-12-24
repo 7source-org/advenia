@@ -1,6 +1,7 @@
 import { CheckCircle2Icon } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { formatLocalDate } from "@/components/format-local-date";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { HomeMinistryAttention } from "@/features/home/schemas";
@@ -95,7 +96,7 @@ async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug:
                             <div className="min-w-0 space-y-1.5">
                                 <p className="font-medium">{service.name}</p>
                                 <p className="text-sm text-muted-foreground">
-                                    {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" })}
+                                    {formatLocalDate(format, service.localDate, "table")}
                                     {" · "}
                                     {formatServiceHours(format, services, service)}
                                 </p>

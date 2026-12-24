@@ -1,6 +1,7 @@
 import { CheckCircle2Icon, ClockIcon, ShieldAlertIcon, UnplugIcon, UsersIcon } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { formatLocalDate } from "@/components/format-local-date";
 import { buttonVariants } from "@/components/ui/button";
 import type { HomeChurchAttention } from "@/features/home/schemas";
 import type { DataProtectionContact } from "@/features/privacy/schemas";
@@ -97,7 +98,7 @@ export async function HomeChurchAttention({ church, contact, administrator, atte
                                             className={buttonVariants({ variant: "outline", size: "sm" })}>
                                             <span>{service.name}</span>
                                             <span className="text-muted-foreground">
-                                                {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" })}
+                                                {formatLocalDate(format, service.localDate, "table")}
                                             </span>
                                         </Link>
                                     </li>

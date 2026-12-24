@@ -270,6 +270,7 @@ test.describe("Unified Church Home — personal section and API parity", () => {
         await expect(assignmentsRegion.getByRole("listitem")).toHaveCount(20);
         await assignmentsRegion.getByRole("button", { name: "Load more" }).click();
         await expect(assignmentsRegion.getByRole("listitem")).toHaveCount(21);
+        await expect(assignmentsRegion.getByRole("listitem").last().getByRole("link").first()).toBeFocused();
         await expect(assignmentsRegion.getByRole("button", { name: "Load more" })).toHaveCount(0);
 
         // Inline Confirm on Tomorrow Worship (page 1) and inline Decline on the 21st item (page 2 -> proves loaded extra page refreshes)
@@ -283,18 +284,25 @@ test.describe("Unified Church Home — personal section and API parity", () => {
 
         // Inline Refuse on the first received Handover (with Conflict) and inline Accept on the second received Handover
         const refuseCard = receivedRegion.getByRole("listitem").filter({ hasText: "Incoming Handover Service" });
+        await expect(refuseCard.getByRole("button", { name: "Refuse" })).toHaveAccessibleDescription(/Incoming Handover Service/);
         await refuseCard.getByRole("button", { name: "Refuse" }).click();
+        await bobPage.getByRole("alertdialog").getByRole("button", { name: "Refuse" }).click();
         await expect(refuseCard).toHaveCount(0);
+        await expect(bobPage.getByText("Request refused.")).toHaveCount(1);
+        await expect(receivedRegion.getByRole("heading", { name: "Swaps and handovers awaiting your answer" })).toBeFocused();
 
         const acceptCard = receivedRegion.getByRole("listitem").filter({ hasText: "Accept Handover Service" });
         await acceptCard.getByRole("button", { name: "Accept handover" }).click();
         await expect(receivedRegion).toHaveCount(0);
+        // The last one takes its section away: the page's title has the focus
+        await expect(bobPage.getByRole("heading", { level: 1 })).toBeFocused();
         await expect(assignmentsRegion.getByRole("listitem").filter({ hasText: "Accept Handover Service" })).toContainText("Confirmed");
 
         // Inline Withdraw (with confirmation) on sent Handover -> sent Swaps section disappears
         await sentRegion.getByRole("button", { name: "Withdraw request" }).click();
         await bobPage.getByRole("alertdialog").getByRole("button", { name: "Withdraw request" }).click();
         await expect(sentRegion).toHaveCount(0);
+        await expect(bobPage.getByRole("heading", { level: 1 })).toBeFocused();
 
         // Read-only Instance administrator (no local Link) sees NO personal section
         await adminPage.goto(`/${church.slug}`);

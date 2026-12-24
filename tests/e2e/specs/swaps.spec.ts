@@ -800,6 +800,7 @@ test("an answer renders its page once, in Swaps and on Church Home", async ({ re
         await expect(detail.getByText(/Sabbath week 1/).first()).toBeVisible();
         const chosen = await rendersDuring(page, async () => {
             await detail.getByRole("button", { name: "Refuse" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Refuse" }).click();
             await expect(detail.getByText("Refused", { exact: true })).toBeVisible();
             await expect(requests.getByRole("link", { name: /Sabbath week 1/ })).toHaveCount(0);
         });
@@ -842,6 +843,8 @@ test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ re
         await expect(bobPage.getByText("Request accepted. The Schedule has been updated.")).toBeVisible();
         await expect(bobPage.getByText("Accepted", { exact: true }).first()).toBeVisible();
         await expect(bobPage.getByRole("button", { name: "Accept swap" })).toBeHidden();
+        // The buttons are gone: the request's title has the focus
+        await expect(bobPage.getByRole("heading", { name: "Alice Swap → Bob Swap" })).toBeFocused();
 
         // Schedule 1 now shows Bob as Confirmed on Operator
         const s1After = await (await f.administrator.context.request.get(`${f.base}/schedules/${f.s1.service.id}/${f.sound.id}`)).json();
@@ -863,9 +866,18 @@ test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ re
         ).json();
         const carolPage = await f.carol.context.newPage();
         await carolPage.goto(`/${f.church.slug}/swaps?request=${handover1.id}`);
-        await carolPage.getByRole("button", { name: "Refuse" }).click();
-        await expect(carolPage.getByText("Request refused.")).toBeVisible();
+        // Its question has a button with the same name, there until it has closed
+        const refuse = carolPage.getByRole("main").getByRole("button", { name: "Refuse" });
+        const question = carolPage.getByRole("alertdialog");
+        await refuse.click();
+        await expect(question).toContainText("We will tell Alice Swap that you refused.");
+        await question.getByRole("button", { name: "Cancel" }).click();
+        await expect(refuse).toBeFocused();
+        await refuse.click();
+        await question.getByRole("button", { name: "Refuse" }).click();
+        await expect(carolPage.getByText("Request refused.")).toHaveCount(1);
         await expect(carolPage.getByText("Refused", { exact: true }).first()).toBeVisible();
+        await expect(carolPage.getByRole("heading", { name: "Alice Swap → Carol Swap" })).toBeFocused();
 
         // 3. Alice proposes another Handover to Carol and withdraws it in the UI
         const handover2 = await (
@@ -881,8 +893,12 @@ test("accepts, refuses and withdraws Swaps and Handovers in the UI", async ({ re
         const alicePage = await f.alice.context.newPage();
         await alicePage.goto(`/${f.church.slug}/swaps?request=${handover2.id}`);
         await alicePage.getByRole("button", { name: "Withdraw request" }).click();
+        const withdrawal = alicePage.getByRole("alertdialog");
+        await expect(withdrawal).toContainText("We will tell Carol Swap that you withdrew it.");
+        await withdrawal.getByRole("button", { name: "Withdraw request" }).click();
         await expect(alicePage.getByText("Request withdrawn.")).toBeVisible();
         await expect(alicePage.getByText("Withdrawn", { exact: true }).first()).toBeVisible();
+        await expect(alicePage.getByRole("heading", { name: "Alice Swap → Carol Swap" })).toBeFocused();
     } finally {
         await f.close();
     }
@@ -934,7 +950,8 @@ test("keeps the page and the answer when the connection, the version or the sess
         // Swaps, refusing a request with its reason: offline, then with the session expired
         const carolPage = await f.carol.context.newPage();
         await carolPage.goto(`/${f.church.slug}/swaps?request=${handover.id}`);
-        const refuse = carolPage.getByRole("button", { name: "Refuse" });
+        await carolPage.getByRole("button", { name: "Refuse" }).click();
+        const refuse = carolPage.getByRole("alertdialog").getByRole("button", { name: "Refuse" });
         await withoutConnection(carolPage, () => refuse.click());
         await expect(carolPage.getByText("Out of town")).toBeVisible();
         await setSessionExpiry(f.carol.context, "expired");

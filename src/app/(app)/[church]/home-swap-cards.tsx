@@ -1,66 +1,25 @@
 "use client";
 
-import { AlertTriangleIcon, ArrowRightIcon } from "lucide-react";
+import { ArrowRightIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, useTransition } from "react";
-import { useFormatter, useTranslations } from "next-intl";
-import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
-import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { PendingButton } from "@/components/pending-button";
-import { Button, buttonVariants } from "@/components/ui/button";
-import { useServerAction } from "@/hooks/use-server-action";
+import { useTranslations } from "next-intl";
+import { buttonVariants } from "@/components/ui/button";
 import type { ReceivedSwapItem, SentSwapItem } from "./home-items";
 import { MinistryTile } from "./ministries/ministry-appearance";
-import { MyConflictList } from "./schedules/conflict-list";
-import { formatServiceHours } from "./services/format-service-hours";
 import type { AssignmentLine } from "./swaps/assignment-line";
-import { acceptSwapAction, refuseSwapAction, withdrawSwapAction } from "./swaps/actions";
-
-function shortDate(format: ReturnType<typeof useFormatter>, localDate: string) {
-    return format.dateTime(new Date(`${localDate}T00:00:00Z`), "table", { timeZone: "UTC" });
-}
-
-function AssignmentSummary({ assignment }: { assignment: AssignmentLine }) {
-    const format = useFormatter();
-    const services = useTranslations("Services");
-    const details = `${shortDate(format, assignment.service.localDate)} · ${formatServiceHours(format, services, assignment.service)}${assignment.positionName ? ` · ${assignment.positionName}` : ""}`;
-    const label = `${assignment.service.name} (${details})`;
-    return <span className="font-medium text-foreground">{label}</span>;
-}
+import { SwapAnswerActions } from "./swaps/swap-answer-actions";
+import { ConflictWarningCallout, useAssignmentLine } from "./swaps/swap-text";
 
 function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: ReceivedSwapItem }) {
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
-    const call = useServerAction();
-    const [pendingAction, setPendingAction] = useState<"accept" | "refuse">();
-    const [isPending, startTransition] = useTransition();
-
     const requesterLabel = item.requesterName ?? swaps("nameUnavailable");
 
-    function handleAccept() {
-        setPendingAction("accept");
-        startTransition(async () => {
-            const result = await call(acceptSwapAction, churchId, item.id);
-            if (result.ok) {
-                toast.success(swaps("acceptedToast"));
-            } else {
-                toastFailure(result);
-            }
-        });
-    }
-
-    function handleRefuse() {
-        setPendingAction("refuse");
-        startTransition(async () => {
-            const result = await call(refuseSwapAction, churchId, item.id);
-            if (result.ok) {
-                toast.success(swaps("refusedToast"));
-            } else {
-                toastFailure(result);
-            }
-        });
-    }
+    const line = useAssignmentLine();
+    const titleId = `swap-${item.id}-title`;
+    const lineId = `swap-${item.id}-line`;
+    const describedBy = `${titleId} ${lineId}`;
+    const assignmentLine = (assignment: AssignmentLine) => <span className="font-medium text-foreground">{line(assignment)}</span>;
 
     return (
         <li className="space-y-3 rounded-2xl border border-l-4 border-l-primary bg-card p-5 text-card-foreground shadow-xs">
@@ -68,22 +27,20 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
                 <div className="flex min-w-0 items-start gap-3">
                     <MinistryTile icon={item.ministry.icon} color={item.ministry.color} size="sm" />
                     <div className="min-w-0 space-y-1 break-words">
-                        <p className="font-semibold">
+                        <p id={titleId} className="font-semibold">
                             {item.kind === "swap"
                                 ? t("receivedSwapHeading", { requester: requesterLabel, ministry: item.ministry.name })
                                 : t("receivedHandoverHeading", { requester: requesterLabel, ministry: item.ministry.name })}
                         </p>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                            <span>
-                                {t.rich("youTake", { assignment: () => <AssignmentSummary assignment={item.requesterAssignment} /> })}
-                            </span>
+                            <span id={lineId}>{t.rich("youTake", { assignment: () => assignmentLine(item.requesterAssignment) })}</span>
                             {item.targetAssignment && (
                                 <>
                                     <ArrowRightIcon className="size-3.5 shrink-0" aria-hidden="true" />
                                     <span>
                                         {t.rich("theyTake", {
                                             name: requesterLabel,
-                                            assignment: () => <AssignmentSummary assignment={item.targetAssignment!} />,
+                                            assignment: () => assignmentLine(item.targetAssignment!),
                                         })}
                                     </span>
                                 </>
@@ -95,49 +52,28 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
                 <Link
                     href={`/${churchSlug}/swaps?request=${item.id}`}
                     prefetch={false}
+                    aria-describedby={describedBy}
                     className={buttonVariants({ variant: "ghost", size: "sm" })}>
                     {t("details")}
                 </Link>
             </div>
 
-            {item.conflicts.length > 0 && (
-                <div className="space-y-1.5 rounded-xl border border-destructive/30 bg-destructive/5 px-3.5 py-2.5 text-sm">
-                    <p className="flex items-center gap-1.5 font-medium text-foreground">
-                        <AlertTriangleIcon className="size-4 shrink-0 text-destructive" aria-hidden="true" />
-                        <span>{swaps("conflictWarningTitle")}</span>
-                    </p>
-                    <MyConflictList conflicts={item.conflicts} />
-                    <p className="text-xs text-muted-foreground">{swaps("conflictWarningHint")}</p>
-                </div>
-            )}
+            {item.conflicts.length > 0 && <ConflictWarningCallout conflicts={item.conflicts} />}
 
             {item.acceptBlocker && <p className="text-xs text-muted-foreground">{swaps(`acceptBlocker.${item.acceptBlocker}`)}</p>}
 
-            <div className="flex flex-wrap items-center gap-2">
-                {(item.canAccept || item.acceptBlocker) && (
-                    <PendingButton
-                        type="button"
-                        size="sm"
-                        pending={isPending && pendingAction === "accept"}
-                        pendingLabel={swaps("accepting")}
-                        disabled={!item.canAccept || isPending}
-                        onClick={handleAccept}>
-                        {item.kind === "swap" ? swaps("acceptSwap") : swaps("acceptHandover")}
-                    </PendingButton>
-                )}
-                {item.canRefuse && (
-                    <PendingButton
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        pending={isPending && pendingAction === "refuse"}
-                        pendingLabel={swaps("refusing")}
-                        disabled={isPending}
-                        onClick={handleRefuse}>
-                        {swaps("refuse")}
-                    </PendingButton>
-                )}
-            </div>
+            <SwapAnswerActions
+                churchId={churchId}
+                swapId={item.id}
+                kind={item.kind}
+                role="recipient"
+                otherName={item.requesterName}
+                canAccept={item.canAccept}
+                canRefuse={item.canRefuse}
+                canWithdraw={false}
+                describedBy={describedBy}
+                size="sm"
+            />
         </li>
     );
 }
@@ -183,54 +119,46 @@ export function HomeReceivedSwaps({
 function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchSlug: string; item: SentSwapItem }) {
     const t = useTranslations("ChurchHome");
     const swaps = useTranslations("Swaps");
-    const format = useFormatter();
-    const call = useServerAction();
-    const withdrawConfirm = useConfirmDialog();
+    const line = useAssignmentLine();
+    const summaryId = `swap-${item.id}-summary`;
     const recipientLabel = item.recipientName ?? swaps("nameUnavailable");
-    const sentDetails = `${item.ministry.name} · ${item.service.name} (${shortDate(format, item.service.localDate)})`;
 
     return (
         <li className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
             <div className="flex min-w-0 items-center gap-2.5 text-sm">
                 <MinistryTile icon={item.ministry.icon} color={item.ministry.color} size="sm" />
-                <div className="min-w-0 break-words text-muted-foreground">
+                <div id={summaryId} className="min-w-0 break-words text-muted-foreground">
                     <strong className="font-medium text-foreground">
                         {item.kind === "swap"
                             ? t("sentSwapSummary", { recipient: recipientLabel })
                             : t("sentHandoverSummary", { recipient: recipientLabel })}
                     </strong>
                     {" · "}
-                    {sentDetails}
+                    {item.ministry.name}
+                    {" · "}
+                    {line(item.requesterAssignment)}
                 </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
                 <Link
                     href={`/${churchSlug}/swaps?request=${item.id}`}
                     prefetch={false}
+                    aria-describedby={summaryId}
                     className={buttonVariants({ variant: "ghost", size: "sm" })}>
                     {t("details")}
                 </Link>
-                {item.canWithdraw && (
-                    <>
-                        <Button type="button" size="sm" variant="outline" onClick={withdrawConfirm.show}>
-                            {swaps("withdrawRequest")}
-                        </Button>
-                        <ConfirmDialog
-                            {...withdrawConfirm}
-                            title={t("withdrawConfirmTitle")}
-                            description={t("withdrawConfirmDescription")}
-                            confirmLabel={swaps("withdrawRequest")}
-                            destructive
-                            onConfirm={async () => {
-                                const result = await call(withdrawSwapAction, churchId, item.id);
-                                if (result.ok) {
-                                    toast.success(swaps("withdrawnToast"));
-                                }
-                                return result;
-                            }}
-                        />
-                    </>
-                )}
+                <SwapAnswerActions
+                    churchId={churchId}
+                    swapId={item.id}
+                    kind={item.kind}
+                    role="requester"
+                    otherName={item.recipientName}
+                    canAccept={false}
+                    canRefuse={false}
+                    canWithdraw={item.canWithdraw}
+                    describedBy={summaryId}
+                    size="sm"
+                />
             </div>
         </li>
     );

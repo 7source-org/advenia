@@ -2,12 +2,14 @@
 
 import { ArrowLeftRightIcon, ForwardIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { cn } from "cn";
+import { formatLocalDate } from "@/components/format-local-date";
+import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { HOME_ASSIGNMENTS_LIMIT } from "@/features/home/constants";
 import type { MinistryAppearance } from "@/features/ministries/schemas";
 import type { AssignmentStatus, UrgencyBadge } from "@/features/schedules/schemas";
@@ -70,6 +72,12 @@ export function HomeAssignmentsList({
     const [total, setTotal] = useState(initialTotal);
     const [hasMore, setHasMore] = useState(initialHasMore);
     const [loadingMore, setLoadingMore] = useState(false);
+    const moreButton = useRef<HTMLButtonElement>(null);
+    /** The first Assignment "Load more" brought, which takes the focus from the button, gone after the last page */
+    const [firstNew, setFirstNew] = useState<string>();
+    useEffect(() => {
+        if (firstNew) document.getElementById(`assignment-${firstNew}-name`)?.focus();
+    }, [firstNew]);
 
     const initialIds = new Set(initialItems.map((item) => item.id));
     const visibleItems = [...initialItems, ...extraItems.filter((item) => !initialIds.has(item.id))];
@@ -129,6 +137,8 @@ export function HomeAssignmentsList({
                 const fresh = payload.data.filter((item) => !seen.has(item.id));
                 return [...prev, ...fresh];
             });
+            const shown = new Set(visibleItems.map((item) => item.id));
+            if (document.activeElement === moreButton.current) setFirstNew(payload.data.find((item) => !shown.has(item.id))?.id);
             setPage(nextPage);
             setTotal(payload.pagination.total);
             setHasMore(nextPage * payload.pagination.pageSize < payload.pagination.total && payload.data.length > 0);
@@ -160,6 +170,9 @@ export function HomeAssignmentsList({
                     <ul className="space-y-3">
                         {visibleItems.map((assignment) => {
                             const softened = assignment.status === "declined" || assignment.service.status === "cancelled";
+                            const nameId = `assignment-${assignment.id}-name`;
+                            const whenId = `assignment-${assignment.id}-when`;
+                            const describedBy = `${nameId} ${whenId}`;
                             return (
                                 <li
                                     key={assignment.id}
@@ -173,6 +186,7 @@ export function HomeAssignmentsList({
                                         <div className="min-w-0 space-y-1 break-words">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <Link
+                                                    id={nameId}
                                                     href={`/${churchSlug}/schedules/${assignment.service.id}/${assignment.ministry.ministryId}`}
                                                     prefetch={false}
                                                     className="font-semibold underline-offset-4 hover:underline">
@@ -196,10 +210,8 @@ export function HomeAssignmentsList({
                                                     <Badge variant="outline">{services("timePending")}</Badge>
                                                 )}
                                             </div>
-                                            <p className="text-sm text-muted-foreground">
-                                                {format.dateTime(new Date(`${assignment.service.localDate}T00:00:00Z`), "text", {
-                                                    timeZone: "UTC",
-                                                })}
+                                            <p id={whenId} className="text-sm text-muted-foreground">
+                                                {formatLocalDate(format, assignment.service.localDate, "text")}
                                                 {" · "}
                                                 {formatServiceHours(format, services, assignment.service)}
                                             </p>
@@ -211,11 +223,7 @@ export function HomeAssignmentsList({
                                             {assignment.confirmationDeadline && (
                                                 <p className="text-sm text-muted-foreground">
                                                     {schedules("confirmBy", {
-                                                        date: format.dateTime(
-                                                            new Date(`${assignment.confirmationDeadline}T00:00:00Z`),
-                                                            "text",
-                                                            { timeZone: "UTC" },
-                                                        ),
+                                                        date: formatLocalDate(format, assignment.confirmationDeadline, "text"),
                                                     })}
                                                 </p>
                                             )}
@@ -232,6 +240,7 @@ export function HomeAssignmentsList({
                                             <Link
                                                 href={`/${churchSlug}/swaps?request=${assignment.pendingSwap.id}`}
                                                 prefetch={false}
+                                                aria-describedby={describedBy}
                                                 className={buttonVariants({ variant: "secondary", size: "sm" })}>
                                                 {assignment.pendingSwap.kind === "swap"
                                                     ? swaps("swapPendingBadge")
@@ -243,6 +252,7 @@ export function HomeAssignmentsList({
                                                     <Link
                                                         href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=swap`}
                                                         prefetch={false}
+                                                        aria-describedby={describedBy}
                                                         className={buttonVariants({ variant: "outline", size: "sm" })}>
                                                         <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
                                                         {swaps("swapAction")}
@@ -250,6 +260,7 @@ export function HomeAssignmentsList({
                                                     <Link
                                                         href={`/${churchSlug}/swaps?new=1&assignmentId=${assignment.id}&kind=handover`}
                                                         prefetch={false}
+                                                        aria-describedby={describedBy}
                                                         className={buttonVariants({ variant: "outline", size: "sm" })}>
                                                         <ForwardIcon className="mr-1.5 size-3.5" aria-hidden="true" />
                                                         {swaps("handoverAction")}
@@ -265,6 +276,7 @@ export function HomeAssignmentsList({
                                             canConfirm={assignment.canConfirm}
                                             canDecline={assignment.canDecline}
                                             onResponded={refreshLoadedPages}
+                                            describedBy={describedBy}
                                         />
                                     </div>
                                 </li>
@@ -273,9 +285,16 @@ export function HomeAssignmentsList({
                     </ul>
                     {effectiveHasMore && (
                         <div className="flex justify-center pt-1">
-                            <Button type="button" variant="outline" size="sm" disabled={loadingMore} onClick={loadMore}>
-                                {loadingMore ? t("loadingMoreAssignments") : t("loadMoreAssignments")}
-                            </Button>
+                            <PendingButton
+                                ref={moreButton}
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                pending={loadingMore}
+                                pendingLabel={t("loadingMoreAssignments")}
+                                onClick={loadMore}>
+                                {t("loadMoreAssignments")}
+                            </PendingButton>
                         </div>
                     )}
                 </>

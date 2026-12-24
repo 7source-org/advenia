@@ -44,9 +44,7 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
                         <p className="type-title">{t("greeting", { name: user.name })}</p>
                     </div>
                     {showSummaryPill && (
-                        <div
-                            role="status"
-                            className="flex flex-wrap items-center gap-2 rounded-full border bg-card px-4 py-2 text-xs font-medium shadow-xs">
+                        <div className="flex flex-wrap items-center gap-2 rounded-full border bg-card px-4 py-2 text-xs font-medium shadow-xs">
                             {pendingAssignments > 0 && (
                                 <span className="flex items-center gap-1.5 text-primary">
                                     <span className="size-2 rounded-full bg-primary" aria-hidden="true" />

@@ -61,7 +61,6 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
                 </div>
             )}
 
-            {/* The recipient's own Conflicts: a warning that never blocks */}
             {pending && request.role === "recipient" && request.conflicts && request.conflicts.length > 0 && (
                 <ConflictWarningCallout conflicts={request.conflicts.map(toOwnConflict)} />
             )}
@@ -101,10 +100,12 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
                     swapId={request.id}
                     kind={request.kind}
                     role={request.role}
+                    otherName={(request.role === "recipient" ? request.requester : request.recipient)?.name ?? null}
                     canAccept={request.canAccept}
                     canRefuse={request.canRefuse}
                     canWithdraw={request.canWithdraw}
                     openHref={openHref}
+                    className="border-t pt-4"
                 />
             )}
         </section>

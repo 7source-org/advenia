@@ -60,6 +60,10 @@ paths:
 - A control that its own action takes away leaves the focus somewhere useful: what goes calls `useFocusWhenGone(region, next)`
   (`src/hooks/use-focus-when-gone.ts`) with what comes next, such as the card it was in or the button that opened a form. A
   dialog says it with `finalFocus`, `false` when something else takes the focus.
+  An answer that leaves the page with its buttons moves it to the title of their section, or of the page when that goes too
+  (`sectionTitleOf`, `src/lib/focus-section-title.ts`, as in `swaps/swap-answer-actions.tsx`).
+- A button or link repeated on every card or row says which one it is about: `aria-describedby` with the ids of the text that tells
+  them apart, which keeps its short name.
 - What happens later in the chat is told by `announcements.actions.say(text)` (`src/components/assistant/use-announcements.ts`), one
   short sentence for each event, in the one region that the shell keeps on every page (`Announcer`). Never a `role="status"` that
   appears with its text in it, which screen readers often skip.
@@ -156,7 +160,7 @@ paths:
   `year: undefined` only where a heading states the year or for the Assignments a notification is about. Never `dateStyle` or
   `day`/`month` by hand, except a month alone (`{ month: "long", year: "numeric" }`).
     - An hour alone is `{ timeStyle: "short" }`. A Service's date and hours are what its Church announced, not an instant: format
-      `localDate` with `timeZone: "UTC"` and the hours with `formatServiceHours` or `announcedHour`, never `startsAt` in the reader's zone.
+      `localDate` with `formatLocalDate` (`src/components/format-local-date.ts`) and the hours with `formatServiceHours` or `announcedHour`, never `startsAt` in the reader's zone.
     - A number people read goes through `format.number`, or `{count, number}` in a message (`{count}` alone prints `1234`).
 - Permissions: pages check `can(actor, "<permission>")` and call `notFound()` without it; client components receive
   booleans (`canManage`) from the page. The service checks again (`authorize`).

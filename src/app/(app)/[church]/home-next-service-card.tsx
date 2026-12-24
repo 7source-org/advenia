@@ -2,6 +2,7 @@ import { Temporal } from "@js-temporal/polyfill";
 import { CheckIcon, ClockIcon } from "lucide-react";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { formatLocalDate } from "@/components/format-local-date";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import type { HomeNextService } from "@/features/home/schemas";
@@ -58,10 +59,7 @@ export async function HomeNextServiceCard({
                                 )}
                             </div>
                             <p className="text-sm text-primary-foreground">
-                                {format.dateTime(new Date(`${nextService.service.localDate}T00:00:00Z`), "text", {
-                                    weekday: "long",
-                                    timeZone: "UTC",
-                                })}
+                                {formatLocalDate(format, nextService.service.localDate, "text", { weekday: "long" })}
                                 {" · "}
                                 {formatServiceHours(format, services, nextService.service)}
                             </p>

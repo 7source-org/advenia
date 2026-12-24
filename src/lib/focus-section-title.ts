@@ -1,12 +1,13 @@
-/** The title of what holds `element`: of the `<section aria-labelledby>` around it, or else of the page. */
-function titleOf(element: Element) {
+/**
+ * Finds the title of what holds `element`: of the `<section aria-labelledby>` around it, or else of the page. Ask while the
+ * element is there, and call the answer when the title is needed: a section gone by then leaves the title of the page.
+ */
+export function sectionTitleOf(element: Element) {
     const id = element.closest("section[aria-labelledby]")?.getAttribute("aria-labelledby");
-    return (id && document.getElementById(id)) || document.querySelector("h1");
+    return (): HTMLElement | null => (id && document.getElementById(id)) || document.querySelector("h1");
 }
 
-/** Moves the focus to that title, for when `element`, which had it, goes away. */
-export function focusSectionTitle(element: Element) {
-    const title = titleOf(element);
+export function focusTitle(title: HTMLElement | null) {
     if (!title) return;
     // A title takes the focus only from here, never with Tab or a click
     if (!title.hasAttribute("tabindex")) {
@@ -15,3 +16,6 @@ export function focusSectionTitle(element: Element) {
     }
     title.focus();
 }
+
+/** Moves the focus to that title, for when `element`, which had it, goes away. */
+export const focusSectionTitle = (element: Element) => focusTitle(sectionTitleOf(element)());

@@ -324,7 +324,11 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                                 <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">{t("previewEmpty")}</p>
                             )}
                         </div>
-                        {target && target.conflicts.length > 0 && <ConflictWarningCallout conflicts={target.conflicts} />}
+                        {target && target.conflicts.length > 0 && (
+                            <div role="status">
+                                <ConflictWarningCallout conflicts={target.conflicts} />
+                            </div>
+                        )}
                         <ReasonField sent={sent} />
                     </div>
 

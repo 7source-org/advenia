@@ -1,4 +1,5 @@
 import { useFormatter, useTranslations } from "next-intl";
+import { formatLocalDate } from "@/components/format-local-date";
 import { formatServiceHours } from "@/components/format-service-hours";
 import type { SwapParty } from "@/features/swaps/schemas";
 import { MyConflictList } from "../schedules/conflict-list";
@@ -13,7 +14,7 @@ export function useAssignmentLine() {
     const services = useTranslations("Services");
     const format = useFormatter();
     return ({ positionName, service }: AssignmentLine) => {
-        const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" });
+        const date = formatLocalDate(format, service.localDate, "table");
         // The dot stays with the text before it: a second line never starts with one
         return [service.name, date, formatServiceHours(format, services, service), positionName ?? t("defaultPosition")].join("\u00a0· ");
     };
@@ -26,10 +27,11 @@ export function usePartyName() {
         party?.name ?? (awaitingConsent ? t("nameUnavailable") : t("removedPerson"));
 }
 
+/** The reader's own Conflicts with the request: a warning that never blocks. Where it appears later, the caller announces it. */
 export function ConflictWarningCallout({ conflicts }: { conflicts: readonly OwnConflict[] }) {
     const t = useTranslations("Swaps");
     return (
-        <div role="status" className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+        <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
             <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
             <MyConflictList conflicts={conflicts} />
             <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>

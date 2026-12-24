@@ -31,7 +31,7 @@ export function toSentSwapItem(swap: HomeSwapRequest) {
         kind: swap.kind,
         ministry: { name: swap.ministry.name, icon: swap.ministry.icon, color: swap.ministry.color },
         recipientName: swap.recipient?.name ?? null,
-        service: { name: swap.requesterAssignment.service.name, localDate: swap.requesterAssignment.service.localDate },
+        requesterAssignment: toAssignmentLine(swap.requesterAssignment),
         canWithdraw: swap.canWithdraw,
     };
 }

@@ -69,7 +69,7 @@ it("sends a request made without its reason, which the card does not show", () =
         kind: "swap",
         ministry: { name: "Sound", icon: "audio-lines", color: "blue" },
         recipientName: "Bob",
-        service: { name: "Sabbath", localDate: "2029-06-02" },
+        requesterAssignment: line,
         canWithdraw: false,
     });
 });

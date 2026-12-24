@@ -19,6 +19,7 @@ export function AssignmentResponseActions({
     canConfirm,
     canDecline,
     onResponded,
+    describedBy,
 }: {
     churchId: string;
     schedule: ScheduleKey;
@@ -27,6 +28,8 @@ export function AssignmentResponseActions({
     canConfirm: boolean;
     canDecline: boolean;
     onResponded?: () => void;
+    /** Ids of what tells this Assignment from the others on screen */
+    describedBy?: string;
 }) {
     const t = useTranslations("Schedules");
     const call = useServerAction();
@@ -50,13 +53,25 @@ export function AssignmentResponseActions({
     return (
         <div className="flex flex-wrap items-center gap-2">
             {canConfirm && (
-                <PendingButton type="button" size="sm" pending={pending} pendingLabel={t("confirming")} onClick={confirmAssignment}>
+                <PendingButton
+                    type="button"
+                    size="sm"
+                    aria-describedby={describedBy}
+                    pending={pending}
+                    pendingLabel={t("confirming")}
+                    onClick={confirmAssignment}>
                     {t("confirm")}
                 </PendingButton>
             )}
             {canDecline && (
                 <>
-                    <Button type="button" size="sm" variant="outline" disabled={pending} onClick={declineConfirm.show}>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        aria-describedby={describedBy}
+                        disabled={pending}
+                        onClick={declineConfirm.show}>
                         {t("decline")}
                     </Button>
                     <ConfirmDialog
