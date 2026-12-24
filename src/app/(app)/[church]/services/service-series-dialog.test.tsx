@@ -2,7 +2,9 @@ import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
-import { ServiceSeriesDialog } from "./service-series-dialog";
+import { CreateServiceSeriesDialog } from "./service-series-dialog";
+// Loaded on demand: here beforehand, so that no test waits for it to compile
+import "./create-service-series-form";
 
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./actions", () => ({ createServiceSeriesAction: vi.fn(), updateServiceSeriesAction: vi.fn() }));
@@ -10,7 +12,7 @@ vi.mock("./actions", () => ({ createServiceSeriesAction: vi.fn(), updateServiceS
 async function openNewSeries() {
     const user = userEvent.setup();
     renderWithIntl(
-        <ServiceSeriesDialog
+        <CreateServiceSeriesDialog
             churchId="c1"
             timeZone="UTC"
             today="2028-11-01"
@@ -39,7 +41,7 @@ async function openNewSeries() {
         await user.click(await screen.findByRole("combobox", { name: field }));
         await user.click(await screen.findByRole("option", { name: option }));
     };
-    return { user, choose, name: screen.getByLabelText("Name"), weekday: screen.getByRole("combobox", { name: "Weekday" }) };
+    return { user, choose, name: await screen.findByLabelText("Name"), weekday: screen.getByRole("combobox", { name: "Weekday" }) };
 }
 
 it("keeps the typed name when 'Start from' changes, and fills in one that was not typed", async () => {

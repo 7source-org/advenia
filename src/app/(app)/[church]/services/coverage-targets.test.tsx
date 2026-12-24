@@ -4,10 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
 import type { SelectableServiceMinistry, ServicePlanMinistry, ServiceSeriesPlanMinistry } from "@/features/services/schemas";
 import { createServiceSeriesAction, updateServiceAction, updateServiceSeriesAction } from "./actions";
-import { ServiceDialog } from "./service-dialog";
-import { EditServiceSeriesDialog, ServiceSeriesDialog } from "./service-series-dialog";
+import { EditServiceDialog } from "./service-dialog";
+import { CreateServiceSeriesDialog, EditServiceSeriesDialog } from "./service-series-dialog";
+// Loaded on demand: here beforehand, so that no test waits for them to compile
+import "./create-service-series-form";
+import "./edit-service-form";
+import "./edit-service-series-form";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("./actions", () => ({
     createServiceAction: vi.fn(),
     updateServiceAction: vi.fn(),
@@ -53,7 +57,7 @@ async function openService() {
     const user = userEvent.setup();
     const ministries: ServicePlanMinistry[] = plan("service");
     renderWithIntl(
-        <ServiceDialog
+        <EditServiceDialog
             churchId="c1"
             href="/central/services"
             month="2028-11"
@@ -63,13 +67,14 @@ async function openService() {
         />,
     );
     await user.click(screen.getByRole("button", { name: "Edit" }));
+    await screen.findByLabelText("Name");
     return { user, submit: "Save changes", action: vi.mocked(updateServiceAction) };
 }
 
 async function openNewSeries() {
     const user = userEvent.setup();
     renderWithIntl(
-        <ServiceSeriesDialog
+        <CreateServiceSeriesDialog
             churchId="c1"
             timeZone="UTC"
             today="2028-11-01"
@@ -79,7 +84,7 @@ async function openNewSeries() {
         />,
     );
     await user.click(screen.getByRole("button", { name: "New weekly series" }));
-    await user.type(screen.getByLabelText("Name"), "Worship");
+    await user.type(await screen.findByLabelText("Name"), "Worship");
     await user.type(screen.getByLabelText("Start time"), "09:00");
     await user.type(screen.getByLabelText("End time"), "11:00");
     for (const name of ["Sound", "Welcome"]) {
@@ -109,6 +114,7 @@ async function openSeries() {
         />,
     );
     await user.click(screen.getByRole("button", { name: "Edit" }));
+    await screen.findByLabelText("Name");
     return { user, submit: "Save changes", action: vi.mocked(updateServiceSeriesAction) };
 }
 

@@ -1,46 +1,43 @@
 "use client";
 
-import { type ReactNode, useId, useState, useTransition } from "react";
+import { type ComponentType, type ReactNode, useId, useState, useTransition } from "react";
 import { SparklesIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { type AutoFillPreview, type AutoFillResult, type ScheduleKey, autoFillPreviewSchema } from "@/features/schedules/schemas";
+import type { AutoFillPreview, AutoFillResult, ScheduleKey } from "@/features/schedules/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { ActionResult } from "@/lib/action";
-import { formatServiceHours } from "../services/format-service-hours";
 import { applyMonthAutoFillAction, applySingleAutoFillAction, previewMonthAutoFillAction, previewSingleAutoFillAction } from "./actions";
+import { MonthPreview, SchedulePreview } from "./auto-fill-lists";
+import { previewOfRefusal } from "./preview-of-refusal";
 
 const ALL_MINISTRIES_VALUE = "__all__";
 const localDateOf = (value: string) => new Date(`${value}T00:00:00Z`);
+
+type PreviewComponent = ComponentType<{ preview: AutoFillPreview }>;
 
 function AutoFillPreviewBody({
     preview,
     pending,
     loadError,
     staleNotice,
-    showGroupHeaders,
+    Preview,
     onRetry,
 }: {
     preview: AutoFillPreview | null;
     pending: boolean;
     loadError: boolean;
     staleNotice: boolean;
-    showGroupHeaders: boolean;
+    Preview: PreviewComponent;
     onRetry: () => void;
 }) {
     const t = useTranslations("Schedules");
-    const services = useTranslations("Services");
     const common = useTranslations("Common");
-    const format = useFormatter();
-    const proposedId = useId();
-    const unfilledId = useId();
-    const skippedId = useId();
 
     return (
         <>
@@ -51,126 +48,7 @@ function AutoFillPreviewBody({
             )}
             <div className="max-h-96 space-y-4 overflow-y-auto" aria-busy={pending}>
                 {preview ? (
-                    <>
-                        <section aria-labelledby={proposedId} className="space-y-2">
-                            <h3 id={proposedId} className="text-sm font-semibold">
-                                {t("autoFill.proposedSection", { count: preview.proposedCount })}
-                            </h3>
-                            {preview.proposals.length > 0 ? (
-                                <ul className="divide-y rounded-md border">
-                                    {preview.proposals.map(({ service, ministry, assignments }) => (
-                                        <li key={`${service.id}:${ministry.ministryId}`} className="space-y-2 p-3 text-sm">
-                                            {showGroupHeaders && (
-                                                <div className="space-y-0.5">
-                                                    <p className="font-medium">
-                                                        {service.name}
-                                                        {" · "}
-                                                        {ministry.name}
-                                                    </p>
-                                                    <p className="text-xs text-muted-foreground">
-                                                        {format.dateTime(localDateOf(service.localDate), "table", { timeZone: "UTC" })}
-                                                        {" · "}
-                                                        {formatServiceHours(format, services, service)}
-                                                    </p>
-                                                </div>
-                                            )}
-                                            <ul className="space-y-1.5">
-                                                {assignments.map((item) => (
-                                                    <li
-                                                        key={`${item.positionId}:${item.personId}`}
-                                                        className="flex flex-wrap items-center justify-between gap-2">
-                                                        <span>
-                                                            <span className="font-medium">
-                                                                {item.positionName ?? t("implicitPosition")}
-                                                            </span>
-                                                            {" — "}
-                                                            {item.personName}
-                                                        </span>
-                                                        {(item.awaitingConsent || item.sameDayWarning) && (
-                                                            <span className="flex flex-wrap items-center gap-1">
-                                                                {item.awaitingConsent && (
-                                                                    <Badge variant="outline">{t("awaitingConsent")}</Badge>
-                                                                )}
-                                                                {item.sameDayWarning && (
-                                                                    <Badge variant="secondary">{t("autoFill.sameDayWarning")}</Badge>
-                                                                )}
-                                                            </span>
-                                                        )}
-                                                    </li>
-                                                ))}
-                                            </ul>
-                                        </li>
-                                    ))}
-                                </ul>
-                            ) : (
-                                <p className="text-sm text-muted-foreground">{t("autoFill.noProposals")}</p>
-                            )}
-                        </section>
-
-                        {preview.unfilled.length > 0 && (
-                            <section aria-labelledby={unfilledId} className="space-y-2">
-                                <h3 id={unfilledId} className="text-sm font-semibold">
-                                    {t("autoFill.unfilledSection", { count: preview.unfilledCount })}
-                                </h3>
-                                <ul className="divide-y rounded-md border">
-                                    {preview.unfilled.map((item) => (
-                                        <li
-                                            key={`${item.serviceId}:${item.ministryId}:${item.positionId}:${item.reason}`}
-                                            className="space-y-0.5 p-3 text-sm">
-                                            {showGroupHeaders && (
-                                                <p className="text-xs text-muted-foreground">
-                                                    {item.service.name}
-                                                    {" · "}
-                                                    {format.dateTime(localDateOf(item.service.localDate), "table", { timeZone: "UTC" })}
-                                                    {" · "}
-                                                    {item.ministryName}
-                                                </p>
-                                            )}
-                                            <p className="font-medium">
-                                                {t("autoFill.unfilledItem", {
-                                                    position: item.positionName ?? t("implicitPosition"),
-                                                    count: item.count,
-                                                })}
-                                            </p>
-                                            <p className="text-muted-foreground">{t(`autoFill.unfilledReasons.${item.reason}`)}</p>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </section>
-                        )}
-
-                        {preview.skipped.length > 0 && (
-                            <section aria-labelledby={skippedId} className="space-y-2">
-                                <h3 id={skippedId} className="text-sm font-semibold">
-                                    {t("autoFill.skippedSection", { count: preview.skippedCount })}
-                                </h3>
-                                <ul className="divide-y rounded-md border">
-                                    {preview.skipped.map((item) => (
-                                        <li
-                                            key={`${item.serviceId}:${item.ministryId}:${item.positionId ?? ""}:${item.reason}`}
-                                            className="space-y-0.5 p-3 text-sm">
-                                            {showGroupHeaders && (
-                                                <p className="font-medium">
-                                                    {item.service.name}
-                                                    {" · "}
-                                                    {item.ministryName}
-                                                </p>
-                                            )}
-                                            {showGroupHeaders && (
-                                                <p className="text-xs text-muted-foreground">
-                                                    {format.dateTime(localDateOf(item.service.localDate), "table", { timeZone: "UTC" })}
-                                                    {" · "}
-                                                    {formatServiceHours(format, services, item.service)}
-                                                </p>
-                                            )}
-                                            {item.positionId && <p className="font-medium">{item.positionName ?? t("implicitPosition")}</p>}
-                                            <p className="text-muted-foreground">{t(`autoFill.skipReasons.${item.reason}`)}</p>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </section>
-                        )}
-                    </>
+                    <Preview preview={preview} />
                 ) : loadError && !pending ? (
                     <div role="alert" className="space-y-2 rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
                         <p>{t("autoFill.loadError")}</p>
@@ -190,7 +68,7 @@ function AutoFillDialogShell<T>({
     triggerLabel,
     title,
     description,
-    showGroupHeaders,
+    Preview,
     initialTarget,
     controls,
     fetchPreview,
@@ -199,7 +77,7 @@ function AutoFillDialogShell<T>({
     triggerLabel: string;
     title: string;
     description: string;
-    showGroupHeaders: boolean;
+    Preview: PreviewComponent;
     initialTarget: T;
     controls?: (helpers: { target: T; pending: boolean; selectTarget: (nextTarget: T) => void }) => ReactNode;
     fetchPreview: (target: T, variant: number) => Promise<ActionResult<AutoFillPreview>>;
@@ -242,19 +120,12 @@ function AutoFillDialogShell<T>({
                 toast.success(t("autoFill.appliedToast", { count: result.data.addedCount }));
                 return;
             }
-            if (
-                result.code === "SCHEDULE_PREVIEW_STALE" &&
-                result.details &&
-                typeof result.details === "object" &&
-                "preview" in result.details
-            ) {
-                const updated = autoFillPreviewSchema.safeParse(result.details.preview);
-                if (updated.success) {
-                    setPreview(updated.data);
-                    setVariant(updated.data.variant);
-                    setStaleNotice(true);
-                    return;
-                }
+            const updated = await previewOfRefusal(result, ({ autoFillPreviewSchema }) => autoFillPreviewSchema);
+            if (updated) {
+                setPreview(updated);
+                setVariant(updated.variant);
+                setStaleNotice(true);
+                return;
             }
             toastFailure(result);
         });
@@ -289,7 +160,7 @@ function AutoFillDialogShell<T>({
                     pending={pending}
                     loadError={loadError}
                     staleNotice={staleNotice}
-                    showGroupHeaders={showGroupHeaders}
+                    Preview={Preview}
                     onRetry={() => loadPreview(target, variant, true)}
                 />
                 <DialogFooter className="flex-wrap gap-2">
@@ -328,7 +199,7 @@ export function SingleAutoFillDialog({
             triggerLabel={t("autoFill.button")}
             title={t("autoFill.singleTitle", { ministry: ministryName })}
             description={t("autoFill.singleDescription")}
-            showGroupHeaders={false}
+            Preview={SchedulePreview}
             initialTarget={null}
             fetchPreview={(_, variant) => call(previewSingleAutoFillAction, churchId, scheduleKey, variant)}
             applyPreview={(_, preview) =>
@@ -378,7 +249,7 @@ export function MonthAutoFillDialog({
             triggerLabel={t("autoFill.monthButton")}
             title={t("autoFill.monthTitle", { month: monthLabel })}
             description={t("autoFill.monthDescription")}
-            showGroupHeaders
+            Preview={MonthPreview}
             initialTarget={defaultTarget}
             fetchPreview={(target, variant) => call(previewMonthAutoFillAction, churchId, month, ministryIdOf(target), variant)}
             applyPreview={(target, preview) =>

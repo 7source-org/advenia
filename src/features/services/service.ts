@@ -60,6 +60,7 @@ import {
     type UpdateServiceSeriesInput,
     type ServiceExceptionField,
     serviceExceptionFields,
+    endsAfterStart,
 } from "./schemas";
 
 import {
@@ -817,8 +818,8 @@ function toServiceSeries(row: SeriesRow, today: string): ServiceSeries {
     };
 }
 
-function requirePatternInterval({ endsNextDay, startTime, endTime }: WeeklyPattern) {
-    if (!endsNextDay && endTime <= startTime) {
+function requirePatternInterval(pattern: WeeklyPattern) {
+    if (!endsAfterStart(pattern)) {
         throw ApiError.badRequest("The Service must end after it starts", "INVALID_SERVICE_INTERVAL");
     }
 }

@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { assignmentRole } from "@/features/notifications/schemas";
 import type { AffectedAssignment } from "@/features/unavailability/schemas";
+import { useFormDialog } from "@/hooks/use-form-dialog";
 import { useServerAction } from "@/hooks/use-server-action";
 
 type DeclineOfferDialogProps = {
@@ -26,13 +27,15 @@ type DeclineOfferDialogProps = {
  * longer be declined; "Keep all" or closing keeps them. The Unavailability stays saved either way.
  */
 export function DeclineOfferDialog({ assignments, onClose }: DeclineOfferDialogProps) {
+    const { open, opening, onOpenChange } = useFormDialog({ open: assignments.length > 0, onOpenChange: (next) => !next && onClose() });
+    // The last offer stays while the dialog fades out
+    const [shown, setShown] = useState(assignments);
+    if (open && assignments !== shown) setShown(assignments);
     return (
-        <Dialog open={assignments.length > 0} onOpenChange={(open) => !open && onClose()}>
+        <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-lg">
-                {/* Remounted per offer, so every Assignment starts ticked */}
-                {assignments.length > 0 && (
-                    <DeclineOffer key={assignments.map(({ id }) => id).join()} assignments={assignments} onClose={onClose} />
-                )}
+                {/* Mounted anew by each offer, so every Assignment starts ticked */}
+                <DeclineOffer key={opening} assignments={shown} onClose={onClose} />
             </DialogContent>
         </Dialog>
     );
@@ -98,9 +101,9 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
                                 <span id={`${box}-label`} className="sr-only">
                                     {t("offerDecline")}
                                 </span>
-                                <span id={`${box}-service`} className="font-medium">
+                                <label id={`${box}-service`} htmlFor={box} className="font-medium">
                                     {t("offerService", { service: assignment.service.name, when: when(assignment) })}
-                                </span>
+                                </label>
                                 <span className="text-muted-foreground">
                                     {t("offerPlace", {
                                         church: assignment.church.name,

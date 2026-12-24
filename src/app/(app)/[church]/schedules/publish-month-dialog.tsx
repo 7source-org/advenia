@@ -7,11 +7,12 @@ import { toastFailure } from "@/components/action-failure";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
-import { type MonthPublishPreview, monthPublishPreviewSchema } from "@/features/schedules/schemas";
+import type { MonthPublishPreview } from "@/features/schedules/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatServiceHours } from "../services/format-service-hours";
 import { previewMonthlyPublicationAction, publishMonthSchedulesAction } from "./actions";
 import { ScheduleConflictList } from "./conflict-list";
+import { previewOfRefusal } from "./preview-of-refusal";
 
 type ManageableMinistry = { ministryId: string; name: string };
 
@@ -85,18 +86,11 @@ export function PublishMonthDialog({
                 toast.success(t("monthPublishedToast", { count: result.data.published.length }));
                 return;
             }
-            if (
-                result.code === "SCHEDULE_PREVIEW_STALE" &&
-                result.details &&
-                typeof result.details === "object" &&
-                "preview" in result.details
-            ) {
-                const updated = monthPublishPreviewSchema.safeParse(result.details.preview);
-                if (updated.success) {
-                    setPreview(updated.data);
-                    setStaleNotice(true);
-                    return;
-                }
+            const updated = await previewOfRefusal(result, ({ monthPublishPreviewSchema }) => monthPublishPreviewSchema);
+            if (updated) {
+                setPreview(updated);
+                setStaleNotice(true);
+                return;
             }
             toastFailure(result);
         });

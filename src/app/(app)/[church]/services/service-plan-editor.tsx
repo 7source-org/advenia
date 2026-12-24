@@ -1,106 +1,84 @@
 "use client";
 
 import { XIcon } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
-import type { FieldErrors } from "react-hook-form";
-import { Badge } from "@/components/ui/badge";
+import { useTranslations } from "next-intl";
+import { type Ref, memo, useId, useImperativeHandle, useRef, useState } from "react";
+import { Controller, type FieldErrors, useFormContext, useWatch } from "react-hook-form";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import {
-    type SelectableServiceMinistry,
-    type ServicePlanInput,
-    type ServicePlanMinistry,
-    type ServiceSeriesPlanMinistry,
-    coverageTargetSchema,
-} from "@/features/services/schemas";
+import { type SelectableServiceMinistry, type ServicePlanInput, coverageTargetSchema } from "@/features/services/schemas";
+import { useStableActions } from "@/hooks/use-stable-actions";
+import { PlanPosition } from "./plan-position";
+import type { ExistingPlanMinistry, PlanForm } from "./service-plan";
 
-/** The form's errors for the plan: its own message, and those of each Ministry and Position by index. */
-type ServicePlanErrors = FieldErrors<{ ministries: ServicePlanInput }>["ministries"];
+type ServicePlanFieldProps = {
+    availableMinistries: readonly SelectableServiceMinistry[];
+    /** The plan being edited: it may have Ministries and Positions no longer offered */
+    initialPlan?: readonly ExistingPlanMinistry[];
+    /** The targets a Service inherits from its series, by Position */
+    seriesOverrides?: Readonly<Record<string, number>>;
+    mode: "service" | "series";
+};
 
-type ExistingPlanMinistry = ServicePlanMinistry | ServiceSeriesPlanMinistry;
+type PlanEditorProps = ServicePlanFieldProps & {
+    onChange: (next: ServicePlanInput) => void;
+    /** The form's errors for the plan: its own message, and those of each Ministry and Position by index. */
+    errors?: FieldErrors<PlanForm>["ministries"];
+    /** What the form focuses when it refuses the plan: the first invalid Coverage target. */
+    ref?: Ref<{ focus: () => void }>;
+};
 
-export function planToInput(ministries: readonly ExistingPlanMinistry[]): ServicePlanInput {
-    return ministries.map((ministry) => ({
-        ministryId: ministry.ministryId,
-        positions: ministry.positions.map((position) => ({
-            positionId: position.positionId,
-            coverageOverride: position.coverageOverride,
-        })),
-    }));
-}
-
-function normalizePlanSignature(plan: ServicePlanInput): string {
-    return plan
-        .map(
-            (ministry) =>
-                `${ministry.ministryId}[${ministry.positions
-                    .map((position) => `${position.positionId}:${position.coverageOverride ?? ""}`)
-                    .toSorted()
-                    .join(",")}]`,
-        )
-        .toSorted()
-        .join("|");
-}
-
-export function samePlanInput(a: ServicePlanInput, b: ServicePlanInput): boolean {
-    return normalizePlanSignature(a) === normalizePlanSignature(b);
-}
-
-type ServiceFormValues = Readonly<Record<string, unknown>> & { ministries?: ServicePlanInput };
-
-/** Whether a Service's or a series' form holds what it opened with. The plan's order says nothing. */
-export function sameServiceForm(values: { ministries?: unknown }, initial: ServiceFormValues): boolean {
-    const now = values as ServiceFormValues;
+/** The form's `ministries`: which Ministries and Positions serve, and how many people each Position needs. */
+export function ServicePlanField(props: ServicePlanFieldProps) {
+    const { control } = useFormContext<PlanForm>();
     return (
-        Object.keys(initial).every((field) => field === "ministries" || now[field] === initial[field]) &&
-        samePlanInput(now.ministries ?? [], initial.ministries ?? [])
+        <Controller
+            name="ministries"
+            control={control}
+            render={({ field, formState }) => (
+                <PlanEditor {...props} ref={field.ref} onChange={field.onChange} errors={formState.errors.ministries} />
+            )}
+        />
     );
 }
 
-export function ServicePlanEditor({
-    id,
+/** Memoized: the field around it renders with every key typed in a target, which only that target needs to show. */
+const PlanEditor = memo(function PlanEditor({
     availableMinistries,
-    value,
-    onChange,
     initialPlan,
     seriesOverrides,
     mode,
+    onChange,
     errors,
     ref,
-}: {
-    id: string;
-    availableMinistries: readonly SelectableServiceMinistry[];
-    value: ServicePlanInput;
-    onChange: (next: ServicePlanInput) => void;
-    initialPlan?: readonly ExistingPlanMinistry[];
-    seriesOverrides?: Readonly<Record<string, number>>;
-    mode: "service" | "series";
-    errors?: ServicePlanErrors;
-    /** What the form focuses when it refuses the plan: the first invalid Coverage target. */
-    ref?: Ref<{ focus: () => void }>;
-}) {
+}: PlanEditorProps) {
     const t = useTranslations("Services");
-    const tPositions = useTranslations("Positions");
     const tValidation = useTranslations("Validation");
-    const format = useFormatter();
-    const [draftTargets, setDraftTargets] = useState<Record<string, string>>({});
+    const id = useId();
     const listRef = useRef<HTMLUListElement>(null);
-    const targetId = (ministryId: string, positionId: string) => `${id}-${ministryId}-${positionId}-target`;
-    const targetSchema = coverageTargetSchema(tValidation).nullish();
-    const isValidTarget = (target: number | null | undefined) => targetSchema.safeParse(target).success;
+    const { control, getValues } = useFormContext<PlanForm>();
+    // Who is in the plan, without the targets: each Position reads its own
+    const plan = useWatch({
+        control,
+        name: "ministries",
+        compute: (ministries: ServicePlanInput) =>
+            ministries.map(({ ministryId, positions }) => ({ ministryId, positionIds: positions.map(({ positionId }) => positionId) })),
+    });
+    const [isValidTarget] = useState(() => {
+        const schema = coverageTargetSchema(tValidation).nullish();
+        return (target: unknown) => schema.safeParse(target).success;
+    });
+    const fieldId = (ministryId: string, positionId: string) => `${id}-${ministryId}-${positionId}`;
 
     useImperativeHandle(ref, () => ({
         // The form focuses before the errors render, so the invalid ones come from the value and the order from the page
         focus() {
             const invalid = new Set(
-                value.flatMap(({ ministryId, positions }) =>
+                getValues("ministries").flatMap(({ ministryId, positions }) =>
                     positions
                         .filter(({ coverageOverride }) => !isValidTarget(coverageOverride))
-                        .map(({ positionId }) => targetId(ministryId, positionId)),
+                        .map(({ positionId }) => `${fieldId(ministryId, positionId)}-target`),
                 ),
             );
             const inputs = listRef.current?.querySelectorAll("input") ?? [];
@@ -110,77 +88,34 @@ export function ServicePlanEditor({
 
     const availableById = new Map(availableMinistries.map((ministry) => [ministry.ministryId, ministry]));
     const initialById = new Map((initialPlan ?? []).map((ministry) => [ministry.ministryId, ministry]));
-    const includedIds = new Set(value.map((item) => item.ministryId));
-    const remaining = availableMinistries.filter((ministry) => !includedIds.has(ministry.ministryId));
-    const selectItems = remaining.map((ministry) => ({ value: ministry.ministryId, label: ministry.name }));
+    const includedIds = new Set(plan.map(({ ministryId }) => ministryId));
+    const selectItems = availableMinistries
+        .filter(({ ministryId }) => !includedIds.has(ministryId))
+        .map(({ ministryId, name }) => ({ value: ministryId, label: name }));
+
+    function changePositions(ministryId: string, change: (positions: PlanPositions) => PlanPositions) {
+        onChange(
+            getValues("ministries").map((item) => (item.ministryId === ministryId ? { ...item, positions: change(item.positions) } : item)),
+        );
+    }
+
+    const { toggle, setTarget } = useStableActions({
+        toggle: (ministryId: string, positionId: string, checked: boolean) =>
+            changePositions(ministryId, (positions) => {
+                const others = positions.filter((position) => position.positionId !== positionId);
+                return checked ? [...others, { positionId, coverageOverride: null }] : others;
+            }),
+        setTarget: (ministryId: string, positionId: string, target: number | null) =>
+            changePositions(ministryId, (positions) =>
+                positions.map((position) => (position.positionId === positionId ? { ...position, coverageOverride: target } : position)),
+            ),
+    });
 
     function addMinistry(ministryId: string | null) {
-        if (!ministryId) return;
-        const ministry = availableById.get(ministryId);
+        const ministry = ministryId && availableById.get(ministryId);
         if (!ministry || includedIds.has(ministryId)) return;
-        onChange([
-            ...value,
-            {
-                ministryId,
-                positions: ministry.positions.map((pos) => ({ positionId: pos.positionId, coverageOverride: null })),
-            },
-        ]);
-    }
-
-    function removeMinistry(ministryId: string) {
-        setDraftTargets((prev) => Object.fromEntries(Object.entries(prev).filter(([key]) => !key.startsWith(`${ministryId}:`))));
-        onChange(value.filter((item) => item.ministryId !== ministryId));
-    }
-
-    function clearDraftTarget(key: string) {
-        setDraftTargets((prev) => {
-            const next = { ...prev };
-            delete next[key];
-            return next;
-        });
-    }
-
-    function togglePosition(ministryId: string, positionId: string, checked: boolean) {
-        if (!checked) clearDraftTarget(`${ministryId}:${positionId}`);
-        onChange(
-            value.map((item) => {
-                if (item.ministryId !== ministryId) return item;
-                if (checked) {
-                    if (item.positions.some((p) => p.positionId === positionId)) return item;
-                    return { ...item, positions: [...item.positions, { positionId, coverageOverride: null }] };
-                }
-                return { ...item, positions: item.positions.filter((p) => p.positionId !== positionId) };
-            }),
-        );
-    }
-
-    function setCoverage(ministryId: string, positionId: string, input: HTMLInputElement) {
-        const key = `${ministryId}:${positionId}`;
-        setDraftTargets((prev) => ({ ...prev, [key]: input.value }));
-        // Empty means "use the default"; text that is not a number also reads as empty, but is refused
-        const target = input.validity.badInput ? Number.NaN : input.value === "" ? null : Number(input.value);
-        onChange(
-            value.map((item) => {
-                if (item.ministryId !== ministryId) return item;
-                return {
-                    ...item,
-                    positions: item.positions.map((pos) => (pos.positionId === positionId ? { ...pos, coverageOverride: target } : pos)),
-                };
-            }),
-        );
-    }
-
-    function resetCoverage(ministryId: string, positionId: string) {
-        clearDraftTarget(`${ministryId}:${positionId}`);
-        onChange(
-            value.map((item) => {
-                if (item.ministryId !== ministryId) return item;
-                return {
-                    ...item,
-                    positions: item.positions.map((pos) => (pos.positionId === positionId ? { ...pos, coverageOverride: null } : pos)),
-                };
-            }),
-        );
+        const positions = ministry.positions.map(({ positionId }) => ({ positionId, coverageOverride: null }));
+        onChange([...getValues("ministries"), { ministryId, positions }]);
     }
 
     return (
@@ -189,7 +124,7 @@ export function ServicePlanEditor({
             {availableMinistries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("planNoChurchMinistries")}</p>
             ) : (
-                remaining.length > 0 && (
+                selectItems.length > 0 && (
                     <Field>
                         <FieldLabel htmlFor={`${id}-add-ministry`}>{t("addMinistry")}</FieldLabel>
                         <Select items={selectItems} value={null} onValueChange={addMinistry}>
@@ -197,8 +132,8 @@ export function ServicePlanEditor({
                                 <SelectValue placeholder={t("selectMinistry")} />
                             </SelectTrigger>
                             <SelectContent>
-                                {selectItems.map(({ value: ministryId, label }) => (
-                                    <SelectItem key={ministryId} value={ministryId}>
+                                {selectItems.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
                                         {label}
                                     </SelectItem>
                                 ))}
@@ -207,30 +142,27 @@ export function ServicePlanEditor({
                     </Field>
                 )
             )}
-            {value.length === 0 ? (
+            {plan.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("planEmpty")}</p>
             ) : (
                 <ul ref={listRef} className="space-y-3">
-                    {value.map((entry, entryIndex) => {
-                        const available = availableById.get(entry.ministryId);
-                        const initial = initialById.get(entry.ministryId);
-                        const ministryName = available?.name ?? initial?.name ?? entry.ministryId;
-                        const selectedById = new Map(entry.positions.map((pos) => [pos.positionId, pos]));
-                        const initialPosById = new Map((initial?.positions ?? []).map((pos) => [pos.positionId, pos]));
-                        const displayedPositions = [
-                            ...(available?.positions ?? []),
-                            ...(initial?.positions ?? [])
-                                .filter((pos) => !(available?.positions ?? []).some((a) => a.positionId === pos.positionId))
-                                .map((pos) => ({
-                                    positionId: pos.positionId,
-                                    name: pos.name,
-                                    implicit: pos.implicit,
-                                    defaultCoverage: pos.defaultCoverage,
-                                })),
-                        ];
+                    {plan.map(({ ministryId, positionIds }, index) => {
+                        const initial = initialById.get(ministryId);
+                        const offered = availableById.get(ministryId)?.positions ?? [];
+                        const offeredIds = new Set(offered.map(({ positionId }) => positionId));
+                        const kept = (initial?.positions ?? []).filter(({ positionId }) => !offeredIds.has(positionId));
+                        const reviewById = new Map(
+                            (initial?.positions ?? [])
+                                .filter(({ needsReview }) => needsReview)
+                                .map(({ positionId, archived }) => [
+                                    positionId,
+                                    archived ? ("archived" as const) : ("superseded" as const),
+                                ]),
+                        );
+                        const ministryName = availableById.get(ministryId)?.name ?? initial?.name ?? ministryId;
 
                         return (
-                            <li key={entry.ministryId} className="space-y-2 rounded-lg border p-3">
+                            <li key={ministryId} className="space-y-2 rounded-lg border p-3">
                                 <div className="flex items-center justify-between gap-2">
                                     <span className="text-sm font-semibold">{ministryName}</span>
                                     <Button
@@ -238,104 +170,32 @@ export function ServicePlanEditor({
                                         variant="ghost"
                                         size="icon-sm"
                                         aria-label={t("removeMinistry", { name: ministryName })}
-                                        onClick={() => removeMinistry(entry.ministryId)}>
+                                        onClick={() => onChange(getValues("ministries").filter((item) => item.ministryId !== ministryId))}>
                                         <XIcon />
                                     </Button>
                                 </div>
                                 <div className="space-y-2">
-                                    {displayedPositions.map((pos) => {
-                                        const selected = selectedById.get(pos.positionId);
-                                        const initialPos = initialPosById.get(pos.positionId);
-                                        const positionLabel = pos.implicit ? tPositions("implicit") : (pos.name ?? "");
-                                        const labelId = `${id}-${entry.ministryId}-${pos.positionId}-label`;
-                                        const key = `${entry.ministryId}:${pos.positionId}`;
-                                        const seriesCoverage = seriesOverrides?.[pos.positionId];
-                                        const inheritedCoverage = seriesCoverage ?? pos.defaultCoverage;
-                                        const hasOverride = selected?.coverageOverride !== null && selected?.coverageOverride !== undefined;
-                                        const usesOverride = hasOverride && isValidTarget(selected.coverageOverride);
-                                        const targetError =
-                                            errors?.[entryIndex]?.positions?.[
-                                                entry.positions.findIndex(({ positionId }) => positionId === pos.positionId)
-                                            ]?.coverageOverride;
-                                        const inputId = targetId(entry.ministryId, pos.positionId);
-                                        const inputValue =
-                                            key in draftTargets
-                                                ? draftTargets[key]
-                                                : String(hasOverride ? selected.coverageOverride : inheritedCoverage);
-
-                                        return (
-                                            <div key={pos.positionId} className="flex flex-wrap items-center justify-between gap-2">
-                                                <div className="flex items-center gap-2">
-                                                    <Checkbox
-                                                        checked={Boolean(selected)}
-                                                        onCheckedChange={(checked) =>
-                                                            togglePosition(entry.ministryId, pos.positionId, checked === true)
-                                                        }
-                                                        aria-labelledby={labelId}
-                                                    />
-                                                    <span id={labelId} className="text-sm">
-                                                        {positionLabel}
-                                                    </span>
-                                                    {initialPos?.needsReview && (
-                                                        <Badge variant="secondary">
-                                                            {t(initialPos.archived ? "positionArchived" : "positionSuperseded")}
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                                {selected && (
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-xs text-muted-foreground">
-                                                            {usesOverride
-                                                                ? mode === "series"
-                                                                    ? t("coverageSourceSeries", {
-                                                                          count: format.number(selected.coverageOverride!),
-                                                                      })
-                                                                    : t("coverageSourceService")
-                                                                : seriesCoverage !== undefined
-                                                                  ? t("coverageSourceSeries", {
-                                                                        count: format.number(inheritedCoverage),
-                                                                    })
-                                                                  : t("coverageSourcePosition", {
-                                                                        count: format.number(inheritedCoverage),
-                                                                    })}
-                                                        </span>
-                                                        <Input
-                                                            id={inputId}
-                                                            type="number"
-                                                            min={1}
-                                                            step={1}
-                                                            className="h-8 w-20"
-                                                            aria-label={t("coverageTarget", { position: positionLabel })}
-                                                            aria-invalid={Boolean(targetError)}
-                                                            aria-describedby={targetError ? `${inputId}-error` : undefined}
-                                                            value={inputValue}
-                                                            onChange={(event) =>
-                                                                setCoverage(entry.ministryId, pos.positionId, event.target)
-                                                            }
-                                                        />
-                                                        {hasOverride && (
-                                                            <Button
-                                                                type="button"
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                onClick={() => resetCoverage(entry.ministryId, pos.positionId)}>
-                                                                {t("resetCoverage")}
-                                                            </Button>
-                                                        )}
-                                                    </div>
-                                                )}
-                                                {selected && targetError && (
-                                                    <FieldError
-                                                        id={`${inputId}-error`}
-                                                        className="w-full text-right"
-                                                        errors={[targetError]}
-                                                    />
-                                                )}
-                                            </div>
-                                        );
-                                    })}
+                                    {[...offered, ...kept].map((position) => (
+                                        <PlanPosition
+                                            key={position.positionId}
+                                            id={fieldId(ministryId, position.positionId)}
+                                            ministryId={ministryId}
+                                            position={position}
+                                            selected={positionIds.includes(position.positionId)}
+                                            review={reviewById.get(position.positionId)}
+                                            seriesTarget={seriesOverrides?.[position.positionId]}
+                                            mode={mode}
+                                            error={
+                                                errors?.[index]?.positions?.[positionIds.indexOf(position.positionId)]?.coverageOverride
+                                                    ?.message
+                                            }
+                                            isValidTarget={isValidTarget}
+                                            onToggle={toggle}
+                                            onTarget={setTarget}
+                                        />
+                                    ))}
                                 </div>
-                                {entry.positions.length === 0 && (
+                                {positionIds.length === 0 && (
                                     <FieldError errors={[{ message: tValidation("servicePlanPositionsRequired") }]} />
                                 )}
                             </li>
@@ -346,4 +206,6 @@ export function ServicePlanEditor({
             {errors?.message && <FieldError errors={[{ message: errors.message }]} />}
         </fieldset>
     );
-}
+});
+
+type PlanPositions = ServicePlanInput[number]["positions"];

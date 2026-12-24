@@ -177,3 +177,47 @@ test("future Services can be edited, cancelled, reopened and removed while histo
         await administrator.context.close();
     }
 });
+
+test("a Service's form comes when it is asked for, refuses hours that go backwards and closes when nothing changed", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const base = `/api/v1/churches/${church.id}/services`;
+    const page = await administrator.context.newPage();
+    let updates = 0;
+    page.on("request", (sent) => {
+        if (sent.method() === "POST" && new URL(sent.url()).pathname === `/${church.slug}/services`) updates += 1;
+    });
+    try {
+        const created = await administrator.context.request.post(base, { data: input });
+        expect(created.status()).toBe(201);
+        await page.goto(`/${church.slug}/services?month=2027-12`);
+        const row = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: input.name }) });
+        const dialog = page.getByRole("dialog", { name: "Edit Watch night" });
+        await expect(page.getByLabel("End time")).toHaveCount(0);
+
+        await row.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+        await expect(dialog.getByLabel("Name")).toBeFocused();
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(page.getByText("No changes to save")).toBeVisible();
+        await expect(dialog).toBeHidden();
+
+        await row.getByRole("button", { name: "Edit", exact: true }).click();
+        const end = dialog.getByLabel("End time");
+        await dialog.getByText("Ends the next day").click();
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(end).toBeFocused();
+        await expect(end).toHaveAccessibleDescription(/^The end must be after the start/);
+        expect(updates).toBe(0);
+
+        await end.fill("23:45");
+        await dialog.getByRole("button", { name: "Save changes" }).click();
+        await expect(dialog).toBeHidden();
+        await expect(row.getByText(/11:00 PM.*11:45 PM/)).toBeVisible();
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

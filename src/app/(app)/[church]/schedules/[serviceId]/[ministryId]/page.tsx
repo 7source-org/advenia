@@ -14,7 +14,7 @@ import { formatServiceHours } from "../../../services/format-service-hours";
 import { CoverageForm } from "../../coverage-form";
 import { AddPerson } from "../../staffing-controls";
 import { monthOrigin } from "../../month-origin";
-import { AssignmentList } from "../../assignment-list";
+import { PositionAssignments, UnresolvedAssignments } from "../../assignment-list";
 import { SingleAutoFillDialog } from "../../auto-fill-dialog";
 import { conflictDetails } from "../../conflict-details";
 import { ScheduleConflictList } from "../../conflict-list";
@@ -135,12 +135,9 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                                 )}
                             </p>
                             {schedule.canEditCoverage && <CoverageForm {...controls} position={position} />}
-                            <AssignmentList
+                            <PositionAssignments
                                 assignments={position.assignments}
-                                country={context.church.country}
-                                churchId={context.church.id}
                                 churchSlug={context.church.slug}
-                                scheduleKey={key.data}
                                 publishedAt={schedule.publishedAt?.toISOString()}
                                 controls={controls}
                                 destinations={destinations.filter(({ positionId }) => positionId !== position.positionId)}
@@ -158,9 +155,8 @@ export default async function SchedulePage({ params, searchParams }: Props) {
                         {schedule.unresolvedAssignments.map(({ positionId, name, assignments }) => (
                             <div key={positionId}>
                                 <p>{t("positionRemoved", { position: name ?? t("implicitPosition") })}</p>
-                                <AssignmentList
+                                <UnresolvedAssignments
                                     assignments={assignments}
-                                    country={context.church.country}
                                     controls={controls}
                                     destinations={destinations}
                                     details={details}

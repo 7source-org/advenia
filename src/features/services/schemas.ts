@@ -117,6 +117,20 @@ const servicePatternSchema = (t: Validation) =>
         endsNextDay: z.boolean(),
     });
 
+type AnnouncedHours = { startTime: string; endTime: string; endsNextDay: boolean };
+
+/** Whether the hours, as a clock on the wall shows them, end after they start. */
+export const endsAfterStart = ({ startTime, endTime, endsNextDay }: AnnouncedHours) => endsNextDay || endTime > startTime;
+
+const announcedHoursSchema = z.object({ startTime: z.iso.time(), endTime: z.iso.time(), endsNextDay: z.boolean() });
+
+/** For a form: the hours are checked beside the end, and together with the other fields, whatever is wrong with those. */
+const refuseEndBeforeStart = (t: Validation) => ({
+    path: ["endTime"],
+    error: t("serviceEndBeforeStart"),
+    when: ({ value }: { value: unknown }) => announcedHoursSchema.safeParse(value).success,
+});
+
 const serviceDateInputSchema = (t: Validation) =>
     z.iso.date(t("serviceDateInvalid")).refine((value) => !value.startsWith("0000"), t("serviceDateInvalid"));
 
@@ -125,6 +139,13 @@ export const createServiceSchema = (t: Validation) =>
         localDate: serviceDateInputSchema(t),
         ministries: servicePlanInputSchema(t).optional(),
     });
+
+/**
+ * What the Service's forms check before sending. On a day the clocks go back, 1:50 may come before 1:10: only the service
+ * knows, so `clocksGoBack` leaves that day to it.
+ */
+export const serviceFormSchema = (t: Validation, clocksGoBack: (localDate: string) => boolean) =>
+    createServiceSchema(t).refine((values) => endsAfterStart(values) || clocksGoBack(values.localDate), refuseEndBeforeStart(t));
 
 const weekdaySchema = z.number().int().min(1).max(7);
 const seriesSuggestionSchema = z.object({ key: z.enum(["sabbath", "wednesday", "sunday"]), weekday: weekdaySchema });
@@ -137,6 +158,9 @@ export const createServiceSeriesSchema = (t: Validation) =>
         ministries: servicePlanInputSchema(t).optional(),
     });
 
+export const createServiceSeriesFormSchema = (t: Validation) =>
+    createServiceSeriesSchema(t).refine(endsAfterStart, refuseEndBeforeStart(t));
+
 export type CreateServiceSeriesInput = z.infer<ReturnType<typeof createServiceSeriesSchema>>;
 
 export const serviceSeriesParams = serviceChurchParams.extend({
@@ -144,11 +168,13 @@ export const serviceSeriesParams = serviceChurchParams.extend({
 });
 
 export const serviceSeriesEditFormSchema = (t: Validation) =>
-    servicePatternSchema(t).extend({
-        weekday: weekdaySchema,
-        effectiveDate: serviceDateInputSchema(t),
-        ministries: servicePlanInputSchema(t),
-    });
+    servicePatternSchema(t)
+        .extend({
+            weekday: weekdaySchema,
+            effectiveDate: serviceDateInputSchema(t),
+            ministries: servicePlanInputSchema(t),
+        })
+        .refine(endsAfterStart, refuseEndBeforeStart(t));
 
 export type ServiceSeriesEditFormInput = z.infer<ReturnType<typeof serviceSeriesEditFormSchema>>;
 

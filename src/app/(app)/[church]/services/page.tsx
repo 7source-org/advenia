@@ -19,7 +19,7 @@ import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { formatServiceHours } from "./format-service-hours";
 import { ResolveTimeDialog } from "./resolve-time-dialog";
-import { ServiceDialog } from "./service-dialog";
+import { CreateServiceDialog, EditServiceDialog } from "./service-dialog";
 import { ServiceLifecycleButtons } from "./service-lifecycle-buttons";
 import { ServicePlanSummary } from "./service-plan-summary";
 import { ServiceSeriesSection } from "./service-series-section";
@@ -66,7 +66,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
             <div className="flex flex-wrap items-start justify-between gap-4">
                 <h1 className="type-title">{t("title")}</h1>
                 {canManage && (
-                    <ServiceDialog
+                    <CreateServiceDialog
                         churchId={context.church.id}
                         href={href}
                         month={month}
@@ -228,7 +228,7 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                                     }}
                                                 />
                                             )}
-                                            <ServiceDialog
+                                            <EditServiceDialog
                                                 churchId={context.church.id}
                                                 href={href}
                                                 month={month}

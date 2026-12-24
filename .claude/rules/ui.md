@@ -110,6 +110,9 @@ paths:
   switches (`people/person-form-fields.tsx`, `use-person-form.ts`): each takes only the permissions it uses. A value shown elsewhere
   in the form is read with `useWatch` by the small component that shows it. A field about someone else has `autoComplete="off"`,
   `PhoneInput` included.
+- A value the form fills in by itself goes in with `setValue(…, { shouldValidate: isSubmitted })`, so that it clears its error, and a field
+  that can make another one right or wrong names it (`rules={{ deps: "endTime" }}`, `services/service-fields.tsx`). Saving an edit with
+  nothing changed sends nothing: it closes and says "No changes to save".
 - An error text says what happened in the person's words and what to do next, and names the field, the person or the date it is
   about when that helps ("This backup code is wrong or was already used. Try another one."). After a limit it says how long to
   wait. No code, no "Invalid data", no blame and nothing the reader may not know, such as whose e-mail it is outside their

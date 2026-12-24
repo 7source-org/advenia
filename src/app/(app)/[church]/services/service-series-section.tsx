@@ -5,7 +5,7 @@ import { buttonVariants } from "@/components/ui/button";
 import type { SelectableServiceMinistry, ServiceSeriesList } from "@/features/services/schemas";
 import { formatServiceHours } from "./format-service-hours";
 import { ServicePlanSummary } from "./service-plan-summary";
-import { EditServiceSeriesDialog, ServiceSeriesDialog } from "./service-series-dialog";
+import { CreateServiceSeriesDialog, EditServiceSeriesDialog } from "./service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./service-series-pause-dialog";
 
 export async function ServiceSeriesSection({
@@ -38,7 +38,7 @@ export async function ServiceSeriesSection({
                     {t("series")}
                 </h2>
                 {canManage && (
-                    <ServiceSeriesDialog
+                    <CreateServiceSeriesDialog
                         churchId={churchId}
                         timeZone={timeZone}
                         today={series.today}

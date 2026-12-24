@@ -13,11 +13,15 @@ import { updatePersonAction } from "./people/actions";
 import { EditPersonDialog } from "./people/person-form-dialog";
 import type { PersonView } from "./people/person-view";
 import { pauseServiceSeriesAction, resumeServiceSeriesAction, updateServiceAction, updateServiceSeriesAction } from "./services/actions";
-import { ServiceDialog } from "./services/service-dialog";
+import { EditServiceDialog } from "./services/service-dialog";
 import { EditServiceSeriesDialog } from "./services/service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./services/service-series-pause-dialog";
-// Loaded on demand: here beforehand, so that no test waits for it to compile
+// Loaded on demand: here beforehand, so that no test waits for them to compile
 import "./people/edit-person-form";
+import "./services/edit-service-form";
+import "./services/edit-service-series-form";
+import "./services/pause-service-series-form";
+import "./services/resume-service-series-form";
 
 const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
@@ -100,7 +104,7 @@ const dialogs: Record<string, EditDialog> = {
     Service: {
         ...names,
         render: (name, version) => (
-            <ServiceDialog
+            <EditServiceDialog
                 churchId="c1"
                 href="/central/services"
                 month="2028-11"
