@@ -56,8 +56,17 @@ test("sign-out asks for confirmation and returns to sign-in", async ({ page }) =
 
     await page.getByRole("button", { name: "User menu" }).click();
     await page.getByRole("menuitem", { name: "Sign out" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Sign out" }).click();
+    const confirm = page.getByRole("alertdialog").getByRole("button", { name: "Sign out" });
 
+    // Refused by the server: the person is told and is still signed in
+    await page.route("**/api/auth/sign-out", (route) => route.fulfill({ status: 500, json: {} }));
+    await confirm.click();
+    await expect(page.getByRole("alertdialog").getByText("Internal error, please try again later")).toBeVisible();
+    await expect(page).toHaveURL("/");
+    expect((await page.request.get("/api/v1/me")).status()).toBe(200);
+    await page.unroute("**/api/auth/sign-out");
+
+    await confirm.click();
     await expect(page).toHaveURL("/sign-in");
 });
 

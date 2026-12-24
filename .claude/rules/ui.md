@@ -120,6 +120,11 @@ paths:
   joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`. One that reads its record from the API as it opens has
   no fields and no Save until it has it: a failed read shows the error with "Try again"
   (`src/components/assistant/knowledge-source-dialog.tsx`, with a test of its own).
+- What few people open does not come with the page: `import()` it when the person approaches or asks (`loadChat`,
+  `src/components/assistant/load-chat.ts`; the authentication client in `user-menu.tsx`), with a skeleton at once and the
+  failure told through `useServerAction`. A helper or constant a client component needs lives in a module without Zod
+  (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
+  The architecture test keeps the shell free of schemas, the authentication client and the chat.
 - Client components receive plain data from server components; they never import server modules (`@/lib/db`,
   services, `@/lib/env`).
 - Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to

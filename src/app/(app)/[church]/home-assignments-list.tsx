@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { cn } from "cn";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { HOME_ASSIGNMENTS_LIMIT } from "@/features/home/schemas";
+import { HOME_ASSIGNMENTS_LIMIT } from "@/features/home/constants";
 import type { MinistryAppearance } from "@/features/ministries/schemas";
 import type { AssignmentStatus, Conflict, UrgencyBadge } from "@/features/schedules/schemas";
 import type { Service } from "@/features/services/schemas";

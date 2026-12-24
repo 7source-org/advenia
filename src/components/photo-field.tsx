@@ -8,7 +8,7 @@ import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { UserAvatar } from "@/components/user-avatar";
-import { AVATAR_TYPES } from "@/features/avatars/schemas";
+import { AVATAR_TYPES } from "@/features/avatars/constants";
 
 /** What the form does with the photo: keep the current one, attach a new upload, or clear it. */
 export type PhotoChoice = { kind: "keep" } | { kind: "new"; uploadId: string; preview: string } | { kind: "clear" };

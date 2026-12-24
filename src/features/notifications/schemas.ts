@@ -1,96 +1,19 @@
 import { z } from "zod";
 import { locales } from "@/i18n/config";
+import { ASSIGNMENT_CHANGES, NOTIFICATION_KINDS, type NotificationKind, REMINDER_KINDS } from "./kinds";
 import { swapKindSchema, swapVoidReasonSchema } from "@/features/swaps/schemas";
 import { WELCOME_SUBJECTS } from "@/features/welcome-phrases/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
 
+export * from "./kinds";
+
 /** E-mail attempts before a delivery is recorded as failed: the first try and the queue's retries. */
 export const MAX_DELIVERY_ATTEMPTS = 7;
 
-/** "Ministry · Position", or the Ministry alone for its implicit Position: how a Notification names a place. */
-export const assignmentRole = ({ ministry, position }: { ministry: string; position: string | null }) =>
-    position ? `${ministry} · ${position}` : ministry;
-
-/**
- * Kinds of Notification: to the assigned Person (`assignments`), to the Ministry's leaders (`declines`, which also lists
- * the Assignments kept over an Unavailability in its window, and `unavailabilityKept` when there are only those),
- * reminders before a Service (`reminder`) and before a confirmation deadline (`deadlineReminder`), and about the
- * Person's Consent in a Church (`consentRequest`, `consentConfirmation`) or a change to its Privacy notice
- * (`privacyNotice`), and to a Church's administrators when its WhatsApp number disconnected after working
- * (`whatsappDisconnected`), and to the one who requested a Church export once its file is ready (`churchExportReady`). Every kind but the reminders is essential: turning reminders off never holds one back.
- */
-export const NOTIFICATION_KINDS = [
-    "assignments",
-    "declines",
-    "unavailabilityKept",
-    "reminder",
-    "deadlineReminder",
-    "consentRequest",
-    "consentConfirmation",
-    "privacyNotice",
-    "swapRequested",
-    "swapAccepted",
-    "swapRefused",
-    "swapWithdrawn",
-    "swapVoided",
-    "swapCompleted",
-    "whatsappDisconnected",
-    "churchExportReady",
-    "assistantBudget",
-] as const;
 export const notificationKindSchema = z.enum(NOTIFICATION_KINDS);
-export type NotificationKind = z.infer<typeof notificationKindSchema>;
-
-/** The Swap and Handover kinds: immediate, essential, never resendable. */
-export const SWAP_NOTIFICATION_KINDS = [
-    "swapRequested",
-    "swapAccepted",
-    "swapRefused",
-    "swapWithdrawn",
-    "swapVoided",
-    "swapCompleted",
-] as const;
-export type SwapNotificationKind = (typeof SWAP_NOTIFICATION_KINDS)[number];
-export const isSwapKind = (kind: NotificationKind): kind is SwapNotificationKind =>
-    (SWAP_NOTIFICATION_KINDS as readonly string[]).includes(kind);
-
-/** The reminder kinds: the only ones a Person may turn off. */
-export const REMINDER_KINDS = ["reminder", "deadlineReminder"] as const;
-export type ReminderKind = (typeof REMINDER_KINDS)[number];
-export const isReminderKind = (kind: NotificationKind): kind is ReminderKind => (REMINDER_KINDS as readonly string[]).includes(kind);
-
-/** The Consent and Privacy notice kinds: sent at once, one per Person, never grouped. */
-export const PRIVACY_NOTIFICATION_KINDS = ["consentRequest", "consentConfirmation", "privacyNotice"] as const;
-export type PrivacyNotificationKind = (typeof PRIVACY_NOTIFICATION_KINDS)[number];
-export const isPrivacyKind = (kind: NotificationKind): kind is PrivacyNotificationKind =>
-    (PRIVACY_NOTIFICATION_KINDS as readonly string[]).includes(kind);
-
-/** Where a person manages their standing in a Church ("My Churches"): Consent and Privacy notice items open it. */
-export const myChurchPath = (churchId: string) => `/settings/churches/${churchId}`;
 
 /** Who a delivery went to: the Person, or a minor's Guardian (a copy, which never counts as reaching the Person). */
 export type NotificationRecipient = "person" | "guardian";
-
-/**
- * What happened to an Assignment, against what its Person was last told: new to them, changed (Position, hours, or a new
- * confirmation asked), removed from the Schedule (or the Schedule removed), its Service cancelled; or, to the
- * Ministry's leaders, declined, or kept by its Person over an Unavailability they declared.
- */
-export const ASSIGNMENT_CHANGES = ["added", "changed", "removed", "cancelled", "declined", "kept"] as const;
-
-export type AssignmentChange = (typeof ASSIGNMENT_CHANGES)[number];
-
-/**
- * The kinds a Ministry's leaders receive about other people's Assignments, each with the change it is about: a
- * `declines` message may also list kept Assignments, an `unavailabilityKept` one lists only those.
- */
-export const LEADER_KIND_CHANGE = { declines: "declined", unavailabilityKept: "kept" } as const satisfies Record<string, AssignmentChange>;
-export type LeaderNotificationKind = keyof typeof LEADER_KIND_CHANGE;
-export const LEADER_NOTIFICATION_KINDS = Object.keys(LEADER_KIND_CHANGE) as LeaderNotificationKind[];
-export const isLeaderKind = (kind: string): kind is LeaderNotificationKind => Object.hasOwn(LEADER_KIND_CHANGE, kind);
-/** How many Assignments a leader's message is about: its declines, or (alone) the kept ones. */
-export const leaderCount = (kind: LeaderNotificationKind, items: readonly { change?: AssignmentChange }[]) =>
-    items.filter(({ change }) => change === LEADER_KIND_CHANGE[kind]).length;
 
 /** One Assignment as a Notification stated it: the Service's name and hours, its Ministry and Position. */
 export const notifiedAssignmentSchema = z
@@ -152,9 +75,6 @@ export type StoredNotifiedSwap = z.infer<typeof storedNotifiedSwapSchema>;
 export const notifiedChurchExportSchema = z
     .object({ id: z.string(), /** Until when its file can be downloaded */ expiresAt: z.iso.datetime() })
     .meta({ id: "NotifiedChurchExport" });
-
-/** Where an export's file is followed and downloaded. */
-export const churchExportPath = (slug: string, exportId: string) => `/${slug}/settings?tab=export&export=${exportId}`;
 
 /** What a Notification said, as stored with it (`Notification.content`). */
 export const notificationContentSchema = z.object({

@@ -6,7 +6,7 @@ import { churchRunByNewLogin, linkToChurch } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { createServer } from "node:http";
 import { once } from "node:events";
-import { test, expect } from "@playwright/test";
+import { type Page, test, expect } from "@playwright/test";
 import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
@@ -278,6 +278,83 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await composer.fill(text);
             await composer.press("Enter");
         };
+
+        await test.step("the chat's code comes only when the launcher is approached, and only where there is an assistant", async () => {
+            await page.setViewportSize({ width: 1280, height: 800 });
+            /** Whether a page has received the chat's code, told by an address only the chat calls */
+            const watchChat = (watched: Page) => {
+                const scripts: Promise<string>[] = [];
+                watched.on("response", (response) => {
+                    if (response.url().includes("/_next/static/chunks/")) scripts.push(response.text().catch(() => ""));
+                });
+                return async () => {
+                    expect(scripts.length).toBeGreaterThan(0);
+                    return (await Promise.all(scripts)).some((source) => source.includes("/transcriptions?seconds="));
+                };
+            };
+
+            // Outside a Church, and in one where this person has no assistant (the Instance administrator visits it)
+            const visitor = await browser.newContext();
+            for (const { context, address } of [
+                { context: administrator.context, address: "/settings" },
+                { context: visitor, address: `/${church.slug}` },
+            ]) {
+                const other = await context.newPage();
+                const received = watchChat(other);
+                await other.goto(address);
+                // The menu opens once the page is ready
+                await other.getByRole("button", { name: "User menu" }).click();
+                await expect(other.getByRole("menuitem", { name: "Sign out" })).toBeVisible();
+                await expect(other.getByRole("button", { name: /AI assistant/, includeHidden: true })).toHaveCount(0);
+                expect(await received()).toBe(false);
+                await other.close();
+            }
+            await visitor.close();
+
+            const received = watchChat(page);
+            const counted = page.waitForResponse(/\/confirmations\?status=open/);
+            await page.goto(`/${church.slug}`);
+            await counted;
+            await expect(launcher).toBeVisible();
+            expect(await received()).toBe(false);
+            await launcher.hover();
+            await expect.poll(received).toBe(true);
+            await expect(popup).toBeHidden();
+        });
+
+        await test.step("on a slow network a click shows a skeleton at once, and a failed load can be repeated", async () => {
+            let release = () => {};
+            const slow = new Promise<void>((resolve) => (release = resolve));
+            const chunks = "**/_next/static/chunks/**";
+            /** Opens it and waits for it to be ready: the count is the first thing it asks for */
+            const openChurch = async () => {
+                const counted = page.waitForResponse(/\/confirmations\?status=open/);
+                await page.goto(`/${church.slug}`);
+                await counted;
+            };
+            await openChurch();
+            await page.route(chunks, async (route) => {
+                await slow;
+                await route.continue();
+            });
+            await launcher.click();
+            await expect(popup.getByRole("heading", { name: "Daniel" })).toBeVisible();
+            await expect(popup.getByText("Loading…")).toBeAttached();
+            await expect(popup).toBeFocused();
+            await expect(composer).toHaveCount(0);
+            release();
+            await expect(composer).toBeFocused();
+            await page.unroute(chunks);
+
+            await openChurch();
+            await page.route(chunks, (route) => route.abort());
+            await launcher.click();
+            await expect(page.getByText("No connection. Try again.")).toBeVisible();
+            await expect(popup).toBeHidden();
+            await page.unroute(chunks);
+            await launcher.click();
+            await expect(composer).toBeFocused();
+        });
 
         await test.step("the desktop popup floats over the page without resizing it", async () => {
             await page.setViewportSize({ width: 1280, height: 800 });

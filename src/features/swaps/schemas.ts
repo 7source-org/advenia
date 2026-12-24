@@ -3,6 +3,9 @@ import { z } from "zod";
 import { assignmentStatusSchema, conflictSchema } from "@/features/schedules/schemas";
 import { serviceChurchParams, serviceSchema } from "@/features/services/schemas";
 import { paginatedSchema, paginationQuery } from "@/lib/api/pagination";
+import { SWAP_REASON_MAX_LENGTH } from "./constants";
+
+export * from "./constants";
 
 // Contract of the swaps feature: Swap (trading two Assignments) and Handover (passing one Assignment to another Person
 // of the Ministry) requests (GLOSSARY.md).
@@ -52,8 +55,6 @@ export const swapOptionBlockerSchema = z.enum(SWAP_OPTION_BLOCKERS);
 export const SWAP_ACCEPT_BLOCKERS = ["serviceTimePending", "serviceStarted", "churchInactive"] as const;
 export type SwapAcceptBlocker = (typeof SWAP_ACCEPT_BLOCKERS)[number];
 export const swapAcceptBlockerSchema = z.enum(SWAP_ACCEPT_BLOCKERS);
-
-export const SWAP_REASON_MAX_LENGTH = 200;
 
 export const swapChurchParams = serviceChurchParams;
 export const swapParams = swapChurchParams.extend({ swapId: z.uuid() });

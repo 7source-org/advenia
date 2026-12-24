@@ -46,6 +46,48 @@ describe("Assistant provider boundary", () => {
     });
 });
 
+describe("Weight of the first load", () => {
+    /** The packages and files that come with a client file: its static imports and theirs, types and Server Actions left out. */
+    function loadedWith(entry: string): Set<string> {
+        const loaded = new Set([entry]);
+        for (const file of loaded) {
+            if (!file.startsWith("src/")) continue;
+            const source = read(file);
+            if (/^\s*["']use server["']/.test(source)) continue;
+            for (const [, names, from] of source.matchAll(/^(?:import|export)\s+(?!type\b)(?:([^"';=]*?)\s+from\s+)?["']([^"']+)["']/gm)) {
+                const listed = names?.match(/^\{([\s\S]*)\}$/)?.[1];
+                if (listed && listed.split(",").every((name) => !name.trim() || /^\s*type\s/.test(name))) continue;
+                const target = from!.startsWith("@/")
+                    ? `src/${from!.slice(2)}`
+                    : from!.startsWith(".") && path.join(path.dirname(file), from!);
+                const found =
+                    target &&
+                    ["", ".ts", ".tsx", "/index.ts"]
+                        .map((end) => target + end)
+                        .find((name) => /\.tsx?$/.test(name) && existsSync(path.join(root, name)));
+                loaded.add(found || from!);
+            }
+        }
+        return loaded;
+    }
+
+    it("follows static imports, and not what is loaded on demand", () => {
+        expect([...loadedWith("src/components/assistant/chat-on-demand.tsx")]).toEqual(
+            expect.arrayContaining(["src/components/assistant/use-assistant-chat.ts", "src/features/assistant/schemas.ts", "zod"]),
+        );
+    });
+
+    it.each([
+        "src/components/layout/app-shell.tsx",
+        "src/app/(app)/[church]/home-assignments-list.tsx",
+        "src/app/(app)/[church]/swaps/swaps-view.tsx",
+    ])("%s brings no Zod, authentication client or chat: import helpers from a module without schemas, or load on demand", (entry) => {
+        const heavy =
+            /^(zod|@hookform\/|better-auth)|\/schemas\.ts$|assistant\/(chat-on-demand|chat-session|chat-api|assistant-workspace|use-assistant-chat)\.tsx?$/;
+        expect([...loadedWith(entry)].filter((name) => heavy.test(name))).toEqual([]);
+    });
+});
+
 describe("API-first", () => {
     it("finds the v1 API routes", () => {
         expect(apiRoutes.length).toBeGreaterThan(0);

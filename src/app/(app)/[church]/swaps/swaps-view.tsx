@@ -24,16 +24,16 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import {
-    SWAP_REASON_MAX_LENGTH,
-    type SwapAssignmentSnapshot,
-    type SwapKind,
-    type SwapList,
-    type SwapOptions,
-    type SwapParty,
-    type SwapRequestDetail,
-    type SwapScope,
-    type SwapStatusFilter,
+import { SWAP_REASON_MAX_LENGTH } from "@/features/swaps/constants";
+import type {
+    SwapAssignmentSnapshot,
+    SwapKind,
+    SwapList,
+    SwapOptions,
+    SwapParty,
+    SwapRequestDetail,
+    SwapScope,
+    SwapStatusFilter,
 } from "@/features/swaps/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { cn } from "@/lib/utils";

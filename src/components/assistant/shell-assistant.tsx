@@ -1,17 +1,32 @@
 "use client";
-import { createContext, useContext, type ReactNode } from "react";
+import { createContext, type ComponentType, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { churchSlugOfPath } from "@/features/churches/slug";
 import type { ShellChurch } from "@/components/layout/app-shell";
 import { AssistantLauncher } from "./assistant-launcher";
-import { useAssistantChat, type AssistantChat } from "./use-assistant-chat";
+import type { AssistantRequest } from "./assistant-shortcut";
+import type { ChatSessionProps } from "./chat-session";
+import { createChatStore, type ChatStore, useStoredChat } from "./chat-store";
+import type { AssistantChat } from "./use-assistant-chat";
 
-const SharedChat = createContext<AssistantChat | null>(null);
+/** `ChatSession`, received from who has already loaded the chat's code */
+type Session = ComponentType<ChatSessionProps>;
+type SharedChat = { linkId: string; store: ChatStore; start: (session: Session) => void };
 
-/** The chat the shell holds for a Link, so the popup and the dedicated page show the same reply as it streams. */
-export function useSharedAssistantChat(linkId: string) {
-    const chat = useContext(SharedChat);
-    return chat?.linkId === linkId ? chat : null;
+const SharedChatContext = createContext<SharedChat | null>(null);
+const emptyStore = createChatStore();
+
+/**
+ * The chat the shell holds for a Link, so the popup and the dedicated page show the same reply as it streams. The page
+ * brings `ChatSession` and starts the chat when nobody did yet. `held` is false where the shell has no chat for the Link.
+ */
+export function useSharedAssistantChat(linkId: string, session: Session): { held: boolean; chat: AssistantChat | null } {
+    const context = useContext(SharedChatContext);
+    const shared = context?.linkId === linkId ? context : null;
+    const chat = useStoredChat(shared?.store ?? emptyStore);
+    const start = shared?.start;
+    useEffect(() => start?.(session), [start, session]);
+    return { held: !!shared, chat };
 }
 
 function ChurchChat({
@@ -21,13 +36,27 @@ function ChurchChat({
     church: ShellChurch & { assistant: NonNullable<ShellChurch["assistant"]> };
     children: ReactNode;
 }) {
-    const { name } = church.assistant;
-    const chat = useAssistantChat(church.assistant);
+    const { linkId, name } = church.assistant;
+    // Nothing here listens to it: `Session` below would write it again on each change
+    const [store] = useState(createChatStore);
+    const [Session, setSession] = useState<Session | null>(null);
+    const start = useCallback((session: Session) => setSession(() => session), []);
+    const [request, setRequest] = useState<AssistantRequest | null>(null);
+    const shared = useMemo(() => ({ linkId, store, start }), [linkId, store, start]);
     return (
-        <SharedChat.Provider value={chat}>
+        <SharedChatContext.Provider value={shared}>
             {children}
-            <AssistantLauncher chat={chat} name={name} churchName={church.name} churchSlug={church.slug} />
-        </SharedChat.Provider>
+            <AssistantLauncher
+                store={store}
+                linkId={linkId}
+                name={name}
+                churchName={church.name}
+                churchSlug={church.slug}
+                onStart={start}
+                onRequest={setRequest}
+            />
+            {Session && <Session link={church.assistant} store={store} request={request} />}
+        </SharedChatContext.Provider>
     );
 }
 

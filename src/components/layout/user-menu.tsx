@@ -16,8 +16,10 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@/components/ui/sidebar";
 import { UserAvatar } from "@/components/user-avatar";
 import { NavigationLink } from "./link-pending";
-import { isLostRequest, signOut } from "@/lib/auth/client";
 import type { Role } from "@/lib/auth/permissions";
+
+/** Only signing out needs the authentication client, so the other visits do without it. */
+const loadAuthClient = () => import("@/lib/auth/client");
 
 export type SessionUser = { name: string; email: string; image?: string | null; role: Role };
 
@@ -61,7 +63,12 @@ export function UserMenu({ user }: { user: SessionUser }) {
                         <DropdownMenuItem render={<NavigationLink href="/settings" onNavigate={closeMenu} />}>
                             <SettingsIcon /> {t("settings")}
                         </DropdownMenuItem>
-                        <DropdownMenuItem onClick={confirmSignOut.show}>
+                        <DropdownMenuItem
+                            onClick={() => {
+                                confirmSignOut.show();
+                                // Meanwhile the person reads the question; if it fails, confirming loads it again and tells
+                                loadAuthClient().catch(() => undefined);
+                            }}>
                             <LogOutIcon /> {t("signOut")}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -73,6 +80,7 @@ export function UserMenu({ user }: { user: SessionUser }) {
                     description={t("signOutDescription")}
                     confirmLabel={t("signOut")}
                     onConfirm={async () => {
+                        const { isLostRequest, signOut } = await loadAuthClient();
                         const { error } = await signOut();
                         if (error) return { ok: false, error: errors(isLostRequest(error) ? "noConnection" : "internal") };
                         router.replace("/sign-in");

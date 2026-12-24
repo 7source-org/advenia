@@ -5,9 +5,10 @@ import { conflictSchema, myAssignmentSchema, publishBlockerSchema } from "@/feat
 import { serviceChurchParams, serviceSummarySchema } from "@/features/services/schemas";
 import { swapRequestDetailSchema } from "@/features/swaps/schemas";
 
+export * from "./constants";
+
 // Contract of the unified Church Home (`GET /api/v1/churches/{id}/home` and `/<church>`).
 
-export const HOME_ASSIGNMENTS_LIMIT = 20;
 export const HOME_SWAPS_LIMIT = 50;
 export const HOME_CHURCH_ATTENTION_LIMIT = 50;
 export const HOME_OPERATIONAL_DAYS = 28;

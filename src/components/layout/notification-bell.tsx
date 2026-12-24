@@ -12,7 +12,6 @@ import { buttonVariants } from "@/components/ui/button";
 import {
     type AssignmentChange,
     type NotificationKind,
-    type NotifiedSwap,
     assignmentRole,
     churchExportPath,
     isLeaderKind,
@@ -20,7 +19,8 @@ import {
     isSwapKind,
     leaderCount,
     myChurchPath,
-} from "@/features/notifications/schemas";
+} from "@/features/notifications/kinds";
+import type { NotifiedSwap } from "@/features/notifications/schemas";
 import {
     DropdownMenu,
     DropdownMenuContent,

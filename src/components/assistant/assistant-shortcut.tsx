@@ -2,6 +2,7 @@
 import { useTranslations } from "next-intl";
 import { SparklesIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { preloadChat } from "./load-chat";
 import type { AttachedContext } from "./use-assistant-chat";
 
 /** Opens the assistant about something on screen; the launcher of the page's Church answers it. */
@@ -19,6 +20,8 @@ export function AssistantShortcut({ name, context }: { name: string; context: At
             type="button"
             variant="outline"
             size="sm"
+            onPointerEnter={preloadChat}
+            onFocus={preloadChat}
             onClick={() => window.dispatchEvent(new CustomEvent<AssistantRequest>(assistantEvent, { detail: { context } }))}>
             <SparklesIcon aria-hidden="true" />
             {t("ask", { name })}

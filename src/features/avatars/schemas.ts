@@ -1,15 +1,9 @@
 import { z } from "zod";
+import { AVATAR_MAX_SIZE_MB } from "./constants";
 
 // Contract of the avatars feature (profile picture) — used by the service, the API routes, the UI and OpenAPI.
 
-/** Accepted formats. The type is detected from the file content, never trusted from the client. SVG is not
- * accepted: it can carry scripts. */
-export const AVATAR_TYPES = ["image/png", "image/jpeg", "image/webp"] as const;
-
-export type AvatarType = (typeof AVATAR_TYPES)[number];
-
-export const AVATAR_MAX_SIZE_MB = 2;
-export const AVATAR_MAX_BYTES = AVATAR_MAX_SIZE_MB * 1024 * 1024;
+export * from "./constants";
 
 export const avatarSchema = z
     .object({

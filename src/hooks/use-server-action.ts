@@ -5,8 +5,11 @@ import type { ActionResult } from "@/lib/action";
 
 type Refusal = Extract<ActionResult, { ok: false }>;
 
-/** What each browser says of a request that got no answer, or lost it halfway ("Connection closed." is React's). */
-const LOST = /fetch|network|load failed|connection/i;
+/**
+ * What each browser says of a request that got no answer, or lost it halfway ("Connection closed." is React's, "Failed to
+ * load chunk" is of code loaded on demand).
+ */
+const LOST = /fetch|network|load failed|load chunk|connection/i;
 
 /**
  * How the browser calls Server Actions. A call that never gets an answer becomes an ordinary refusal, with its text and a

@@ -5,92 +5,88 @@
     },
     "routes": {
         "/": {
-            "size": 370388
+            "size": 283166
         },
         "/[church]": {
-            "size": 429894
+            "size": 388875
         },
         "/[church]/[...missing]": {
-            "size": 374952,
-            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
+            "size": 284577
         },
         "/[church]/assistant": {
-            "size": 445609,
-            "reason": "Earlier changes added 5.0 KB. The next change passed the limit with 0.24 KB (closing the menu and the chat, texts of the shared primitives). A later change takes the assistant out of the shell."
+            "size": 415098
         },
         "/[church]/assistant/usage": {
-            "size": 371320
+            "size": 284980
         },
         "/[church]/audit-log": {
-            "size": 383551
+            "size": 296349
         },
         "/[church]/chat": {
-            "size": 371252
+            "size": 352146
         },
         "/[church]/delivery-log": {
-            "size": 397118
+            "size": 355957
         },
         "/[church]/knowledge": {
-            "size": 439798,
-            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
+            "size": 395412
         },
         "/[church]/ministries": {
-            "size": 391756
+            "size": 346733
         },
         "/[church]/ministries/[ministryId]": {
-            "size": 471294
+            "size": 433667
         },
         "/[church]/people": {
-            "size": 471457,
-            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
+            "size": 434819
         },
         "/[church]/people/[personId]/export": {
-            "size": 371511
+            "size": 284333
         },
         "/[church]/privacy": {
             "size": 249947
         },
         "/[church]/privacy-notice": {
-            "size": 547072
+            "size": 511384
         },
         "/[church]/reports": {
-            "size": 371428
+            "size": 284226
         },
         "/[church]/reports/frequency": {
-            "size": 385922
+            "size": 342076
         },
         "/[church]/reports/participation": {
-            "size": 385631
+            "size": 341797
         },
         "/[church]/reports/schedules": {
-            "size": 374944
+            "size": 291178
         },
         "/[church]/reports/swaps": {
-            "size": 386331
+            "size": 342493
         },
         "/[church]/schedules": {
-            "size": 388999
+            "size": 345786
         },
         "/[church]/schedules/[serviceId]": {
-            "size": 370930
+            "size": 284603
         },
         "/[church]/schedules/[serviceId]/[ministryId]": {
-            "size": 433030
+            "size": 389234
         },
         "/[church]/services": {
-            "size": 404429
+            "size": 361052
         },
         "/[church]/settings": {
-            "size": 476075
+            "size": 443484
         },
         "/[church]/swaps": {
-            "size": 389797
+            "size": 303195
         },
         "/[church]/webhooks": {
-            "size": 400230
+            "size": 353749
         },
         "/[church]/webhooks/[id]": {
-            "size": 384782
+            "size": 297640
         },
         "/_not-found": {
             "size": 220450
@@ -99,23 +95,22 @@
             "size": 222662
         },
         "/api-keys": {
-            "size": 411031
+            "size": 361596
         },
         "/audit-log": {
-            "size": 383009
+            "size": 295787
         },
         "/churches": {
-            "size": 440020
+            "size": 407370
         },
         "/churches/ai": {
-            "size": 408975,
-            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
+            "size": 364475
         },
         "/churches/ai/usage": {
-            "size": 370778
+            "size": 284418
         },
         "/churches/whatsapp-settings": {
-            "size": 400487
+            "size": 358483
         },
         "/consent-management/[token]": {
             "size": 297299
@@ -130,7 +125,7 @@
             "size": 322736
         },
         "/history": {
-            "size": 370388
+            "size": 284041
         },
         "/invitation/[token]": {
             "size": 357767
@@ -142,20 +137,19 @@
             "size": 303569
         },
         "/settings": {
-            "size": 467599
+            "size": 448407
         },
         "/settings/assistant": {
-            "size": 406442,
-            "reason": "Small steps of the frontend review, about 4 to 5 KB on every app route, passed the limit: about 1 KB of it for errors that keep the menu and links that show they are working. Later updates make them lighter."
+            "size": 374923
         },
         "/settings/churches": {
-            "size": 382582
+            "size": 295360
         },
         "/settings/churches/[churchId]": {
-            "size": 372940
+            "size": 288568
         },
         "/settings/export": {
-            "size": 370462
+            "size": 283240
         },
         "/sign-in": {
             "size": 323272
@@ -170,7 +164,7 @@
             "size": 273649
         },
         "/users": {
-            "size": 411383
+            "size": 362053
         },
         "/whatsapp-action/[token]": {
             "size": 253328

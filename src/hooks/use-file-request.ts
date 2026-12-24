@@ -1,6 +1,6 @@
 import { useTranslations } from "next-intl";
 import { useCallback } from "react";
-import { REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/schemas";
+import { REPORT_MEDIA_TYPES, type ReportFileFormat } from "@/features/reports/constants";
 
 /**
  * Asks a `/api/v1` route (with its query) for what it serves as a file, a Report unless told otherwise, the format by the `Accept` header: the same contract
