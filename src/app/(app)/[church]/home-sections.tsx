@@ -97,10 +97,9 @@ export async function PersonalSection({ context }: SectionProps) {
             <HomeAssignmentsList
                 churchId={church.id}
                 churchSlug={church.slug}
-                initialItems={personal.assignments.items.map(toAssignmentCardItem)}
-                initialTotal={personal.assignments.total}
+                items={personal.assignments.items.map(toAssignmentCardItem)}
+                total={personal.assignments.total}
                 pendingCount={personal.assignments.pendingCount}
-                initialHasMore={personal.assignments.hasMore}
             />
 
             <HomeSentSwaps

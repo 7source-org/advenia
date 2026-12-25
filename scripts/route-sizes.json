@@ -8,7 +8,8 @@
             "size": 290072
         },
         "/[church]": {
-            "size": 400836
+            "size": 406113,
+            "reason": "Home told section by section, each with its own error boundary (about 3 KB), and 'Load more' on the shared SWR pages, which read again what was added so that a late answer undoes nothing (about 2 KB)"
         },
         "/[church]/[...missing]": {
             "size": 290432
@@ -25,12 +26,11 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/chat": {
-            "size": 359201,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 364411,
+            "reason": "The shared pieces of the frontend review's tickets since SWR, a little at a time; the changes after which it passed the limit, change nothing on this route"
         },
         "/[church]/delivery-log": {
-            "size": 368224,
-            "reason": "The shared pieces of the frontend review's tickets since SWR, a little at a time; the change that passed the limit, changes nothing on this route"
+            "size": 368027
         },
         "/[church]/knowledge": {
             "size": 312847

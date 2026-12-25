@@ -18,7 +18,6 @@ export function AssignmentResponseActions({
     publishedAt,
     canConfirm,
     canDecline,
-    onResponded,
     describedBy,
 }: {
     churchId: string;
@@ -27,7 +26,6 @@ export function AssignmentResponseActions({
     publishedAt: string;
     canConfirm: boolean;
     canDecline: boolean;
-    onResponded?: () => void;
     /** Ids of what tells this Assignment from the others on screen */
     describedBy?: string;
 }) {
@@ -43,7 +41,6 @@ export function AssignmentResponseActions({
             const result = await call(respondToAssignmentAction, churchId, schedule, assignmentId, "confirm", publishedAt);
             if (result.ok) {
                 toast.success(t("assignmentConfirmedToast"));
-                onResponded?.();
             } else {
                 toastFailure(result);
             }
@@ -84,7 +81,6 @@ export function AssignmentResponseActions({
                             const result = await call(respondToAssignmentAction, churchId, schedule, assignmentId, "decline", publishedAt);
                             if (result.ok) {
                                 toast.success(t("assignmentDeclinedToast"));
-                                onResponded?.();
                             }
                             return result;
                         }}

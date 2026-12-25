@@ -101,7 +101,9 @@ describe("swapHistoryPdf", () => {
         // 2028-06-02T02:30Z in São Paulo
         expect(page).toContain("1 jun 2028, 11:30 p.m.");
         // The Services' dates, with the month in letters too
-        expect(page).toContain("10 jun 2028 09:00–11:00");
+        expect(page).toMatch(/10 jun 2028 9:00\sa\.m\. – 11:00\sa\.m\./);
+        expect(page).toMatch(/9:00\sa\.m\. – 11:00\sa\.m\. \(día siguiente\)/);
+        expect(page).not.toContain("09:00");
         expect(page).not.toMatch(/2028-06|\d\/06/);
         expect(page).not.toContain("Viagem");
     });
@@ -124,7 +126,7 @@ describe("schedulesPdf", () => {
             "Período: 1 de junho de 2028 a 30 de junho de 2028",
             "Ministérios: Música, Recepção (Excluído)",
             "Culto de Sábado",
-            "Sábado, 10 de junho de 2028 · 09:00–11:00",
+            "Sábado, 10 de junho de 2028 · 09:00 – 11:00",
             "Música",
             "Geral",
             "2 de 1 preenchidas · 1 acima da meta",
@@ -137,7 +139,7 @@ describe("schedulesPdf", () => {
             "Portão",
             "Aguardando consentimento Pendente",
             "Vigília (Cancelado)",
-            "Sexta-feira, 16 de junho de 2028 · 09:00–11:00 (dia seguinte)",
+            "Sexta-feira, 16 de junho de 2028 · 09:00 – 11:00 (dia seguinte)",
             "Página 1 de 1",
         ];
         for (const text of expected) expect(page).toContain(text);

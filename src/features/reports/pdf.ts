@@ -14,13 +14,17 @@ const CONTENT_WIDTH = PAGE_WIDTH - 2 * MARGIN;
 /** A cell's left and right padding: pdfmake adds it to the column widths */
 const CELL_PADDING = 4;
 
-/** A cell as the viewer reads it: numbers with their decimal separator, dates with the month in letters, a dash for no rate. */
+/** A cell as the viewer reads it: numbers with their decimal separator, dates with the month in letters, hours in their format, a dash for no rate. */
 function pdfText(cell: ReportCell, column: ReportColumn, labels: ReportLabels): string {
     if (cell === null) return column.type === "rate" ? labels.noRate : "";
     if (typeof cell === "number") return labels.number(cell);
     if (column.type === "date") return labels.date(cell);
     if (column.type === "dateTime") return labels.dateTime(cell);
-    if (column.type === "dateHours") return cell.replace(/^\d{4}-\d{2}-\d{2}/, labels.date);
+    if (column.type === "dateHours") {
+        return cell
+            .replace(/^\d{4}-\d{2}-\d{2}/, labels.date)
+            .replace(/(\d{2}:\d{2})–(\d{2}:\d{2})/, (_hours, start: string, end: string) => labels.printedHours(start, end));
+    }
     return cell;
 }
 

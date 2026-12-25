@@ -185,6 +185,7 @@ paths:
   `day`/`month` by hand, except a month alone (`{ month: "long", year: "numeric" }`).
     - An hour alone is `{ timeStyle: "short" }`. A Service's date and hours are what its Church announced, not an instant: format
       `localDate` with `formatLocalDate` (`src/components/format-local-date.ts`) and the hours with `formatServiceHours` or `announcedHour`, never `startsAt` in the reader's zone.
+      A spreadsheet (CSV, xlsx) is data: ISO dates and `HH:mm`.
     - A number people read goes through `format.number`, or `{count, number}` in a message (`{count}` alone prints `1234`).
 - Permissions: pages check `can(actor, "<permission>")` and call `notFound()` without it; client components receive
   booleans (`canManage`) from the page. The service checks again (`authorize`).
@@ -201,6 +202,8 @@ paths:
     - `LoadFailed`: it could not be read; it shows the refusal, with its remedy, and "Try again". No toast too. `onRetry` first moves the
       focus to the list's title or group, since the button goes away while the list is read; with `retrying` the button
       stays, busy, and what goes moves the focus.
+- A long list that is sent whole and does not page (`history/history-months.tsx`) skips the layout of what is off screen:
+  `content-visibility: auto` on each group, with an estimated `contain-intrinsic-size`. Searching in the page still finds it.
 - A list with its open record beside it (`swaps/swap-queue.tsx`): below `lg` only one of the two shows, chosen by the id in the
   address with classes, never by measuring the window. Without an id a wide screen may show the first record, without
   `aria-current`, which a phone would read too. What acts on the record takes its id as `key`.
@@ -244,6 +247,8 @@ paths:
   reads every page on screen, so keep it slow. `usePrivateCache` changes what was read, on screen or not: the chat's replies write there, and only the message log renders.
   `useExtendedRead`, beside `usePrivatePages`, is for a list whose first page is also written that way and that goes on with "Show
   more": the messages and the conversations.
+  `useNextPages`, in the same file, is for a list whose first page comes from the server: Home's Assignments. The page's own rows win over
+  the read ones, and what was added is read again each time the page renders.
   A preview the person approves, a file and an AI reply do not use it: reading again would change or repeat them.
 - Nothing typed is lost without asking "Discard the changes?".
     - A dialog with a form is `FormDialog` (`src/components/form-dialog.tsx`): opened by its `trigger` or by a parent's `open`, it mounts

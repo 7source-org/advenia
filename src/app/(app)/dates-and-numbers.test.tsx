@@ -5,10 +5,12 @@ import { FilterChips } from "@/components/filter-chips";
 import { AddressPager } from "@/components/pager";
 import type { Locale } from "@/i18n/config";
 import { renderWithIntl } from "@test/helpers/render";
+import { swapHistory } from "@test/helpers/report-fixtures";
 import { DeliveryLogTable } from "./[church]/delivery-log/delivery-log-table";
 import { FrequencyTable } from "./[church]/reports/frequency/frequency-table";
 import { ParticipationTable } from "./[church]/reports/participation/participation-table";
 import { ReportTotals } from "./[church]/reports/report-header";
+import { SwapHistoryTable } from "./[church]/reports/swaps/swap-history-table";
 import { useAssignmentLine } from "./[church]/swaps/swap-text";
 import { DeliveriesTable } from "./[church]/webhooks/[id]/deliveries-table";
 import { AuditLogTable } from "./audit-log/audit-log-table";
@@ -144,5 +146,17 @@ describe("a Service's announced date and hours", () => {
         renderWithIntl(<Line />, "en", timeZone);
 
         expect(screen.getByText("Sabbath morning · Apr 3, 2026 · 9:00 AM – 11:30 PM · Operator")).toBeVisible();
+    });
+
+    it.each([
+        ["en", /Jun 10, 2028 · 9:00\sAM – 11:00\sAM · General/, /9:00\sAM – 11:00\sAM \(next day\)/],
+        ["pt-BR", /10 de jun\. de 2028 · 09:00 – 11:00 · Geral/, /09:00 – 11:00 \(dia seguinte\)/],
+        ["es-419", /10 jun 2028 · 9:00\sa\.m\. – 11:00\sa\.m\. · General/, /9:00\sa\.m\. – 11:00\sa\.m\. \(día siguiente\)/],
+    ] as const)("follow the hour format of %s in the Swap history", (locale, hours, overnight) => {
+        renderWithIntl(<SwapHistoryTable rows={swapHistory.rows} sort="requestedAt:desc" timeZone="America/Sao_Paulo" />, locale);
+
+        const [, accepted, voided] = screen.getAllByRole("row");
+        expect(accepted).toHaveTextContent(hours);
+        expect(voided).toHaveTextContent(overnight);
     });
 });

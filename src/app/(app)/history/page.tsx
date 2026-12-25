@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { getFormatter, getTimeZone, getTranslations } from "next-intl/server";
+import { getFormatter, getTranslations } from "next-intl/server";
 import { FileDownload } from "@/components/file-download";
-import { Badge } from "@/components/ui/badge";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import type { AssignmentHistory, AssignmentHistoryEntry, AssignmentHistoryStatus } from "@/features/reports/schemas";
+import type { AssignmentHistory } from "@/features/reports/schemas";
 import { assignmentHistory } from "@/features/reports/service";
 import { ApiError } from "@/lib/api/errors";
 import { requireActor } from "@/lib/auth";
+import { HistoryMonths } from "./history-months";
 
 export async function generateMetadata(): Promise<Metadata> {
     const t = await getTranslations("History");
@@ -14,21 +14,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const COUNTS = ["served", "confirmedUpcoming", "pending", "declined"] as const;
-
-const statusVariant = (status: AssignmentHistoryStatus) =>
-    status === "served" || status === "confirmedUpcoming" ? "default" : status === "pending" ? "outline" : "secondary";
-
-const localDay = (localDate: string) => new Date(`${localDate}T00:00:00Z`);
-
-/** The entries by month of their Service, newest first (the service's order). */
-function byMonth(entries: AssignmentHistoryEntry[]) {
-    const months = new Map<string, AssignmentHistoryEntry[]>();
-    for (const entry of entries) {
-        const month = entry.service.localDate.slice(0, 7);
-        months.set(month, [...(months.get(month) ?? []), entry]);
-    }
-    return [...months.entries()];
-}
 
 /** The person's history, or the refusal of a request too many in a minute. */
 async function loadHistory(): Promise<{ history: AssignmentHistory; tooMany: false } | { history: null; tooMany: true }> {
@@ -42,22 +27,12 @@ async function loadHistory(): Promise<{ history: AssignmentHistory; tooMany: fal
 
 /** My history: the same service as `GET /api/v1/me/assignment-history`, one timeline across every Church. */
 export default async function HistoryPage() {
-    const t = await getTranslations("History");
-    const tReports = await getTranslations("Reports");
-    const tPositions = await getTranslations("Positions");
-    const format = await getFormatter();
-    const { history, tooMany } = await loadHistory();
-    const ownTimeZone = await getTimeZone();
-    /** When a Service is, in its own time zone, named when it is not the person's */
-    const whenOf = ({ service }: AssignmentHistoryEntry) => {
-        const when = t("when", {
-            date: format.dateTime(localDay(service.localDate), "text", { weekday: "long", year: undefined, timeZone: "UTC" }),
-            hours: service.endsNextDay
-                ? t("overnightHours", { start: service.startTime, end: service.endTime })
-                : t("hours", { start: service.startTime, end: service.endTime }),
-        });
-        return service.timeZone === ownTimeZone ? when : t("inTimeZone", { when, timeZone: service.timeZone });
-    };
+    const [t, tReports, format, { history, tooMany }] = await Promise.all([
+        getTranslations("History"),
+        getTranslations("Reports"),
+        getFormatter(),
+        loadHistory(),
+    ]);
 
     return (
         <>
@@ -83,36 +58,7 @@ export default async function HistoryPage() {
                         ))}
                     </dl>
                     {history.entries.length === 0 && <p className="text-sm text-muted-foreground">{t("empty")}</p>}
-                    {byMonth(history.entries).map(([month, entries]) => (
-                        <section key={month} aria-labelledby={`month-${month}`} className="flex flex-col gap-2">
-                            <h2 id={`month-${month}`} className="text-lg font-semibold capitalize">
-                                {format.dateTime(localDay(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" })}
-                            </h2>
-                            <ol className="flex flex-col gap-2">
-                                {entries.map((entry) => (
-                                    <li
-                                        key={entry.id}
-                                        className="flex flex-wrap items-start justify-between gap-2 rounded-lg border bg-card p-3 text-sm">
-                                        <div className="flex min-w-0 flex-col gap-0.5">
-                                            <span className="font-medium">{entry.service.name}</span>
-                                            <span className="text-muted-foreground">{whenOf(entry)}</span>
-                                            <span className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-                                                {t("where", {
-                                                    church: entry.church.name,
-                                                    ministry: entry.ministry.deleted
-                                                        ? tReports("deletedMinistry", { name: entry.ministry.name })
-                                                        : entry.ministry.name,
-                                                    position: entry.positionName ?? tPositions("implicit"),
-                                                })}
-                                                {entry.church.deactivated && <Badge variant="secondary">{t("deactivated")}</Badge>}
-                                            </span>
-                                        </div>
-                                        <Badge variant={statusVariant(entry.status)}>{t(`status.${entry.status}`)}</Badge>
-                                    </li>
-                                ))}
-                            </ol>
-                        </section>
-                    ))}
+                    <HistoryMonths entries={history.entries} />
                 </>
             )}
             <WelcomePhrase subject="administration" />

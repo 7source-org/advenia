@@ -22,7 +22,7 @@ import type {
 /**
  * How a column's cells are written: `text`; `number`; `rate`, a percentage with at most one decimal (`null` when
  * nobody was assigned); `date`, a local date `YYYY-MM-DD`; `dateTime`, a local date and time `YYYY-MM-DDTHH:mm`;
- * `dateHours`, a local date and then its hours as text.
+ * `dateHours`, a local date and then its hours, `YYYY-MM-DD HH:mm–HH:mm`, with "(next day)" after them when they pass midnight.
  */
 export type ReportColumnType = "text" | "number" | "rate" | "date" | "dateTime" | "dateHours";
 
@@ -318,7 +318,10 @@ function schedulesTable(report: SchedulesReport, labels: ReportLabels): ReportTa
 const boardOf = (report: SchedulesReport, labels: ReportLabels): BoardService[] =>
     report.services.map((service) => ({
         name: service.cancelled ? labels.withMarks(service.name, labels.cancelledService) : service.name,
-        when: labels.when(labels.weekdayDate(service.localDate), serviceHours(service, labels)),
+        when: labels.when(
+            labels.weekdayDate(service.localDate),
+            labels.printedHours(service.startTime, service.endTime, service.endsNextDay),
+        ),
         ministries: service.ministries.map((ministry) => ({
             name: ministryOf(ministry, labels),
             positions: ministry.positions.map((position) => ({

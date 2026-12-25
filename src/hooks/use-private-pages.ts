@@ -78,6 +78,47 @@ export function usePrivatePages<T>(
 }
 
 /**
+ * What comes after a first page that someone else reads: the page's own data, or `useExtendedRead` below. Reads nothing until
+ * `more`, then every page it added. `first` is what that page says of the list; `path(1)` is its own address.
+ */
+export function useNextPages<T>(
+    scope: ReadScope,
+    path: (page: number) => string,
+    first: { pageSize: number; total: number } | undefined,
+    { enabled = true, paused = false }: ReadOptions = {},
+) {
+    const start = path(1);
+    /** The list that was extended: another search, or another conversation, begins with its first page */
+    const [extended, setExtended] = useState<string | null>(null);
+    const [retrying, setRetrying] = useState(false);
+    const open = extended === start;
+    const rest = usePrivatePages<T>(scope, (page) => path(page + 1), { enabled: enabled && open, paused });
+    const complete = first && (rest.data ? rest.data.length + first.pageSize >= rest.total : first.total <= first.pageSize);
+    // The pages on screen are read again by themselves; only the one that was asked for is told about.
+    const waiting = open && (!rest.data || rest.adding);
+    const failed = waiting && (rest.denied || !!rest.error) && !retrying;
+    const { refresh, more: addPage } = rest;
+    const more = () => {
+        if (!open) setExtended(start);
+        else if (failed) {
+            setRetrying(true);
+            void refresh().finally(() => setRetrying(false));
+        } else if (!waiting) addPage();
+    };
+    return {
+        rows: open ? rest.data : undefined,
+        /** How many the whole list has, by the last read, once there are `rows` */
+        total: rest.total,
+        hasMore: !!first && !complete,
+        adding: waiting && !failed,
+        /** What `more` asked for could not be read, or was refused. A lost read is tried again by itself, or by `more`. */
+        failed,
+        refresh,
+        more,
+    };
+}
+
+/**
  * A list whose first page is also written here (`usePrivateCache`, at `path(1)`), and which `more` extends with the next
  * ones. While that page is `written`, it alone is not read: what is here is ahead of what the server has.
  */
@@ -86,38 +127,22 @@ export function useExtendedRead<T extends { id: string }>(
     path: (page: number) => string,
     { enabled = true, paused = false, written = false }: ReadOptions & { written?: boolean } = {},
 ) {
-    const start = path(1);
-    const first = usePrivateRead<FirstPage<T>>(scope, start, { enabled, paused: paused || written });
-    /** The list that was extended: another search, or another conversation, begins with its first page */
-    const [extended, setExtended] = useState<string | null>(null);
-    const open = extended === start;
-    const rest = usePrivatePages<T>(scope, (page) => path(page + 1), { enabled: enabled && open, paused });
-    const page = first.data?.pagination;
-    const { data, pagination } = first.data ?? {};
-    const complete = rest.data ? pagination && rest.data.length + pagination.pageSize >= rest.total : page && page.total <= page.pageSize;
-    // The pages on screen are read again by themselves; only the one that was asked for is told about.
-    const waiting = open && !first.denied && (!rest.data || rest.adding);
-    const failed = waiting && !!rest.error;
+    const first = usePrivateRead<FirstPage<T>>(scope, path(1), { enabled, paused: paused || written });
+    const next = useNextPages<T>(scope, path, first.data?.pagination, { enabled, paused });
     const { refresh: refreshFirst } = first;
-    const { refresh: refreshRest, more: addPage } = rest;
+    const { refresh: refreshRest } = next;
     const refresh = useCallback(() => Promise.all([refreshFirst(), refreshRest()]), [refreshFirst, refreshRest]);
-    const more = () => {
-        if (!open) setExtended(start);
-        else if (failed) void refreshRest();
-        else if (!waiting) addPage();
-    };
     return {
         /** The first page, and what `more` added after it; a row can be in both */
-        first: data,
-        rest: open ? rest.data : undefined,
-        hasMore: !!page && !complete,
-        adding: waiting && !failed,
-        /** What `more` asked for could not be read. It is tried again by itself, or by `more`. */
-        failed,
+        first: first.data?.data,
+        rest: next.rows,
+        hasMore: next.hasMore,
+        adding: !first.denied && next.adding,
+        failed: !first.denied && next.failed,
         denied: first.denied,
         error: first.error,
         isLoading: first.isLoading,
         refresh,
-        more,
+        more: next.more,
     };
 }

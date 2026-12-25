@@ -16,6 +16,7 @@ import { startFakeAI } from "../setup/fake-ai";
 import { expectWrapped, LONG_SENTENCE } from "../setup/long-text";
 import { startFakeDocs } from "../setup/fake-docs";
 import { version } from "../../../package.json";
+import { whileTableWaits } from "../setup/while-table-waits";
 import { publishAssignments } from "../setup/notifications";
 
 // One Instance AI configuration serves every test here: they run one after the other.
@@ -596,9 +597,16 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
 
         await test.step("a contextual shortcut sends what is on screen, checked by the server", async () => {
             const name = "Choir " + Date.now();
-            const ministry = await (await api.post(base + "/ministries", { data: { name } })).json();
-            await page.goto(`/${church.slug}/ministries/${ministry.id}`);
-            await page.getByRole("button", { name: "Ask Daniel" }).click();
+            expect((await api.post(base + "/ministries", { data: { name } })).status()).toBe(201);
+            await page.goto(`/${church.slug}/ministries`);
+            const shortcut = page.getByRole("button", { name: "Ask Daniel" });
+            // The page does not wait for what says whether the person may ask
+            await whileTableWaits("assistantInstance", async () => {
+                await page.getByRole("link", { name }).click();
+                await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
+                await expect(shortcut).toHaveCount(0);
+            });
+            await shortcut.click();
             await expect(popup.getByText("About this Ministry")).toBeVisible();
             await expect(composer).toBeFocused();
             ai.plays.push({ chunks: ["It meets on Fridays."] });

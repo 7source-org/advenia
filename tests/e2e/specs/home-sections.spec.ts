@@ -1,10 +1,10 @@
-import { execFile, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { type APIRequestContext, type Browser, expect, type Page, test } from "@playwright/test";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, createChurchRunBy, kenyaChurch, linkToChurch, unique } from "../setup/churches";
 import { newUserContext } from "../setup/users";
+import { whileTableWaits } from "../setup/while-table-waits";
 
 const script = (name: string, ...args: string[]) => ["--env-file-if-exists=.env", "--import", "tsx", `tests/e2e/setup/${name}.ts`, ...args];
 
@@ -53,18 +53,8 @@ const sectionsOf = (page: Page, church: { name: string }) => ({
     ministryAttention: page.getByRole("heading", { level: 2, name: "Ministry attention" }),
 });
 
-/** Runs `act` while the Ministry attention cannot be read, for two seconds at least. */
-async function whileMinistryAttentionWaits(act: () => Promise<void>) {
-    const holder = spawn(process.execPath, script("hold-unavailabilities"), { stdio: ["pipe", "pipe", "inherit"] });
-    const exited = once(holder, "exit");
-    try {
-        await once(holder.stdout, "data");
-        await act();
-    } finally {
-        holder.stdin.end();
-        await exited;
-    }
-}
+/** On Home only the Ministry attention reads the Unavailabilities. */
+const whileMinistryAttentionWaits = (act: () => Promise<void>) => whileTableWaits("unavailability", act);
 
 test("Home shows the header and the person's own part without waiting for the Ministry attention", async ({
     request,

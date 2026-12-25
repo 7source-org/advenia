@@ -1,4 +1,5 @@
 import { type APIRequestContext, type APIResponse, type Browser, expect, test } from "@playwright/test";
+import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
 import { withoutConnection } from "../setup/lost-connection";
 import { waitForEmail } from "../setup/mailpit";
@@ -438,9 +439,13 @@ test.describe("People (UI)", () => {
         await page.goto(`/${church.slug}/people`);
         const banner = page.getByRole("complementary", { name: "Read-only view" });
         await expect(page.getByRole("button", { name: "Register person" })).toHaveCount(0);
-        await banner.getByRole("button", { name: "Name myself administrator" }).click();
+        const nameMyself = banner.getByRole("button", { name: "Name myself administrator" });
+        expect((await nameMyself.boundingBox())!.height).toBeGreaterThanOrEqual(24);
+        await expectAccessible(page, { label: "the read-only banner", colorSchemes: ["light", "dark"] });
+        await nameMyself.click();
         await expect(page.getByText("You're now one of this Church's administrators")).toBeVisible();
         await expect(banner).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
         await expect(page.getByRole("button", { name: "Register person" })).toBeVisible();
 
         const audit = await administrator.context.newPage();

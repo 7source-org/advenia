@@ -3,6 +3,8 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { formatLocalDate } from "@/components/format-local-date";
+import { formatServiceHours } from "@/components/format-service-hours";
 import { Badge } from "@/components/ui/badge";
 import {
     SWAP_HISTORY_SORT_FIELDS,
@@ -36,20 +38,17 @@ function PartyCell({ party }: { party: ReportParty }) {
 function AssignmentCell({ assignment }: { assignment: SwapHistoryAssignment | null }) {
     const t = useTranslations("Reports.swaps");
     const tPositions = useTranslations("Positions");
-    const tHistory = useTranslations("History");
+    const services = useTranslations("Services");
     const format = useFormatter();
     if (!assignment) return <span className="text-muted-foreground">{t("handoverOnly")}</span>;
     const { service } = assignment;
-    const date = format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "table", { timeZone: "UTC" });
     return (
         <span className="flex flex-col">
             <span>{service.name}</span>
             <span className="text-xs text-muted-foreground">
                 {t("assignment", {
-                    date,
-                    hours: service.endsNextDay
-                        ? tHistory("overnightHours", { start: service.startTime, end: service.endTime })
-                        : tHistory("hours", { start: service.startTime, end: service.endTime }),
+                    date: formatLocalDate(format, service.localDate, "table"),
+                    hours: formatServiceHours(format, services, service),
                     position: assignment.positionName ?? tPositions("implicit"),
                 })}
             </span>

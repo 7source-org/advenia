@@ -1,4 +1,5 @@
 import { createTranslator } from "next-intl";
+import { formatServiceHours } from "@/components/format-service-hours";
 import type { Locale } from "@/i18n/config";
 import { fullDate } from "@/i18n/full-date";
 import { formatterFor } from "@/i18n/formats";
@@ -11,6 +12,7 @@ import type { AssignmentHistoryStatus, ReportKind, ScheduledAssignment, Schedule
  */
 export async function reportLabels(locale: Locale) {
     const t = createTranslator({ locale, messages: await messagesFor(locale) });
+    const services = createTranslator({ locale, messages: await messagesFor(locale), namespace: "Services" });
     // Local dates and times carry no zone: written at their wall time. The full year, since a printed or forwarded file
     // may be read years later.
     const format = formatterFor(locale, "UTC");
@@ -55,8 +57,12 @@ export async function reportLabels(locale: Locale) {
         swapOutcome: (outcome: SwapHistoryRow["outcome"]) => t(`Swaps.status.${outcome}`),
         voidReason: (reason: NonNullable<SwapHistoryRow["voidReason"]>) => t(`Swaps.voidReason.${reason}`),
         deactivatedChurch: (name: string) => t("History.deactivatedChurch", { name }),
+        /** A Service's hours as data, for a spreadsheet: "19:30–21:00" in every language */
         hours: (start: string, end: string, nextDay: boolean) =>
             nextDay ? t("History.overnightHours", { start, end }) : t("History.hours", { start, end }),
+        /** A Service's hours as the viewer's language writes them, for print: "7:30 PM – 9:00 PM" */
+        printedHours: (startTime: string, endTime: string, endsNextDay = false) =>
+            formatServiceHours(format, services, { startTime, endTime, endsNextDay }),
         serviceWhen: (date: string, hours: string) => t("Reports.serviceWhen", { date, hours }),
         historyStatus: (status: AssignmentHistoryStatus) => t(`History.status.${status}`),
         when: (date: string, hours: string) => t("History.when", { date, hours }),

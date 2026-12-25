@@ -229,7 +229,7 @@ test("an administrator opens Schedules per period and reads its PDF in the page,
         await page.goto(`/${church.slug}/reports/schedules?${november}`);
         const viewer = page.getByRole("region", { name: "Report pages" });
         const canvas = viewer.locator("canvas");
-        await expect(viewer).toContainText("Saturday, November 4, 2028 · 09:00–10:30");
+        await expect(viewer).toContainText(/Saturday, November 4, 2028 · 9:00\sAM – 10:30\sAM/);
         await expect(viewer).toContainText(/Amara Okafor\s+Pending/);
         await expect(viewer).toContainText(/Bongani Dlamini\s+Pending/);
         await expect.poll(() => isDrawn(canvas)).toBe(true);
@@ -813,6 +813,7 @@ test("an administrator opens the Swap history, narrows it by outcome, sorts it a
         await expect(rows.nth(2)).toContainText("Refused");
         await expect(rows.nth(2)).toContainText("Amara Okafor");
         await expect(rows.nth(2)).toContainText("Family trip");
+        await expect(rows.nth(2)).toContainText(/Nov 4, 2028 · 9:00\sAM – 10:30\sAM/);
 
         // Sorting goes through the address
         await table.getByRole("button", { name: "Requested at" }).click();
@@ -1012,8 +1013,20 @@ test("a person opens My history from the user menu, sees their timeline by month
         await expect(december.getByRole("listitem")).toHaveCount(1);
         await expect(december).toContainText(second.church.name);
         await expect(december).toContainText("Pending");
+        await expect(december).toContainText(/9:00\sAM – 10:30\sAM/);
         await expect(page.getByRole("region", { name: "November 2028" }).getByRole("listitem")).toHaveCount(2);
         await expectAccessible(page, { label: "My history with entries", colorSchemes: ["light", "dark"] });
+
+        // On a short screen the oldest month is not laid out, and searching in the page finds it and brings it there
+        await page.setViewportSize({ width: 390, height: 200 });
+        await page.reload();
+        const oldest = page.getByText("Sabbath 2028-11-04");
+        const laidOut = () => oldest.evaluate((element) => element.checkVisibility({ contentVisibilityAuto: true }));
+        await expect(oldest).toHaveCount(1);
+        expect(await laidOut()).toBe(false);
+        expect(await page.evaluate(() => (window as unknown as { find: (text: string) => boolean }).find("Sabbath 2028-11-04"))).toBe(true);
+        await expect(oldest).toBeInViewport();
+        expect(await laidOut()).toBe(true);
 
         const downloading = page.waitForEvent("download");
         await page.getByRole("button", { name: "Download CSV" }).click();
