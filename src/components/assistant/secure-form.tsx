@@ -3,10 +3,11 @@
 import * as React from "react";
 import { useTranslations } from "next-intl";
 import { ExportPasswordField } from "@/components/export-password-field";
+import { FormDialog, useDialogForm } from "@/components/form-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { exportPasswordFormSchema } from "@/features/church-transfer/schemas";
@@ -20,19 +21,37 @@ import type { ChatConfirmations } from "./use-confirmations";
  * Its code arrives when it is asked for (`assistant-confirmation.tsx`): few people ever open it.
  */
 export function SecureForm({
-    confirmation,
     opener,
-    approve,
     onClose,
     next,
-}: {
-    confirmation: Confirmation;
+    ...props
+}: Omit<SecretFieldsProps, "form"> & {
     opener: React.RefObject<HTMLButtonElement | null>;
-    approve: ChatConfirmations["actions"]["approveSecurely"];
     onClose: () => void;
     /** What takes the focus when the form goes away with its button */
     next: () => HTMLElement | null | undefined;
 }) {
+    // Out here, not beside the form: on leaving, the dialog takes its content off the page before the form's own clean-up runs
+    const form = React.useRef<HTMLFormElement>(null);
+    useFocusWhenGone(form, next);
+    return (
+        <FormDialog
+            open
+            onOpenChange={(open) => !open && onClose()}
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
+            finalFocus={() => opener.current ?? false}>
+            <SecretFields {...props} form={form} />
+        </FormDialog>
+    );
+}
+
+type SecretFieldsProps = {
+    confirmation: Confirmation;
+    approve: ChatConfirmations["actions"]["approveSecurely"];
+    form: React.RefObject<HTMLFormElement | null>;
+};
+
+function SecretFields({ confirmation, approve, form }: SecretFieldsProps) {
     const t = useTranslations("AssistantConfirmations");
     const exportText = useTranslations("ChurchExport");
     const validation = useTranslations("Validation");
@@ -41,10 +60,10 @@ export function SecureForm({
     const exporting = confirmation.operation === "export_church";
     const [acknowledged, setAcknowledged] = React.useState(false);
     const [busy, setBusy] = React.useState(false);
+    const [typed, setTyped] = React.useState(false);
+    useDialogForm({ dirty: typed || acknowledged, saving: busy });
     /** What is wrong in each field, once it was sent */
     const [errors, setErrors] = React.useState<Record<string, string> | null>(null);
-    const form = React.useRef<HTMLFormElement>(null);
-    useFocusWhenGone(form, next);
 
     function check(values: FormData) {
         const found: Record<string, string> = {};
@@ -68,68 +87,68 @@ export function SecureForm({
         setBusy(false);
     }
     return (
-        <Dialog open onOpenChange={(open) => !open && !busy && onClose()}>
-            <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md" finalFocus={() => opener.current ?? false}>
-                <form
-                    ref={form}
-                    method="post"
-                    noValidate
-                    className="flex flex-col gap-4"
-                    onChange={(event) => errors && check(new FormData(event.currentTarget))}
-                    onSubmit={submit}>
-                    <DialogHeader>
-                        <DialogTitle>{t("secureTitle")}</DialogTitle>
-                        <DialogDescription>{t("secureDescription")}</DialogDescription>
-                    </DialogHeader>
-                    <div className="flex flex-col gap-1 rounded-lg border p-3 text-sm">
-                        <p className="font-medium">{confirmation.title}</p>
-                        {confirmation.lines.map((line, index) => (
-                            <p key={index} className="text-xs text-muted-foreground">
-                                {line}
-                            </p>
-                        ))}
-                    </div>
-                    {exporting && (
-                        <Field orientation="horizontal">
-                            <Checkbox id={id} aria-labelledby={id + "-label"} checked={acknowledged} onCheckedChange={setAcknowledged} />
-                            <FieldLabel id={id + "-label"} htmlFor={id}>
-                                {exportText("acknowledgement")}
-                            </FieldLabel>
-                        </Field>
-                    )}
-                    {secrets.includes("password") && (
-                        <>
-                            <p className="rounded-lg border bg-muted/40 p-3 text-sm">{exportText("passwordWarning")}</p>
-                            {(["password", "confirmPassword"] as const).map((name) => (
-                                <ExportPasswordField key={name} name={name} id={`${id}-${name}`} readOnly={busy} error={errors?.[name]} />
-                            ))}
-                        </>
-                    )}
-                    {secrets.includes("confirmation") && (
-                        <Field data-invalid={!!errors?.confirmation}>
-                            <FieldLabel htmlFor={`${id}-confirmation`}>{t("secret.confirmation")}</FieldLabel>
-                            <Input
-                                id={`${id}-confirmation`}
-                                name="confirmation"
-                                autoComplete="off"
-                                spellCheck={false}
-                                maxLength={200}
-                                readOnly={busy}
-                                aria-invalid={!!errors?.confirmation}
-                            />
-                            {errors?.confirmation && <FieldError>{errors.confirmation}</FieldError>}
-                        </Field>
-                    )}
-                    <DialogFooter>
-                        <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
-                            {t("cancel")}
-                        </Button>
-                        <PendingButton type="submit" pending={busy} disabled={exporting && !acknowledged}>
-                            {t("confirm")}
-                        </PendingButton>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <form
+            ref={form}
+            method="post"
+            noValidate
+            className="flex flex-col gap-4"
+            onChange={(event) => {
+                const values = new FormData(event.currentTarget);
+                setTyped(secrets.some((name) => values.get(name)));
+                if (errors) check(values);
+            }}
+            onSubmit={submit}>
+            <DialogHeader>
+                <DialogTitle>{t("secureTitle")}</DialogTitle>
+                <DialogDescription>{t("secureDescription")}</DialogDescription>
+            </DialogHeader>
+            <div className="flex flex-col gap-1 rounded-lg border p-3 text-sm">
+                <p className="font-medium">{confirmation.title}</p>
+                {confirmation.lines.map((line, index) => (
+                    <p key={index} className="text-xs text-muted-foreground">
+                        {line}
+                    </p>
+                ))}
+            </div>
+            {exporting && (
+                <Field orientation="horizontal">
+                    <Checkbox id={id} aria-labelledby={id + "-label"} checked={acknowledged} onCheckedChange={setAcknowledged} />
+                    <FieldLabel id={id + "-label"} htmlFor={id}>
+                        {exportText("acknowledgement")}
+                    </FieldLabel>
+                </Field>
+            )}
+            {secrets.includes("password") && (
+                <>
+                    <p className="rounded-lg border bg-muted/40 p-3 text-sm">{exportText("passwordWarning")}</p>
+                    {(["password", "confirmPassword"] as const).map((name) => (
+                        <ExportPasswordField key={name} name={name} id={`${id}-${name}`} readOnly={busy} error={errors?.[name]} />
+                    ))}
+                </>
+            )}
+            {secrets.includes("confirmation") && (
+                <Field data-invalid={!!errors?.confirmation}>
+                    <FieldLabel htmlFor={`${id}-confirmation`}>{t("secret.confirmation")}</FieldLabel>
+                    <Input
+                        id={`${id}-confirmation`}
+                        name="confirmation"
+                        autoComplete="off"
+                        spellCheck={false}
+                        maxLength={200}
+                        readOnly={busy}
+                        aria-invalid={!!errors?.confirmation}
+                    />
+                    {errors?.confirmation && <FieldError>{errors.confirmation}</FieldError>}
+                </Field>
+            )}
+            <DialogFooter>
+                <DialogClose disabled={busy} render={<Button type="button" variant="outline" />}>
+                    {t("cancel")}
+                </DialogClose>
+                <PendingButton type="submit" pending={busy} disabled={exporting && !acknowledged}>
+                    {t("confirm")}
+                </PendingButton>
+            </DialogFooter>
+        </form>
     );
 }

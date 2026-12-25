@@ -139,6 +139,7 @@
             "UPLOAD_FAILED": "O envio falhou. Tente novamente.",
             "UPLOAD_NOT_FOUND": "Envio não encontrado",
             "UPLOAD_NOT_CLAIMABLE": "Este arquivo não pode ser usado — envie-o novamente",
+            "UPLOAD_CANCELLED": "O envio foi cancelado",
             "CHURCH_NOT_FOUND": "Igreja não encontrada",
             "CHURCH_SLUG_TAKEN": "Outra igreja já usa este endereço, escolha outro",
             "CHURCH_SLUG_INVALID": "Use de 3 a 63 letras minúsculas, números e hífens simples no endereço",
@@ -1150,6 +1151,7 @@
     },
     "FileUpload": {
         "choose": "Escolher arquivo",
+        "cancel": "Cancelar envio",
         "uploading": "Enviando... {percent}%",
         "progress": "Progresso do envio",
         "failed": "O envio falhou. Tente novamente."

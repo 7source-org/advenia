@@ -50,6 +50,9 @@ export function ServingList({
     const [edited, setEdited] = useState<EditedPerson | null>(null);
     const [editing, setEditing] = useState(false);
 
+    /** As the page has them now, for "Load the current version"; the dialog keeps them as they were when it opened */
+    const now = rows.find(({ id }) => id === edited?.id);
+
     async function remove({ id, name }: { id: string; name: string }) {
         const result = await call(removeMinistryPersonAction, churchId, ministryId, id);
         if (result.ok) toast.success(t("personRemoved", { name, ministry: ministryName }));
@@ -107,7 +110,7 @@ export function ServingList({
                     churchId={churchId}
                     ministryId={ministryId}
                     ministryName={ministryName}
-                    person={edited}
+                    person={now?.version ? { ...now, version: now.version } : edited}
                     positions={positions}
                 />
             )}

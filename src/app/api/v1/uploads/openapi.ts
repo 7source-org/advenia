@@ -24,7 +24,7 @@ a signed-in session, up to CHURCH_IMPORT_MAX_FILE_SIZE_MB. \`Idempotency-Key\` i
     },
     responses: {
         201: json("Stored upload", uploadSchema),
-        400: error("Empty body (FILE_REQUIRED) or invalid file name"),
+        400: error("Empty body (FILE_REQUIRED), a request cancelled halfway (UPLOAD_CANCELLED: nothing is kept) or invalid file name"),
         401: error("Missing or invalid credentials"),
         403: error("`purpose=churchImport` by anyone but the Instance administrator, or with an API key (SESSION_REQUIRED)"),
         413: error("File larger than STORAGE_MAX_FILE_SIZE_MB, or CHURCH_IMPORT_MAX_FILE_SIZE_MB for a Church import (FILE_TOO_LARGE)"),

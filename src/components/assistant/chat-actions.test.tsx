@@ -10,6 +10,7 @@ import { AssistantWorkspace } from "./assistant-workspace";
 import type { ChatMessage, Confirmation, Conversation } from "./chat-api";
 import { useAssistantChat } from "./use-assistant-chat";
 
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 const at = "2028-12-09T10:00:00.000Z";

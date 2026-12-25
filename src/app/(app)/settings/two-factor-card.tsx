@@ -7,13 +7,12 @@ import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
-import { ActionFailure } from "@/components/action-failure";
+import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
-import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,10 +26,7 @@ import { applyRefusal, failureOf } from "@/lib/form-refusal";
 type Purpose = "enable" | "disable" | "backup-codes";
 
 type Step =
-    | { name: "idle" }
-    | { name: "password"; purpose: Purpose }
-    | { name: "scan"; totpURI: string; backupCodes: string[] }
-    | { name: "backup-codes"; backupCodes: string[] };
+    { name: "password" } | { name: "scan"; totpURI: string; backupCodes: string[] } | { name: "backup-codes"; backupCodes: string[] };
 
 const loadQrCode = () => import("react-qr-code");
 
@@ -39,20 +35,12 @@ const secretOf = (totpURI: string) => new URL(totpURI).searchParams.get("secret"
 
 export function TwoFactorCard({ enabled }: { enabled: boolean }) {
     const t = useTranslations("Settings");
-    const router = useRouter();
-    const [step, setStep] = useState<Step>({ name: "idle" });
-    /** A step is asking the server: the dialog can't be closed meanwhile */
-    const [pending, setPending] = useState(false);
-    const close = () => setStep({ name: "idle" });
-
-    function accepted(purpose: Purpose, data: { totpURI?: string; backupCodes?: string[] }) {
-        if (purpose === "disable") {
-            toast.success(t("twoFactorDisabled"));
-            close();
-            return router.refresh();
-        }
-        const backupCodes = data.backupCodes ?? [];
-        setStep(data.totpURI ? { name: "scan", totpURI: data.totpURI, backupCodes } : { name: "backup-codes", backupCodes });
+    const [open, setOpen] = useState(false);
+    /** Kept while the dialog closes */
+    const [purpose, setPurpose] = useState<Purpose>("enable");
+    function start(next: Purpose) {
+        setPurpose(next);
+        setOpen(true);
     }
 
     return (
@@ -67,89 +55,99 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
             <CardContent className="flex flex-wrap gap-2">
                 {enabled ? (
                     <>
-                        <Button variant="outline" onClick={() => setStep({ name: "password", purpose: "backup-codes" })}>
+                        <Button variant="outline" onClick={() => start("backup-codes")}>
                             {t("newBackupCodes")}
                         </Button>
-                        <Button variant="outline" onClick={() => setStep({ name: "password", purpose: "disable" })}>
+                        <Button variant="outline" onClick={() => start("disable")}>
                             {t("disableTwoFactor")}
                         </Button>
                     </>
                 ) : (
-                    <Button {...preloadOnApproach(loadQrCode)} onClick={() => setStep({ name: "password", purpose: "enable" })}>
+                    <Button {...preloadOnApproach(loadQrCode)} onClick={() => start("enable")}>
                         {t("enableTwoFactor")}
                     </Button>
                 )}
             </CardContent>
-
-            <Dialog open={step.name !== "idle"} onOpenChange={(open) => !open && !pending && close()}>
-                <DialogContent>
-                    {step.name === "password" && (
-                        <PasswordStep purpose={step.purpose} onPending={setPending} onAccepted={(data) => accepted(step.purpose, data)} />
-                    )}
-
-                    {step.name === "scan" && (
-                        <CodeStep
-                            totpURI={step.totpURI}
-                            onPending={setPending}
-                            onAccepted={() => {
-                                toast.success(t("twoFactorEnabled"));
-                                setStep({ name: "backup-codes", backupCodes: step.backupCodes });
-                                router.refresh();
-                            }}
-                        />
-                    )}
-
-                    {step.name === "backup-codes" && (
-                        <>
-                            <DialogHeader>
-                                <DialogTitle>{t("backupCodesTitle")}</DialogTitle>
-                                <DialogDescription>{t("backupCodesDescription")}</DialogDescription>
-                            </DialogHeader>
-                            <ul
-                                aria-label={t("backupCodesTitle")}
-                                className="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
-                                {step.backupCodes.map((backupCode) => (
-                                    <li key={backupCode}>{backupCode}</li>
-                                ))}
-                            </ul>
-                            <DialogFooter>
-                                <Button
-                                    variant="outline"
-                                    onClick={async () => {
-                                        await navigator.clipboard.writeText(step.backupCodes.join("\n"));
-                                        toast.success(t("copied"));
-                                    }}>
-                                    {t("copy")}
-                                </Button>
-                                <Button onClick={close}>{t("done")}</Button>
-                            </DialogFooter>
-                        </>
-                    )}
-                </DialogContent>
-            </Dialog>
+            <FormDialog open={open} onOpenChange={setOpen}>
+                <TwoFactorSteps purpose={purpose} onClose={() => setOpen(false)} />
+            </FormDialog>
         </Card>
     );
 }
 
-type StepProps<Answer> = { onPending: (pending: boolean) => void; onAccepted: (answer: Answer) => void };
+/** The password, then what the purpose asks for: each opening starts again. */
+function TwoFactorSteps({ purpose, onClose }: { purpose: Purpose; onClose: () => void }) {
+    const t = useTranslations("Settings");
+    const router = useRouter();
+    const [step, setStep] = useState<Step>({ name: "password" });
+
+    function accepted(data: { totpURI?: string; backupCodes?: string[] }) {
+        if (purpose === "disable") {
+            toast.success(t("twoFactorDisabled"));
+            onClose();
+            return router.refresh();
+        }
+        const backupCodes = data.backupCodes ?? [];
+        setStep(data.totpURI ? { name: "scan", totpURI: data.totpURI, backupCodes } : { name: "backup-codes", backupCodes });
+    }
+
+    if (step.name === "password") return <PasswordStep purpose={purpose} onAccepted={accepted} />;
+    if (step.name === "scan") {
+        return (
+            <CodeStep
+                totpURI={step.totpURI}
+                onAccepted={() => {
+                    toast.success(t("twoFactorEnabled"));
+                    setStep({ name: "backup-codes", backupCodes: step.backupCodes });
+                    router.refresh();
+                }}
+            />
+        );
+    }
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>{t("backupCodesTitle")}</DialogTitle>
+                <DialogDescription>{t("backupCodesDescription")}</DialogDescription>
+            </DialogHeader>
+            <ul aria-label={t("backupCodesTitle")} className="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
+                {step.backupCodes.map((backupCode) => (
+                    <li key={backupCode}>{backupCode}</li>
+                ))}
+            </ul>
+            <DialogFooter>
+                <Button
+                    variant="outline"
+                    onClick={async () => {
+                        await navigator.clipboard.writeText(step.backupCodes.join("\n"));
+                        toast.success(t("copied"));
+                    }}>
+                    {t("copy")}
+                </Button>
+                <DialogClose render={<Button />}>{t("done")}</DialogClose>
+            </DialogFooter>
+        </>
+    );
+}
+
+type StepProps<Answer> = { onAccepted: (answer: Answer) => void };
 
 /** The password, asked again before every change; it stays typed after a refusal. */
-function PasswordStep({ purpose, onPending, onAccepted }: StepProps<{ totpURI?: string; backupCodes?: string[] }> & { purpose: Purpose }) {
+function PasswordStep({ purpose, onAccepted }: StepProps<{ totpURI?: string; backupCodes?: string[] }> & { purpose: Purpose }) {
     const t = useTranslations("Settings");
     const tValidation = useTranslations("Validation");
     const authRefusal = useAuthRefusal();
     const schema = useMemo(() => z.object({ password: z.string().min(1, tValidation("passwordRequired")) }), [tValidation]);
     const form = useForm({ resolver: zodResolver(schema), defaultValues: { password: "" } });
+    useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(input: { password: string }) {
-        onPending(true);
         const { data, error } =
             purpose === "enable"
                 ? await authClient.twoFactor.enable(input)
                 : purpose === "disable"
                   ? await authClient.twoFactor.disable(input)
                   : await authClient.twoFactor.generateBackupCodes(input);
-        onPending(false);
         if (error) return applyRefusal(form, authRefusal(error), { INVALID_PASSWORD: "password" });
         // Better Auth's type is the union of what the three calls answer
         onAccepted(data as { totpURI?: string; backupCodes?: string[] });
@@ -179,28 +177,22 @@ function PasswordStep({ purpose, onPending, onAccepted }: StepProps<{ totpURI?: 
                     </Field>
                 )}
             />
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
-                    {t("proceed")}
-                </PendingButton>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("proceed")} failure={failureOf(form)} />
         </form>
     );
 }
 
 /** Enabling only completes after a first valid code: proof that the app was set up correctly. */
-function CodeStep({ totpURI, onPending, onAccepted }: StepProps<void> & { totpURI: string }) {
+function CodeStep({ totpURI, onAccepted }: StepProps<void> & { totpURI: string }) {
     const t = useTranslations("Settings");
     const tValidation = useTranslations("Validation");
     const authRefusal = useAuthRefusal();
     const schema = useMemo(() => z.object({ code: z.string().trim().min(1, tValidation("required")) }), [tValidation]);
     const form = useForm({ resolver: zodResolver(schema), defaultValues: { code: "" } });
+    useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(input: { code: string }) {
-        onPending(true);
         const { error } = await authClient.twoFactor.verifyTotp(input);
-        onPending(false);
         if (error) return applyRefusal(form, authRefusal(error), { INVALID_CODE: "code" });
         onAccepted();
     }
@@ -244,12 +236,7 @@ function CodeStep({ totpURI, onPending, onAccepted }: StepProps<void> & { totpUR
                     )}
                 />
             </FieldGroup>
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
-                    {t("activate")}
-                </PendingButton>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("activate")} failure={failureOf(form)} />
         </form>
     );
 }

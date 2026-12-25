@@ -14,9 +14,10 @@ import { ServingList } from "./serving-list";
 import "./person-positions-form";
 import "./position-form";
 
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", async (original) => ({
     ...(await original<object>()),
-    useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+    useRouter: () => ({ push: vi.fn(), refresh }),
     usePathname: () => "/central/ministries/m1",
     useSearchParams: () => new URLSearchParams(),
 }));
@@ -131,6 +132,25 @@ it("edits each person's own Positions in the one dialog, with the version it ope
     await user.click(within(next).getByRole("button", { name: "Save Positions" }));
     await waitFor(() =>
         expect(updateMinistryPersonPositionsAction).toHaveBeenLastCalledWith("c1", "m1", "Bia", { allPositions: true }, "b1"),
+    );
+});
+
+it("keeps the Positions chosen when someone else saved first, and loads theirs from the page after asking", async () => {
+    vi.mocked(updateMinistryPersonPositionsAction).mockResolvedValue({ ok: false, code: "STALE_RESOURCE", error: "Changed" });
+    const user = userEvent.setup();
+    const { rerender } = render(list(serving("Ana", { allPositions: false, positions: [piano], version: "a1" })));
+    refresh.mockImplementation(() => rerender(list(serving("Ana", { version: "a2" }))));
+
+    await user.click(button("Edit Positions for Ana"));
+    await user.click(await screen.findByRole("checkbox", { name: "Voice" }));
+    await user.click(button("Save Positions"));
+    await user.click(await screen.findByRole("button", { name: "Load the current version" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.getByRole("radio", { name: /Any Position/ })).toBeChecked());
+
+    await user.click(button("Save Positions"));
+    await waitFor(() =>
+        expect(updateMinistryPersonPositionsAction).toHaveBeenLastCalledWith("c1", "m1", "Ana", { allPositions: true }, "a2"),
     );
 });
 

@@ -676,6 +676,20 @@ describe("Forms submitted by JavaScript", () => {
         const keyed = filesUnder("src", /\.tsx$/).filter((file) => /\bkey=\{[^}]*(?:updatedAt|[vV]ersion\b)/.test(read(file)));
         expect(keyed.sort()).toEqual(Object.keys(KEYED_BY_VERSION).sort());
     });
+
+    /** Not `FormDialog`, each with why nothing typed is lost with it */
+    const FORMS_IN_PLAIN_DIALOGS: Record<string, string> = {
+        "src/app/(app)/[church]/schedules/staffing-controls.tsx": "a search, which never asks",
+        "src/components/rich-text-editor.tsx": "one address for the text of the page's form, which asks",
+        "src/components/typed-confirm-dialog.tsx": "a confirmation: only the name to type",
+    };
+
+    it("a dialog with a form is a FormDialog, which asks before discarding and does not close while it saves", () => {
+        const plain = filesUnder("src", /\.tsx$/).filter(
+            (file) => file !== "src/components/form-dialog.tsx" && /<DialogContent\b/.test(read(file)) && /<form\b/.test(read(file)),
+        );
+        expect(plain.sort()).toEqual(Object.keys(FORMS_IN_PLAIN_DIALOGS).sort());
+    });
 });
 
 describe("Welcome phrases", () => {

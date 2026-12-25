@@ -1,15 +1,14 @@
 "use client";
 
-import { zodResolver } from "@hookform/resolvers/zod";
 import { MoreHorizontalIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useState } from "react";
-import { FormProvider, useForm } from "react-hook-form";
+import { useState } from "react";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { PendingButton } from "@/components/pending-button";
+import { FormDialog } from "@/components/form-dialog";
+import { FormSkeleton } from "@/components/form-skeleton";
+import { OnDemand, preloadOnApproach } from "@/components/on-demand";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -19,25 +18,18 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { useFormDialog } from "@/hooks/use-form-dialog";
-import {
-    type MinistryDeletionBlockedDetails,
-    type UpdateMinistryFormValues,
-    type UpdateMinistryInput,
-    ministryDeletionBlockedDetailsSchema,
-    updateMinistrySchema,
-} from "@/features/ministries/schemas";
+import { type MinistryDeletionBlockedDetails, ministryDeletionBlockedDetailsSchema } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
-import { deleteMinistryAction, updateMinistryAction } from "./actions";
-import { MinistryFormFields } from "./ministry-form-fields";
+import { deleteMinistryAction } from "./actions";
 import type { MinistryRow } from "./ministry-row";
+
+const loadEditForm = () => import("./edit-ministry-form");
 
 /** A Church administrator's actions on a Ministry card: edit (dialog) and delete (confirmed). */
 export function MinistryCardActions({ churchId, churchSlug, ministry }: { churchId: string; churchSlug: string; ministry: MinistryRow }) {
     const t = useTranslations("Ministries");
     const call = useServerAction();
-    const edit = useFormDialog();
+    const [editing, setEditing] = useState(false);
     const [blocked, setBlocked] = useState<MinistryDeletionBlockedDetails | null>(null);
     const confirmDelete = useConfirmDialog();
 
@@ -62,18 +54,18 @@ export function MinistryCardActions({ churchId, churchSlug, ministry }: { church
                     <MoreHorizontalIcon />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => edit.onOpenChange(true)}>{t("edit")}</DropdownMenuItem>
+                    <DropdownMenuItem {...preloadOnApproach(loadEditForm)} onClick={() => setEditing(true)}>
+                        {t("edit")}
+                    </DropdownMenuItem>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
                         {t("delete")}
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-            <Dialog open={edit.open} onOpenChange={edit.onOpenChange}>
-                <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
-                    <EditMinistryForm key={edit.opening} churchId={churchId} ministry={ministry} onClose={() => edit.onOpenChange(false)} />
-                </DialogContent>
-            </Dialog>
+            <FormDialog open={editing} onOpenChange={setEditing} className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+                <EditMinistry churchId={churchId} ministry={ministry} />
+            </FormDialog>
             <ConfirmDialog
                 open={confirmDelete.open}
                 onOpenChange={confirmDelete.onOpenChange}
@@ -89,6 +81,23 @@ export function MinistryCardActions({ churchId, churchSlug, ministry }: { church
                 details={blocked}
                 onClose={() => setBlocked(null)}
             />
+        </>
+    );
+}
+
+/** The Ministry as the page had it when the dialog opened, also while its form arrives. */
+function EditMinistry({ churchId, ministry: current }: { churchId: string; ministry: MinistryRow }) {
+    const t = useTranslations("Ministries");
+    const [ministry] = useState(current);
+    return (
+        <>
+            <DialogHeader>
+                <DialogTitle>{t("editTitle")}</DialogTitle>
+                <DialogDescription>{t("editDescription")}</DialogDescription>
+            </DialogHeader>
+            <OnDemand load={loadEditForm} fallback={<FormSkeleton fields={4} />} takesFocus>
+                {({ EditMinistryForm }) => <EditMinistryForm churchId={churchId} ministry={ministry} />}
+            </OnDemand>
         </>
     );
 }
@@ -187,46 +196,5 @@ function MinistryDeletionBlockedDialog({
                 </DialogFooter>
             </DialogContent>
         </Dialog>
-    );
-}
-
-type EditMinistryFormProps = { churchId: string; ministry: MinistryRow; onClose: () => void };
-
-/** Renames a Ministry and changes its description, icon and colour; refused if someone changed it since the dialog opened. */
-function EditMinistryForm({ churchId, ministry: current, onClose }: EditMinistryFormProps) {
-    const t = useTranslations("Ministries");
-    const tValidation = useTranslations("Validation");
-    const call = useServerAction();
-    const [ministry] = useState(current);
-
-    const schema = useMemo(() => updateMinistrySchema(tValidation), [tValidation]);
-    const form = useForm<UpdateMinistryFormValues, unknown, UpdateMinistryInput>({
-        resolver: zodResolver(schema),
-        defaultValues: { name: ministry.name, description: ministry.description ?? "", icon: ministry.icon, color: ministry.color },
-    });
-
-    async function onSubmit(values: UpdateMinistryInput) {
-        const result = await call(updateMinistryAction, churchId, ministry.id, values, ministry.updatedAt);
-        if (!result.ok) return applyRefusal(form, result, { MINISTRY_NAME_TAKEN: "name" });
-        toast.success(t("updated", { name: values.name ?? ministry.name }));
-        onClose();
-    }
-
-    return (
-        <FormProvider {...form}>
-            <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
-                <DialogHeader>
-                    <DialogTitle>{t("editTitle")}</DialogTitle>
-                    <DialogDescription>{t("editDescription")}</DialogDescription>
-                </DialogHeader>
-                <MinistryFormFields fallbackColor={ministry.color} />
-                <ActionFailure failure={failureOf(form)} />
-                <DialogFooter>
-                    <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
-                        {t("save")}
-                    </PendingButton>
-                </DialogFooter>
-            </form>
-        </FormProvider>
     );
 }

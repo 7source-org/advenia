@@ -139,6 +139,7 @@
             "UPLOAD_FAILED": "La carga falló. Inténtalo de nuevo.",
             "UPLOAD_NOT_FOUND": "Carga no encontrada",
             "UPLOAD_NOT_CLAIMABLE": "No se puede usar este archivo — súbelo de nuevo",
+            "UPLOAD_CANCELLED": "Se canceló la carga",
             "CHURCH_NOT_FOUND": "Iglesia no encontrada",
             "CHURCH_SLUG_TAKEN": "Otra iglesia ya usa esta dirección, elige otra",
             "CHURCH_SLUG_INVALID": "Usa de 3 a 63 letras minúsculas, números y guiones simples en la dirección",
@@ -1150,6 +1151,7 @@
     },
     "FileUpload": {
         "choose": "Elegir archivo",
+        "cancel": "Cancelar carga",
         "uploading": "Subiendo... {percent}%",
         "progress": "Progreso de la carga",
         "failed": "La carga falló. Inténtalo de nuevo."

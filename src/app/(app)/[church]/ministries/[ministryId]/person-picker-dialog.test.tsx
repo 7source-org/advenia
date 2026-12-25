@@ -7,6 +7,7 @@ import { PersonPickerDialog } from "./person-picker-dialog";
 // Loaded on demand: here beforehand, so that no test waits for it to compile
 import "./person-picker-form";
 
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("../actions", () => ({
     addMinistryPersonAction: vi.fn(),
     nameMinistryLeaderAction: vi.fn(),
@@ -103,6 +104,7 @@ it("starts empty when opened again", async () => {
 
 it('reaches "Try again" with the keyboard alone', async () => {
     const user = await openPicker();
+    await waitFor(() => expect(names()).toHaveLength(2));
     search.mockResolvedValueOnce({ ok: false, error: "Too many requests" });
     await user.type(screen.getByRole("combobox"), "ana");
     const again = await screen.findByRole("button", { name: "Try again" });

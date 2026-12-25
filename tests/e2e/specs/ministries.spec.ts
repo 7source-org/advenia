@@ -74,6 +74,8 @@ test("a Church administrator creates Ministries, listed as cards in alphabetical
     await dialog.getByRole("button", { name: "Create Ministry" }).click();
     await expect(page.getByText("Another Ministry of this Church already has this name, choose another")).toBeVisible();
     await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog).toBeHidden();
 
     await page.getByRole("searchbox", { name: "Search Ministries" }).fill("audio");
     await page.getByRole("button", { name: "Search" }).click();
@@ -123,9 +125,15 @@ test("a Church administrator edits a Ministry, is told when someone changed it m
     expect((await api.patch(`${base}/${music.id}`, { data: { description: "Changed elsewhere" } })).status()).toBe(200);
     await dialog.getByLabel("Name").fill("Worship");
     await dialog.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("This was changed by someone else. Reload the page and try again.")).toBeVisible();
+    await expect(page.getByText("Someone else changed this before you saved.")).toBeVisible();
     expect(await (await api.get(`${base}/${music.id}`)).json()).toMatchObject({ name: "Praise", description: "Changed elsewhere" });
+    await expect(dialog.getByLabel("Name")).toHaveValue("Worship");
+    await dialog.getByRole("button", { name: "Load the current version" }).click();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await expect(dialog.getByLabel("Description (optional)")).toHaveValue("Changed elsewhere");
+    await expect(dialog.getByLabel("Name")).toHaveValue("Praise");
     await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
 
     await page.reload();
     await page.getByRole("button", { name: "Actions for Praise" }).click();

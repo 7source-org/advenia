@@ -6,10 +6,9 @@ import { useMemo, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { flushSync } from "react-dom";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
 import { FileUpload } from "@/components/file-upload";
+import { FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldTitle } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
@@ -22,7 +21,6 @@ type ImportChurchFormProps = {
     maxSizeMb: number;
     /** Base URL shown in the slug hint */
     appUrl: string;
-    onStarted: () => void;
 };
 
 /** The refusals about the file itself: another file is needed. */
@@ -35,7 +33,7 @@ const fieldOfCode: Partial<Record<string, keyof StartChurchImportInput>> = {
 };
 
 /** Brings a Church from another Instance: its export, the password, and another address once the exported one is refused. */
-export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchFormProps) {
+export function ImportChurchForm({ maxSizeMb, appUrl }: ImportChurchFormProps) {
     const t = useTranslations("Churches.import");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
@@ -47,6 +45,10 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
     const [taken, setTaken] = useState<{ slug: string; church: string } | null>(null);
     const slug = useWatch({ control: form.control, name: "slug" });
     const { isSubmitting } = form.formState;
+    const [uploading, setUploading] = useState(false);
+    const passwordTyped = useWatch({ control: form.control, compute: ({ password }) => password !== "" });
+    // An address is only asked for with a file
+    const { close } = useDialogForm({ dirty: uploading || !!file || passwordTyped, saving: isSubmitting });
 
     function choose(upload: Upload | null) {
         setFile(upload);
@@ -60,7 +62,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
         const result = await call(startChurchImportAction, values);
         if (result.ok) {
             toast.success(t("started", { church: result.data.sourceChurchName }));
-            return onStarted();
+            return close();
         }
         const { code, details } = result;
         if (code === "CHURCH_IMPORT_SLUG_TAKEN") {
@@ -92,7 +94,13 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
                                     </Button>
                                 </div>
                             ) : (
-                                <FileUpload ref={field.ref} purpose="churchImport" accept=".advenia" onUploaded={choose} />
+                                <FileUpload
+                                    ref={field.ref}
+                                    purpose="churchImport"
+                                    accept=".advenia"
+                                    onUploaded={choose}
+                                    onUploading={setUploading}
+                                />
                             )}
                             <FieldDescription>{t("fileHint", { max: maxSizeMb })}</FieldDescription>
                             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
@@ -141,12 +149,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl, onStarted }: ImportChurchF
                     />
                 )}
             </FieldGroup>
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <Button type="submit" disabled={isSubmitting}>
-                    {isSubmitting ? t("starting") : t("start")}
-                </Button>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("start")} pendingLabel={t("starting")} failure={failureOf(form)} pending={isSubmitting} />
         </form>
     );
 }

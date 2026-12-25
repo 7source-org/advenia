@@ -17,6 +17,7 @@ import { EditServiceDialog } from "./services/service-dialog";
 import { EditServiceSeriesDialog } from "./services/service-series-dialog";
 import { PauseServiceSeriesDialog, ResumeServiceSeriesDialog } from "./services/service-series-pause-dialog";
 // Loaded on demand: here beforehand, so that no test waits for them to compile
+import "./ministries/edit-ministry-form";
 import "./people/edit-person-form";
 import "./services/edit-service-form";
 import "./services/edit-service-series-form";
@@ -61,8 +62,6 @@ type EditDialog = {
     open: (user: UserEvent) => Promise<void>;
     save: string;
     action: ReturnType<typeof vi.fn>;
-    /** Built on `FormDialog`, which asks before discarding */
-    asks?: boolean;
 };
 
 const press = (name: string) => (user: UserEvent) => user.click(screen.getByRole("button", { name }));
@@ -99,7 +98,6 @@ const dialogs: Record<string, EditDialog> = {
         ),
         open: press("Edit"),
         action: vi.mocked(updatePersonAction),
-        asks: true,
     },
     Service: {
         ...names,
@@ -115,7 +113,6 @@ const dialogs: Record<string, EditDialog> = {
         ),
         open: press("Edit"),
         action: vi.mocked(updateServiceAction),
-        asks: true,
     },
     series: {
         ...names,
@@ -137,7 +134,6 @@ const dialogs: Record<string, EditDialog> = {
         ),
         open: press("Edit"),
         action: vi.mocked(updateServiceSeriesAction),
-        asks: true,
     },
     pause: {
         render: (effectiveStartDate, version) => (
@@ -154,7 +150,6 @@ const dialogs: Record<string, EditDialog> = {
         open: press("Pause"),
         save: "Pause series",
         action: vi.mocked(pauseServiceSeriesAction),
-        asks: true,
     },
     resume: {
         render: (resumesOn, version) => (
@@ -171,7 +166,6 @@ const dialogs: Record<string, EditDialog> = {
         open: press("Resume"),
         save: "Resume series",
         action: vi.mocked(resumeServiceSeriesAction),
-        asks: true,
     },
     Unavailability: {
         render: (reason, version) => (
@@ -203,7 +197,6 @@ const dialogs: Record<string, EditDialog> = {
         open: async (user) => user.click(screen.getByRole("button", { name: /^Edit / })),
         save: "Save",
         action: vi.mocked(updateMyUnavailabilityAction),
-        asks: true,
     },
 };
 
@@ -277,7 +270,7 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
         await user.clear(await field());
         await user.type(await field(), dialog.typed);
         await user.keyboard("{Escape}");
-        if (dialog.asks) await user.click(await screen.findByRole("button", { name: "Discard" }));
+        await user.click(await screen.findByRole("button", { name: "Discard" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
 
         rerender(dialog.render(dialog.after, NEWER));
@@ -285,7 +278,7 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
         expect(await field()).toHaveValue(dialog.after);
     });
 
-    it.runIf(dialog.asks)("asks before discarding what was typed, and only then", async () => {
+    it("asks before discarding what was typed, and only then", async () => {
         const user = userEvent.setup();
         renderWithIntl(dialog.render(dialog.before, OPENED));
         await dialog.open(user);
@@ -306,7 +299,7 @@ describe.each(Object.entries(dialogs))("the %s dialog", (_, dialog) => {
         expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     });
 
-    it.runIf(dialog.asks)("keeps the text when someone else saved first, and loads their version only after asking", async () => {
+    it("keeps the text when someone else saved first, and loads their version only after asking", async () => {
         const user = userEvent.setup();
         const { rerender } = renderWithIntl(dialog.render(dialog.before, OPENED));
         refresh.mockImplementation(() => rerender(dialog.render(dialog.after, NEWER)));

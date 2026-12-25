@@ -5,11 +5,9 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
+import { FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { PersonCombobox } from "@/components/person-combobox";
 import { Badge } from "@/components/ui/badge";
-import { PendingButton } from "@/components/pending-button";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { UserAvatar } from "@/components/user-avatar";
 import {
@@ -27,7 +25,7 @@ import {
     searchLeaderCandidatesAction,
     searchPeopleCandidatesAction,
 } from "../actions";
-import type { PersonPickerFormProps } from "./person-picker-dialog";
+import type { PersonPickerDialogProps } from "./person-picker-dialog";
 
 /** Each kind's texts (in `Ministries`): the form is the same. */
 const TEXTS = {
@@ -36,7 +34,7 @@ const TEXTS = {
 } as const;
 
 /** The Ministry's candidates, found by name (only names and photos travel to the browser). */
-export function PersonPickerForm({ kind, churchId, ministryId, ministryName, onPicked }: PersonPickerFormProps) {
+export function PersonPickerForm({ kind, churchId, ministryId, ministryName }: PersonPickerDialogProps) {
     const t = useTranslations("Ministries");
     const tPeople = useTranslations("People");
     const tValidation = useTranslations("Validation");
@@ -54,6 +52,7 @@ export function PersonPickerForm({ kind, churchId, ministryId, ministryName, onP
         resolver: zodResolver(schema),
         defaultValues: { personId: "" },
     });
+    const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function onSubmit(values: NameMinistryLeaderInput) {
         const result = await call(kind === "leader" ? nameMinistryLeaderAction : addMinistryPersonAction, churchId, ministryId, values);
@@ -64,7 +63,7 @@ export function PersonPickerForm({ kind, churchId, ministryId, ministryName, onP
                 PERSON_WITHOUT_LOGIN: "personId",
             });
         toast.success(t(text.done, { name: chosen?.name ?? "", ministry: ministryName }));
-        onPicked();
+        close();
     }
 
     return (
@@ -107,12 +106,7 @@ export function PersonPickerForm({ kind, churchId, ministryId, ministryName, onP
                     </Field>
                 )}
             />
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t(text.submitting)}>
-                    {t(text.confirm)}
-                </PendingButton>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t(text.confirm)} pendingLabel={t(text.submitting)} failure={failureOf(form)} />
         </form>
     );
 }

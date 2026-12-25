@@ -5,10 +5,8 @@ import { useTranslations } from "next-intl";
 import { useId, useMemo } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
-import { PendingButton } from "@/components/pending-button";
+import { FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
-import { DialogFooter } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import {
     type UpdateMinistryPersonPositionsFormValues,
@@ -23,8 +21,14 @@ import type { EditedPerson, PersonPositionsFormProps } from "./person-positions-
 const initialValues = (person: EditedPerson): UpdateMinistryPersonPositionsFormValues =>
     person.allPositions ? { allPositions: true } : { allPositions: false, positionIds: person.positions.map(({ id }) => id) };
 
+const samePositions = (one: UpdateMinistryPersonPositionsFormValues, other: UpdateMinistryPersonPositionsFormValues) => {
+    const chosen = (values: UpdateMinistryPersonPositionsFormValues) =>
+        values.allPositions ? "any" : [...(values.positionIds ?? [])].sort().join();
+    return chosen(one) === chosen(other);
+};
+
 /** Whether a serving person is open to any Position or limited to specific active ones. */
-export function PersonPositionsForm({ churchId, ministryId, person, positions, onSaved }: PersonPositionsFormProps) {
+export function PersonPositionsForm({ churchId, ministryId, person, positions }: PersonPositionsFormProps) {
     const t = useTranslations("Ministries");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
@@ -37,6 +41,9 @@ export function PersonPositionsForm({ churchId, ministryId, person, positions, o
     });
 
     const allPositions = useWatch({ control: form.control, name: "allPositions" });
+    // The order says nothing, nor what stays ticked under "Any Position"
+    const dirty = useWatch({ control: form.control, compute: (values) => !samePositions(values, initialValues(person)) });
+    const { close } = useDialogForm({ dirty, saving: form.formState.isSubmitting });
 
     async function onSubmit(values: UpdateMinistryPersonPositionsInput) {
         const result = await call(updateMinistryPersonPositionsAction, churchId, ministryId, person.id, values, person.version);
@@ -46,7 +53,7 @@ export function PersonPositionsForm({ churchId, ministryId, person, positions, o
                 MINISTRY_PERSON_POSITIONS_REQUIRED: "positionIds",
             });
         toast.success(t("personPositionsSaved", { name: person.name }));
-        onSaved();
+        close();
     }
 
     return (
@@ -142,12 +149,7 @@ export function PersonPositionsForm({ churchId, ministryId, person, positions, o
                     }}
                 />
             )}
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("savingPersonPositions")}>
-                    {t("savePersonPositions")}
-                </PendingButton>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("savePersonPositions")} pendingLabel={t("savingPersonPositions")} failure={failureOf(form)} />
         </form>
     );
 }

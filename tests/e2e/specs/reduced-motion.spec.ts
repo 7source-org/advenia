@@ -71,9 +71,10 @@ test.describe("someone who asked for less motion", () => {
     test.use({ contextOptions: { reducedMotion: "reduce" } });
 
     test("a dialog only fades, and leaves the document when it closes", async ({ page }) => {
-        await page.goto("/api-keys");
-        const motion = await motionOf(page, '[data-slot="dialog-content"]', page.getByRole("dialog", { name: "New API key" }), () =>
-            page.getByRole("button", { name: "New API key" }).click(),
+        // One whose form comes with the page: a form loaded on demand changes the dialog's height as it arrives
+        await page.goto("/settings");
+        const motion = await motionOf(page, '[data-slot="dialog-content"]', page.getByRole("dialog", { name: "Change your e-mail" }), () =>
+            page.getByRole("button", { name: "Change", exact: true }).click(),
         );
         expect(motion).toEqual(ONLY_FADES);
     });

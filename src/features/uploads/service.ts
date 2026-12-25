@@ -31,6 +31,8 @@ type UploadInput = {
     /** Declared size (Content-Length) — rejects oversized files before reading them; the real size is counted */
     declaredSize: number | null;
     body: ReadableStream<Uint8Array> | null;
+    /** Aborted when the sender goes away: nothing of the file is kept */
+    signal?: AbortSignal;
 };
 
 /** The largest file the actor may send for this purpose. A Church export to import is the Instance administrator's, by session only. */
@@ -41,14 +43,24 @@ function maxBytesFor(actor: Actor, purpose: UploadPurpose | undefined) {
 }
 
 /** Streams the file to storage (never whole in memory) and records it. */
-export async function createUpload(actor: Actor, { purpose, fileName, contentType, declaredSize, body }: UploadInput): Promise<Upload> {
+export async function createUpload(
+    actor: Actor,
+    { purpose, fileName, contentType, declaredSize, body, signal }: UploadInput,
+): Promise<Upload> {
     const maxBytes = maxBytesFor(actor, purpose);
     if (!body || declaredSize === 0) throw ApiError.badRequest("Send the file as the request body", "FILE_REQUIRED");
     if (declaredSize !== null && declaredSize > maxBytes) throw tooLarge(maxBytes);
     await consumeRateLimit(`upload:${actor.userId}`, { points: 60, duration: 60 * 60 });
 
     const key = `uploads/${actor.userId}/${randomUUID()}`;
-    const { size } = await uploadStream({ key, body, contentType, maxBytes });
+    const cancelled = () => ApiError.badRequest("The upload was cancelled", "UPLOAD_CANCELLED");
+    const { size } = await uploadStream({ key, body, contentType, maxBytes }).catch((error) => {
+        throw signal?.aborted ? cancelled() : error;
+    });
+    if (signal?.aborted) {
+        await deleteFile(key);
+        throw cancelled();
+    }
     if (size === 0) {
         await deleteFile(key);
         throw ApiError.badRequest("Send the file as the request body", "FILE_REQUIRED");

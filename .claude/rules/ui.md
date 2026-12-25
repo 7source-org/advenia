@@ -29,7 +29,7 @@ paths:
   network, slow first compile), a form with no method falls back to a native GET that puts every field, passwords
   included, in the URL, the history and the server logs. Enforced by the architecture test.
 - Building blocks: forms = react-hook-form + `zodResolver` + `Controller` + `Field`/`FieldLabel`/`FieldError`
-  (models: `sign-in-form.tsx`, `create-api-key-dialog.tsx`); feedback = `toast` (sonner); lists = the three
+  (models: `sign-in-form.tsx`, `create-api-key-form.tsx`); feedback = `toast` (sonner); lists = the three
   tables of `src/components/data-table.tsx` (below); files =
   `FileUpload` (through the app to private storage); icons = `lucide-react`; ready-made screens = shadcn blocks.
 - A list is one of three tables, by where its page lives. `AddressDataTable`: in the address, paged and ordered by a feature service
@@ -225,10 +225,10 @@ paths:
   `translate` or `scale` that is only there to move) is written with `motion-safe:`, as in `ui/sheet.tsx`.
 - Optimistic concurrency: lists that edit rows pass the row version (`updatedAt` as ISO) to the action, which sends
   it to the service (`expectedUpdatedAt`) — see `src/app/(app)/users/`.
-- A dialog that edits a record: its form is a component of its own inside `DialogContent`, mounted anew by each opening
-  (`useFormDialog`, `src/hooks/use-form-dialog.ts`), which takes the record and its version together
-  (`const [record] = useState(props.record)`) and sends that version, never a newer one from the page. A new edit dialog
-  joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`. One that reads its record from the API as it opens has
+- A dialog that edits a record: its form is a component of its own inside `FormDialog`, mounted anew by each opening, which takes
+  the record and its version together (`const [record] = useState(props.record)`) and sends that version, never a newer one from
+  the page. A new edit dialog joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`; one that creates, the table of
+  `src/app/(app)/form-dialogs.test.tsx`. One that reads its record from the API as it opens has
   no fields and no Save until it has it: a failed read shows the error with "Try again"
   (`src/components/assistant/knowledge-source-dialog.tsx`, with a test of its own); its title takes the focus meanwhile
   (`initialFocus` of `FormDialog`).
@@ -259,9 +259,11 @@ paths:
   A preview the person approves, a file and an AI reply do not use it: reading again would change or repeat them.
 - Nothing typed is lost without asking "Discard the changes?".
     - A dialog with a form is `FormDialog` (`src/components/form-dialog.tsx`): opened by its `trigger` or by a parent's `open`, it mounts
-      the form anew by itself (no `useFormDialog`, no `key`). The form calls `useDialogForm({ dirty, saving })`, closes with its
+      what is inside it anew each time, with no `key` (architecture test). So a step that follows the form (the key just created) is a
+      state of a component in there, never of the dialog. The form calls `useDialogForm({ dirty, saving })`, closes with its
       `close` once saved and ends with `FormDialogFooter`, which shows Cancel and the refusal (`failure`), never a toast too. Another
-      Cancel is a `DialogClose`.
+      Cancel is a `DialogClose`. With two forms (`create-church-dialog.tsx`) each calls `useDialogForm` and gives its footer `pending`.
+      A file on its way is something to lose too: `onUploading` of `FileUpload` goes into `dirty`, and leaving stops the upload.
     - A form on a page calls `useUnsavedChanges(dirty)` (`src/hooks/use-unsaved-changes.tsx`) and always renders its `question`; the
       page asks once for all its forms. Links of the app and closing the tab ask by themselves. What discards in another way
       ("Load the current version", a button that navigates with `router.push`) goes through `ask(() => …)`.
@@ -284,4 +286,4 @@ paths:
   `"decimal"` (`src/components/setting-field.tsx`; also `code`, `url` and `secret`, and `SettingSwitch`), over the texts and schemas of
   `src/lib/number-text.ts` (`numberText`, `optionalNumberText`, `numberAsTyped`). It takes and shows the reader's separators.
 - Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to
-  the label's `id` (see `create-webhook-dialog.tsx`).
+  the label's `id` (see `create-webhook-form.tsx`).

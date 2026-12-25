@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useFormContext, useWatch } from "react-hook-form";
 import { FileUpload } from "@/components/file-upload";
+import { useDialogForm } from "@/components/form-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -19,6 +20,8 @@ export function SourceContentFields() {
     const id = useId();
     const { control, formState, setValue } = useFormContext<SourceValues>();
     const [uploaded, setUploaded] = useState<string>();
+    const [uploading, setUploading] = useState(false);
+    useDialogForm({ dirty: uploading, saving: false });
     const uploadId = useWatch({ control, name: "uploadId" });
     const hasFile = useWatch({ control, name: "file" });
     const kind = useWatch({ control, name: "kind" });
@@ -77,6 +80,7 @@ export function SourceContentFields() {
                 <FieldDescription>{hasFile && !uploadId ? t("fileAttached") : t("file")}</FieldDescription>
                 <FileUpload
                     accept=".pdf,.docx,.txt,.md"
+                    onUploading={setUploading}
                     onUploaded={(file) => {
                         setUploaded(file.fileName);
                         setValue("uploadId", file.id, { shouldDirty: true, shouldValidate: true });

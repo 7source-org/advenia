@@ -2,38 +2,35 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
-import { PendingButton } from "@/components/pending-button";
-import { DialogFooter } from "@/components/ui/dialog";
+import { FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type CreatePositionInput, createPositionSchema } from "@/features/positions/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { savePositionAction } from "./position-actions";
-import type { PositionFormProps } from "./position-dialog";
+import type { PositionDialogProps } from "./position-dialog";
 
 /** A new Position or, with `current`, a change to that one as it was when the dialog opened. */
-export function PositionForm({ churchId, ministryId, current: opened, onSaved }: PositionFormProps) {
+export function PositionForm({ churchId, ministryId, current }: PositionDialogProps) {
     const t = useTranslations("Positions");
-    const tCommon = useTranslations("Common");
     const validation = useTranslations("Validation");
     const call = useServerAction();
-    const [current] = useState(opened);
     const id = useId();
     const form = useForm<CreatePositionInput>({
         resolver: zodResolver(createPositionSchema(validation)),
         defaultValues: { name: current?.name ?? "", defaultCoverage: current?.defaultCoverage ?? 1 },
     });
+    const { close } = useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(input: CreatePositionInput) {
         const result = await call(savePositionAction, churchId, ministryId, input, current && { id: current.id, version: current.version });
         if (!result.ok) return applyRefusal(form, result, { POSITION_NAME_TAKEN: "name" });
         toast.success(t(current ? "updated" : "created"));
-        onSaved();
+        close();
     }
 
     return (
@@ -66,12 +63,7 @@ export function PositionForm({ churchId, ministryId, current: opened, onSaved }:
                     />
                 );
             })}
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={tCommon("saving")}>
-                    {t(current ? "save" : "create")}
-                </PendingButton>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t(current ? "save" : "create")} failure={failureOf(form)} />
         </form>
     );
 }

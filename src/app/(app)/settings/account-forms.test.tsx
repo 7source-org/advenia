@@ -157,6 +157,7 @@ describe("turning two-factor authentication on", () => {
         expect(screen.getByLabelText("Current password")).toHaveValue("my-password");
         expect(screen.getByRole("button", { name: "Continue" })).toBeEnabled();
         await user.keyboard("{Escape}");
+        await user.click(await screen.findByRole("button", { name: "Discard" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     });
 });

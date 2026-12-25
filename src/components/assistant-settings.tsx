@@ -1,6 +1,7 @@
 "use client";
 import { ActionFailure, toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FormDialog, useDialogForm } from "@/components/form-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { useAssistantSave, useChurchAssistantSave } from "@/components/use-assistant-save";
 import { useMemo, useState, useTransition } from "react";
@@ -13,7 +14,7 @@ import type { z } from "zod";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -219,7 +220,8 @@ function PreferencesForm({
     const t = useTranslations("Assistant");
     const validation = useTranslations("Validation");
     const form = useForm({ resolver: zodResolver(assistantPreferencesForm(validation)), values: { preferences } });
-    const { isSubmitting } = form.formState;
+    const { isDirty, isSubmitting } = form.formState;
+    useDialogForm({ dirty: isDirty, saving: isSubmitting });
     async function submit(input: { preferences: string }) {
         if (!input.preferences) return onConfirm("clear");
         const result = await onSave(input.preferences);
@@ -252,6 +254,12 @@ function PreferencesForm({
             </div>
         </form>
     );
+}
+
+/** Keeps the dialog open while a button of its own, outside the form, saves. */
+function Saving({ busy }: { busy: boolean }) {
+    useDialogForm({ dirty: false, saving: busy });
+    return null;
 }
 
 /** Sends the e-mail that verifies the person's address, once at a time. */
@@ -324,87 +332,87 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
             {unverified && <VerifyEmail email={unverified} />}
             <AddressDataTable columns={columns} data={links.data} pagination={links.pagination} emptyMessage={t("empty")} />
             {selected && (
-                <Dialog
+                <FormDialog
                     open
                     onOpenChange={(open) => {
                         if (!open) {
                             setSelected(undefined);
                             setConfirmation(undefined);
                         }
-                    }}>
-                    <DialogContent className="max-h-[90dvh] overflow-y-auto">
-                        <DialogHeader>
-                            <DialogTitle>{[selected.name, selected.churchName, selected.personName].join(" · ")}</DialogTitle>
-                            <DialogDescription>{t("disclosure")}</DialogDescription>
-                        </DialogHeader>
-                        <div className="space-y-4">
-                            {selected.support && <p className="break-words">{[t("support"), selected.support].join(" · ")}</p>}
-                            <p role="status">{t(selected.eligible ? "active" : "inactive")}</p>
-                            {!selected.available && <p>{t("unavailable")}</p>}
-                            {selected.minor && !selected.guardian && !selected.accepted ? (
-                                <p>{errors("codes.AI_GUARDIAN")}</p>
-                            ) : (
-                                <PendingButton
-                                    variant="outline"
-                                    pending={busy && acting === "access"}
-                                    disabled={busy || (!selected.accepted && !selected.available)}
-                                    onClick={() =>
-                                        selected.accepted
-                                            ? setConfirmation(selected.guardian ? "withdraw" : "revoke")
-                                            : change("access", { accepted: true })
-                                    }>
-                                    {t(
-                                        selected.guardian
-                                            ? selected.accepted
-                                                ? "withdraw"
-                                                : "authorize"
-                                            : selected.accepted
-                                              ? "revoke"
-                                              : "accept",
-                                    )}
-                                </PendingButton>
-                            )}
-                            {!selected.guardian && (
-                                <>
-                                    <div>
-                                        <PendingButton
-                                            variant="outline"
-                                            pending={busy && acting === "pause"}
-                                            disabled={busy}
-                                            onClick={() => change("pause", { optOut: !selected.optOut })}>
-                                            {t(selected.optOut ? "resume" : "pause")}
-                                        </PendingButton>
-                                    </div>
-                                    {selected.accepted && (
-                                        <PreferencesForm
-                                            preferences={selected.preferences ?? ""}
-                                            busy={busy}
-                                            onSave={async (preferences) => {
-                                                setSaving(true);
-                                                const result = await send(url, selected.updatedAt, { preferences }, changed);
-                                                setSaving(false);
-                                                return result;
-                                            }}
-                                            onConfirm={setConfirmation}
-                                        />
-                                    )}
-                                </>
-                            )}
-                        </div>
-                        {confirmation && (
-                            <ConfirmDialog
-                                open
-                                title={t(confirmation)}
-                                description={t(confirmations[confirmation].description)}
-                                destructive
-                                onOpenChange={(open) => {
-                                    if (!open) setConfirmation(undefined);
-                                }}
-                                onConfirm={() => send(url, selected.updatedAt, confirmations[confirmation].change, changed)}
-                            />
+                    }}
+                    className="max-h-[90dvh] overflow-y-auto">
+                    <Saving busy={changing} />
+                    <DialogHeader>
+                        <DialogTitle>{[selected.name, selected.churchName, selected.personName].join(" · ")}</DialogTitle>
+                        <DialogDescription>{t("disclosure")}</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        {selected.support && <p className="break-words">{[t("support"), selected.support].join(" · ")}</p>}
+                        <p role="status">{t(selected.eligible ? "active" : "inactive")}</p>
+                        {!selected.available && <p>{t("unavailable")}</p>}
+                        {selected.minor && !selected.guardian && !selected.accepted ? (
+                            <p>{errors("codes.AI_GUARDIAN")}</p>
+                        ) : (
+                            <PendingButton
+                                variant="outline"
+                                pending={busy && acting === "access"}
+                                disabled={busy || (!selected.accepted && !selected.available)}
+                                onClick={() =>
+                                    selected.accepted
+                                        ? setConfirmation(selected.guardian ? "withdraw" : "revoke")
+                                        : change("access", { accepted: true })
+                                }>
+                                {t(
+                                    selected.guardian
+                                        ? selected.accepted
+                                            ? "withdraw"
+                                            : "authorize"
+                                        : selected.accepted
+                                          ? "revoke"
+                                          : "accept",
+                                )}
+                            </PendingButton>
                         )}
-                    </DialogContent>
-                </Dialog>
+                        {!selected.guardian && (
+                            <>
+                                <div>
+                                    <PendingButton
+                                        variant="outline"
+                                        pending={busy && acting === "pause"}
+                                        disabled={busy}
+                                        onClick={() => change("pause", { optOut: !selected.optOut })}>
+                                        {t(selected.optOut ? "resume" : "pause")}
+                                    </PendingButton>
+                                </div>
+                                {selected.accepted && (
+                                    <PreferencesForm
+                                        preferences={selected.preferences ?? ""}
+                                        busy={busy}
+                                        onSave={async (preferences) => {
+                                            setSaving(true);
+                                            const result = await send(url, selected.updatedAt, { preferences }, changed);
+                                            setSaving(false);
+                                            return result;
+                                        }}
+                                        onConfirm={setConfirmation}
+                                    />
+                                )}
+                            </>
+                        )}
+                    </div>
+                    {confirmation && (
+                        <ConfirmDialog
+                            open
+                            title={t(confirmation)}
+                            description={t(confirmations[confirmation].description)}
+                            destructive
+                            onOpenChange={(open) => {
+                                if (!open) setConfirmation(undefined);
+                            }}
+                            onConfirm={() => send(url, selected.updatedAt, confirmations[confirmation].change, changed)}
+                        />
+                    )}
+                </FormDialog>
             )}
         </>
     );

@@ -27,8 +27,8 @@ export type ContactFormProps = {
     initial: DataProtectionContact | null;
     idPrefix: string;
     onSaved?: () => void;
-    /** Rendered beside the submit button (e.g. Cancel in a dialog) */
-    secondaryAction?: React.ReactNode;
+    /** Rendered beside the submit button, given the form's state: Cancel in a dialog, which is told of it there */
+    secondaryAction?: (state: { dirty: boolean; saving: boolean }) => React.ReactNode;
 };
 
 const valuesOf = (contact: DataProtectionContact | null, country: string): DataProtectionContactInput => ({
@@ -121,7 +121,7 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
             </FieldGroup>
             <ActionFailure failure={failureOf(form)} current={page.current} />
             <div className="flex flex-wrap justify-end gap-2">
-                {secondaryAction}
+                {secondaryAction?.({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting })}
                 <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("contactSaving")}>
                     {t("contactSave")}
                 </PendingButton>

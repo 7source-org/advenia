@@ -139,6 +139,7 @@
             "UPLOAD_FAILED": "The upload failed. Try again.",
             "UPLOAD_NOT_FOUND": "Upload not found",
             "UPLOAD_NOT_CLAIMABLE": "This file can't be used — upload it again",
+            "UPLOAD_CANCELLED": "The upload was cancelled",
             "CHURCH_NOT_FOUND": "Church not found",
             "CHURCH_SLUG_TAKEN": "Another Church already uses this address, choose another",
             "CHURCH_SLUG_INVALID": "Use 3 to 63 lowercase letters, digits and single hyphens for the address",
@@ -1150,6 +1151,7 @@
     },
     "FileUpload": {
         "choose": "Choose file",
+        "cancel": "Cancel upload",
         "uploading": "Uploading... {percent}%",
         "progress": "Upload progress",
         "failed": "The upload failed. Try again."

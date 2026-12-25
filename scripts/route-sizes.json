@@ -25,17 +25,16 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/chat": {
-            "size": 364404
+            "size": 364370
         },
         "/[church]/delivery-log": {
-            "size": 367812
+            "size": 367780
         },
         "/[church]/knowledge": {
             "size": 312847
         },
         "/[church]/ministries": {
-            "size": 353778,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 339001
         },
         "/[church]/ministries/[ministryId]": {
             "size": 367831
@@ -50,7 +49,7 @@
             "size": 249947
         },
         "/[church]/privacy-notice": {
-            "size": 316950
+            "size": 316916
         },
         "/[church]/reports": {
             "size": 291141
@@ -91,8 +90,7 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/webhooks": {
-            "size": 360796,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 310644
         },
         "/[church]/webhooks/[id]": {
             "size": 304684,
@@ -105,15 +103,14 @@
             "size": 222258
         },
         "/api-keys": {
-            "size": 368640,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 309270
         },
         "/audit-log": {
             "size": 302833,
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/churches": {
-            "size": 419031
+            "size": 369500
         },
         "/churches/ai": {
             "size": 377047,
@@ -123,11 +120,10 @@
             "size": 291310
         },
         "/churches/whatsapp-settings": {
-            "size": 371575,
-            "reason": "Provider's tab in the address and both forms with an error per field, 2 to 3 KB; the rest are small steps of earlier changes"
+            "size": 371540
         },
         "/consent-management/[token]": {
-            "size": 269973
+            "size": 269663
         },
         "/consent-management/[token]/data": {
             "size": 250232
@@ -151,7 +147,7 @@
             "size": 259346
         },
         "/settings": {
-            "size": 455095
+            "size": 455017
         },
         "/settings/assistant": {
             "size": 387310,
@@ -180,8 +176,7 @@
             "size": 273649
         },
         "/users": {
-            "size": 369097,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 309341
         },
         "/whatsapp-action/[token]": {
             "size": 253328

@@ -34,13 +34,13 @@ test("an edit dialog opened before someone else's change is refused, even when t
     const nameOf = async (url: string) => (await (await api.get(url)).json()).name;
 
     /** Someone else renames the record under the open dialog, the page shows it, and saving what was typed is refused. */
-    async function refuseUnder(dialog: Locator, change: () => Promise<void>, shown: Locator, save: string, refusal = refused) {
+    async function refuseUnder(dialog: Locator, change: () => Promise<void>, shown: Locator, save: string) {
         await change();
         await refresh(page);
         // The page behind the dialog is hidden from assistive technology, not from sight
         await expect(shown).toBeVisible();
         await dialog.getByRole("button", { name: save, exact: true }).click();
-        await expect(refusal).toBeVisible();
+        await expect(refused).toBeVisible();
         await expect(dialog).toBeVisible();
     }
 
@@ -58,12 +58,12 @@ test("an edit dialog opened before someone else's change is refused, even when t
 
             await dialog.getByRole("radio", { name: "Rose" }).check();
             const shown = page.getByText("Worship team", { exact: true });
-            const refusal = page.getByText("This was changed by someone else. Reload the page and try again.");
-            await refuseUnder(dialog, () => rename(music, { name: "Worship team" }), shown, "Save changes", refusal);
+            await refuseUnder(dialog, () => rename(music, { name: "Worship team" }), shown, "Save changes");
             expect(await nameOf(music)).toBe("Worship team");
 
             // Closed and opened again: the record as it is now
             await page.keyboard.press("Escape");
+            await page.getByRole("button", { name: "Discard" }).click();
             await expect(dialog).toBeHidden();
             await page.getByRole("button", { name: "Actions for Worship team" }).click();
             await page.getByRole("menuitem", { name: "Edit" }).click();

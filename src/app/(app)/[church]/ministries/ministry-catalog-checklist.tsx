@@ -18,6 +18,10 @@ type MinistryCatalogChecklistProps = {
 
 /** Default Ministries to tick, each with its icon tile in its colour and its name (create-Church and "Add from catalogue"). */
 export function MinistryCatalogChecklist({ options, value, onChange, idPrefix }: MinistryCatalogChecklistProps) {
+    // In the catalogue's order: one unticked and ticked again is no change
+    const tick = (ticked: MinistryCatalogKey, checked: boolean) =>
+        options.map(({ key }) => key).filter((key) => (key === ticked ? checked : value.includes(key)));
+
     return (
         <div className="grid gap-2 sm:grid-cols-2">
             {options.map(({ key, name, icon, color }) => {
@@ -29,7 +33,7 @@ export function MinistryCatalogChecklist({ options, value, onChange, idPrefix }:
                             id={id}
                             aria-labelledby={`${id}-label`}
                             checked={value.includes(key)}
-                            onCheckedChange={(checked) => onChange(checked ? [...value, key] : value.filter((other) => other !== key))}
+                            onCheckedChange={(checked) => onChange(tick(key, checked))}
                         />
                         <FieldLabel id={`${id}-label`} htmlFor={id} className="flex items-center gap-2 font-normal">
                             <MinistryTile icon={icon} color={color} size="sm" />

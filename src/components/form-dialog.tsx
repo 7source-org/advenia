@@ -9,7 +9,9 @@ import {
     type ReactElement,
     type ReactNode,
     use,
+    useCallback,
     useEffect,
+    useId,
     useLayoutEffect,
     useRef,
     useState,
@@ -19,7 +21,6 @@ import { ActionFailure, type CurrentVersion } from "@/components/action-failure"
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogTrigger } from "@/components/ui/dialog";
-import { useFormDialog } from "@/hooks/use-form-dialog";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 
 type FormState = {
@@ -29,9 +30,13 @@ type FormState = {
     saving: boolean;
 };
 
-const UNTOUCHED: FormState = { dirty: false, saving: false };
-
-type FormDialogState = { saving: boolean; report: (state: FormState) => void; close: () => void; current: CurrentVersion };
+type FormDialogState = {
+    saving: boolean;
+    /** `undefined` once the form is gone */
+    report: (form: string, state: FormState | undefined) => void;
+    close: () => void;
+    current: CurrentVersion;
+};
 
 const FormDialogContext = createContext<FormDialogState | null>(null);
 
@@ -50,7 +55,12 @@ type FormDialogProps = {
     className?: string;
     /** Where the focus starts, when not on the first control: the title of a dialog that first reads its record */
     initialFocus?: ComponentProps<typeof DialogContent>["initialFocus"];
-    /** The form, a component of its own that calls `useDialogForm`: each opening mounts a new one */
+    /** Where the focus goes on closing, when not to what opened it */
+    finalFocus?: ComponentProps<typeof DialogContent>["finalFocus"];
+    /**
+     * The form, a component of its own that calls `useDialogForm`: each opening mounts a new one, even while the last is
+     * still fading out. More than one form, or a step after it (a key just created), are components in here too
+     */
     children: ReactNode;
 };
 
@@ -76,12 +86,19 @@ export function FormDialog({
     onOpenChange: onOuterOpenChange,
     className,
     initialFocus,
+    finalFocus,
     children,
 }: FormDialogProps) {
-    const { open, opening, onOpenChange } = useFormDialog(
-        outerOpen === undefined ? undefined : { open: outerOpen, onOpenChange: (next) => onOuterOpenChange?.(next) },
-    );
-    const [{ dirty, saving }, report] = useState(UNTOUCHED);
+    const [ownOpen, setOwnOpen] = useState(false);
+    const open = outerOpen ?? ownOpen;
+    const onOpenChange = (next: boolean) => (outerOpen === undefined ? setOwnOpen(next) : onOuterOpenChange?.(next));
+    const [last, setLast] = useState({ open, opening: 0 });
+    if (open !== last.open) setLast({ open, opening: open ? last.opening + 1 : last.opening });
+
+    const [forms, setForms] = useState<Record<string, FormState | undefined>>({});
+    const report = useCallback((form: string, state: FormState | undefined) => setForms((now) => ({ ...now, [form]: state })), []);
+    const dirty = Object.values(forms).some((form) => form?.dirty);
+    const saving = Object.values(forms).some((form) => form?.saving);
     const { ask, question } = useUnsavedChanges(open && dirty);
     const close = () => onOpenChange(false);
     const router = useRouter();
@@ -110,9 +127,9 @@ export function FormDialog({
     return (
         <Dialog open={open} onOpenChange={change}>
             {trigger && <DialogTrigger render={trigger} />}
-            <DialogContent ref={content} className={className} initialFocus={initialFocus}>
+            <DialogContent ref={content} className={className} initialFocus={initialFocus} finalFocus={finalFocus}>
                 <FormDialogContext value={{ saving, report, close, current: { load: () => ask(load), loading } }}>
-                    <Fragment key={`${opening}:${loads}`}>{children}</Fragment>
+                    <Fragment key={`${last.opening}:${loads}`}>{children}</Fragment>
                 </FormDialogContext>
             </DialogContent>
             {/* Inside this dialog's root, so that Esc closes only the question */}
@@ -121,14 +138,18 @@ export function FormDialog({
     );
 }
 
-/** What a dialog's form tells its `FormDialog`. `close` closes it without asking, once saved; Cancel is a `DialogClose`. */
+/**
+ * What a dialog's form tells its `FormDialog`, which adds up what each of its forms says. `close` closes it without asking,
+ * once saved; Cancel is a `DialogClose`.
+ */
 export function useDialogForm({ dirty, saving }: FormState): { close: () => void } {
     const { report, close } = useFormDialogContext();
+    const form = useId();
     // Rendered again before the next gesture, however soon: an ordinary effect let a quick tap outside see the last state
     useLayoutEffect(() => {
-        report({ dirty, saving });
-        return () => report(UNTOUCHED);
-    }, [report, dirty, saving]);
+        report(form, { dirty, saving });
+        return () => report(form, undefined);
+    }, [report, form, dirty, saving]);
     return { close };
 }
 
@@ -138,12 +159,15 @@ type FormDialogFooterProps = {
     pendingLabel?: string;
     /** The last refusal, shown until the next attempt */
     failure?: { error?: string; code?: string };
+    /** In a dialog with more than one form: whether this one is what saves */
+    pending?: boolean;
 };
 
 /** The end of a dialog's form: the refusal, Cancel and the button that saves. */
-export function FormDialogFooter({ submitLabel, pendingLabel, failure }: FormDialogFooterProps) {
+export function FormDialogFooter({ submitLabel, pendingLabel, failure, pending }: FormDialogFooterProps) {
     const t = useTranslations("Common");
     const { saving, current } = useFormDialogContext();
+    const working = pending ?? saving;
     return (
         <>
             <ActionFailure failure={failure} current={current} />
@@ -151,7 +175,7 @@ export function FormDialogFooter({ submitLabel, pendingLabel, failure }: FormDia
                 <DialogClose disabled={saving} render={<Button type="button" variant="outline" />}>
                     {t("cancel")}
                 </DialogClose>
-                <PendingButton type="submit" pending={saving} pendingLabel={pendingLabel ?? t("saving")}>
+                <PendingButton type="submit" pending={working} disabled={saving && !working} pendingLabel={pendingLabel ?? t("saving")}>
                     {submitLabel}
                 </PendingButton>
             </DialogFooter>

@@ -18,6 +18,7 @@ export const POST = apiHandler({ route: "/api/v1/uploads", idempotency: false, c
         contentType: request.headers.get("content-type")?.split(";")[0]?.trim() || "application/octet-stream",
         declaredSize: length ? Number(length) : null,
         body: request.body,
+        signal: request.signal,
     });
     return NextResponse.json(upload, { status: 201 });
 });
