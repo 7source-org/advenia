@@ -18,7 +18,8 @@
             "reason": "Cards that keep what is typed while another of the same record is saved (usePageForm). About 4 KB of the growth came with earlier changes"
         },
         "/[church]/assistant/usage": {
-            "size": 291881
+            "size": 297158,
+            "reason": "OnDemand error handling on /api-docs, AccessCard/LinkUnavailable on /consent-management/[token]/data, and ReportDownload on usage reports"
         },
         "/[church]/audit-log": {
             "size": 303394,
@@ -100,7 +101,8 @@
             "size": 220048
         },
         "/api-docs": {
-            "size": 222258
+            "size": 230720,
+            "reason": "OnDemand error handling on /api-docs, AccessCard/LinkUnavailable on /consent-management/[token]/data, and ReportDownload on usage reports"
         },
         "/api-keys": {
             "size": 309270
@@ -126,7 +128,8 @@
             "size": 269663
         },
         "/consent-management/[token]/data": {
-            "size": 250232
+            "size": 256070,
+            "reason": "OnDemand error handling on /api-docs, AccessCard/LinkUnavailable on /consent-management/[token]/data, and ReportDownload on usage reports"
         },
         "/consent/[token]": {
             "size": 263717
@@ -138,7 +141,7 @@
             "size": 290930
         },
         "/invitation/[token]": {
-            "size": 264120
+            "size": 261541
         },
         "/reset-password": {
             "size": 322857
@@ -179,7 +182,7 @@
             "size": 309341
         },
         "/whatsapp-action/[token]": {
-            "size": 253328
+            "size": 252842
         },
         "/whatsapp-opt-out/[token]": {
             "size": 251064
