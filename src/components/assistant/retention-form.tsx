@@ -56,9 +56,7 @@ export function RetentionForm({
     return (
         <Card className="max-w-2xl">
             <CardHeader>
-                <CardTitle role="heading" aria-level={2}>
-                    {t("title")}
-                </CardTitle>
+                <CardTitle>{t("title")}</CardTitle>
                 <CardDescription>{t(instance ? "churchDescription" : "instanceDescription")}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -78,7 +76,7 @@ export function RetentionForm({
                         ))}
                     </div>
                     <ActionFailure failure={failureOf(form)} current={page.current} />
-                    <PendingButton type="submit" pending={form.formState.isSubmitting} className="hover:bg-primary hover:underline">
+                    <PendingButton type="submit" pending={form.formState.isSubmitting}>
                         {t("save")}
                     </PendingButton>
                 </form>

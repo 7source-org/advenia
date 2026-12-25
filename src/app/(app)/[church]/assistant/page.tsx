@@ -62,9 +62,7 @@ async function Page({ params, searchParams }: { params: Promise<{ church: string
                 )}
                 <Card className="max-w-2xl">
                     <CardHeader>
-                        <CardTitle role="heading" aria-level={2}>
-                            {usage("thisMonth")}
-                        </CardTitle>
+                        <CardTitle>{usage("thisMonth")}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-2">
                         <p>

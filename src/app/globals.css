@@ -31,6 +31,7 @@
     --color-secondary-foreground: var(--secondary-foreground);
     --color-secondary: var(--secondary);
     --color-primary-foreground: var(--primary-foreground);
+    --color-primary-hover: var(--primary-hover);
     --color-primary: var(--primary);
     --color-popover-foreground: var(--popover-foreground);
     --color-popover: var(--popover);
@@ -87,6 +88,14 @@
     letter-spacing: var(--type-title-tracking);
 }
 
+/* .t-heading: the title of a section */
+@utility type-heading {
+    font-family: var(--font-heading);
+    font-size: var(--type-heading-size);
+    line-height: var(--type-heading-line);
+    font-weight: 600;
+}
+
 /* Rich text (the Privacy notice, shown and edited): only what its allowlist carries, in the design system's type */
 @utility rich-text {
     display: flex;
@@ -140,6 +149,26 @@
     }
     html {
         @apply font-sans;
+        /* A tap answers at once, with no wait for a double tap, and flashes in the colour of the focus. What takes a drag of
+           its own (the photo's frame) says `touch-none` */
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: color-mix(in oklab, var(--ring) 20%, transparent);
+    }
+    /* The page does not bounce past its ends with a mouse or a trackpad. Up and down only: sideways is the trackpad's way back.
+       `pointer` is the first input alone, so a laptop with a touch screen too keeps its pull to refresh */
+    @media (pointer: fine) and (not (any-pointer: coarse)) {
+        html {
+            overscroll-behavior-y: none;
+        }
+    }
+    /* No title leaves one word alone in its last line: the pages', the cards', the dialogs' and those of rich text */
+    h1,
+    h2,
+    h3,
+    h4,
+    h5,
+    h6 {
+        text-wrap: balance;
     }
 }
 

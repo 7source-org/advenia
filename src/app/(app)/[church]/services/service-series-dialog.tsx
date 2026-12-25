@@ -15,7 +15,7 @@ import type { WeekdayOption } from "./service-fields";
 const loadCreateForm = () => import("./create-service-series-form");
 const loadEditForm = () => import("./edit-service-series-form");
 
-const dialogClass = "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg";
+const dialogClass = "sm:max-w-lg";
 
 type SeriesFormProps = {
     churchId: string;

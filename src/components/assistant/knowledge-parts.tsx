@@ -25,9 +25,7 @@ export function KnowledgeCard({ children }: { children: ReactNode }) {
     return (
         <Card className="max-w-4xl">
             <CardHeader>
-                <CardTitle role="heading" aria-level={2}>
-                    {t("title")}
-                </CardTitle>
+                <CardTitle>{t("title")}</CardTitle>
                 <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-6">{children}</CardContent>

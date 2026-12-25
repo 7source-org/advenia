@@ -22,7 +22,7 @@ export function CreateMinistryDialog({ label, ...form }: CreateMinistryFormProps
     const t = useTranslations("Ministries");
     return (
         <FormDialog
-            className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+            className="sm:max-w-xl"
             trigger={
                 <Button {...preloadOnApproach(loadForm)}>
                     <PlusIcon /> {label}

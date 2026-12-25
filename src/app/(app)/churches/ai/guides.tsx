@@ -51,9 +51,7 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>
-                    <h2>{t("title")}</h2>
-                </CardTitle>
+                <CardTitle>{t("title")}</CardTitle>
                 <CardDescription>{t("intro", { release: status.installedRelease })}</CardDescription>
                 <CardAction>
                     <Button variant="outline" onClick={refresh} disabled={pending} aria-busy={pending || checking}>

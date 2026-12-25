@@ -96,7 +96,7 @@ function VersionDialog({ version, defaultLanguage }: { version: VersionRow; defa
     const languages = locales.filter((locale) => version.texts[locale]);
     const [language, setLanguage] = useState<Locale>(version.texts[defaultLanguage] ? defaultLanguage : (languages[0] ?? defaultLanguage));
     return (
-        <DialogContent className="max-h-[90svh] overflow-y-auto sm:max-w-2xl">
+        <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
                 <DialogTitle>{t("versionTitle", { version: version.number })}</DialogTitle>
                 <DialogDescription>

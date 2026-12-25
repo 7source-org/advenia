@@ -8,11 +8,10 @@ type ChatSkeletonProps = {
     churchName: string;
     /** Window controls of the popup, which already work */
     controls?: ReactNode;
-    heading?: "h1" | "h2";
 };
 
 /** The assistant's workspace while its code arrives, in the same places: header, tabs, messages and composer. */
-export function ChatSkeleton({ name, churchName, controls, heading: Heading = "h2" }: ChatSkeletonProps) {
+export function ChatSkeleton({ name, churchName, controls }: ChatSkeletonProps) {
     const t = useTranslations("Common");
     return (
         <div aria-busy="true" className="flex min-h-0 flex-1 flex-col">
@@ -20,7 +19,7 @@ export function ChatSkeleton({ name, churchName, controls, heading: Heading = "h
                 <div className="flex min-w-0 items-center gap-2">
                     <Skeleton className="size-8 shrink-0 rounded-full" />
                     <div className="min-w-0">
-                        <Heading className="truncate text-sm font-semibold text-foreground">{name}</Heading>
+                        <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
                         <p className="truncate text-xs text-muted-foreground">{churchName}</p>
                     </div>
                 </div>

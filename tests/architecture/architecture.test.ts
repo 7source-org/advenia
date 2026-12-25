@@ -690,6 +690,13 @@ describe("Forms submitted by JavaScript", () => {
         );
         expect(plain.sort()).toEqual(Object.keys(FORMS_IN_PLAIN_DIALOGS).sort());
     });
+
+    it("no dialog sets the height it scrolls from: DialogContent and AlertDialogContent already fit the window", () => {
+        const copies = filesUnder("src", /\.tsx$/).filter(
+            (file) => !file.startsWith("src/components/ui/") && /max-h-\[[^\]]*vh[^\]]*\] overflow-y-auto/.test(read(file)),
+        );
+        expect(copies).toEqual([]);
+    });
 });
 
 describe("Welcome phrases", () => {

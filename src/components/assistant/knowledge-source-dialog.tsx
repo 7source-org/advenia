@@ -41,7 +41,7 @@ export function KnowledgeSourceDialog({ open, onOpenChange, sourceId, ...form }:
         <FormDialog
             open={open}
             onOpenChange={onOpenChange}
-            className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+            className="sm:max-w-2xl"
             // While a source loads, the title has the focus: the buttons change with the answer
             initialFocus={sourceId ? title : undefined}>
             <DialogHeader>

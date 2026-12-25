@@ -16,6 +16,7 @@
     --popover: #ffffff; /* surface-raised */
     --popover-foreground: #14254d; /* ink */
     --primary: #2457d6; /* primary */
+    --primary-hover: #1c47b5; /* primary-hover */
     --primary-foreground: #ffffff; /* on-primary */
     --link: #2457d6; /* link */
     --secondary: #dce6fb; /* primary-soft */
@@ -38,6 +39,8 @@
     --type-title-size: 30px; /* .t-title */
     --type-title-line: 36px;
     --type-title-tracking: -0.01em;
+    --type-heading-size: 20px; /* .t-heading */
+    --type-heading-line: 26px;
     --type-body-size: 16px; /* .t-body */
     --type-body-line: 24px;
     --sidebar: #ffffff; /* nav-bg */
@@ -91,6 +94,7 @@
     --popover: #172952; /* surface-raised */
     --popover-foreground: #eef3ff; /* ink */
     --primary: #6f95f5; /* primary */
+    --primary-hover: #8aaaf8; /* primary-hover */
     --primary-foreground: #0e1a36; /* on-primary */
     --link: #93b3ff; /* link */
     --secondary: #22397a; /* primary-soft */

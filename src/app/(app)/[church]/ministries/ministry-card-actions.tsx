@@ -63,7 +63,7 @@ export function MinistryCardActions({ churchId, churchSlug, ministry }: { church
                     </DropdownMenuItem>
                 </DropdownMenuContent>
             </DropdownMenu>
-            <FormDialog open={editing} onOpenChange={setEditing} className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+            <FormDialog open={editing} onOpenChange={setEditing} className="sm:max-w-xl">
                 <EditMinistry churchId={churchId} ministry={ministry} />
             </FormDialog>
             <ConfirmDialog
@@ -118,7 +118,7 @@ function MinistryDeletionBlockedDialog({
 
     return (
         <Dialog open={details !== null} onOpenChange={(next) => !next && onClose()}>
-            <DialogContent showCloseButton={false} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
+            <DialogContent showCloseButton={false} className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t("deleteBlockedTitle", { name: ministryName })}</DialogTitle>
                     <DialogDescription>{t("deleteBlockedDescription")}</DialogDescription>

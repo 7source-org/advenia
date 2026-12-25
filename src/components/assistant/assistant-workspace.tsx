@@ -24,8 +24,6 @@ type WorkspaceProps = {
     /** `Esc` with no subview open: the popup closes */
     onEscape?: () => void;
     composerRef: React.RefObject<HTMLTextAreaElement | null>;
-    /** The workspace's heading level: h2 in the popup, h1 on the dedicated page */
-    heading?: "h1" | "h2";
     /** The open tab and the way to another, when the page has them in its address; the popup keeps its own */
     tabs?: readonly [open: WorkspaceTab | undefined, change: (tab: WorkspaceTab) => void];
 };
@@ -34,7 +32,7 @@ type WorkspaceProps = {
  * The assistant's workspace (Variant A): header with the Conversations slide-over, Chat and Tasks tabs. `Esc` closes
  * an open subview first, returning focus to its trigger.
  */
-export function AssistantWorkspace({ chat, name, churchName, controls, onEscape, composerRef, tabs, heading = "h2" }: WorkspaceProps) {
+export function AssistantWorkspace({ chat, name, churchName, controls, onEscape, composerRef, tabs }: WorkspaceProps) {
     const t = useTranslations("AssistantChat");
     const own = React.useState<WorkspaceTab>("chat");
     const [tab = "chat", changeTab] = tabs ?? own;
@@ -62,7 +60,6 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
             composerRef.current?.focus();
         }
     }, [panel, tab, composerRef]);
-    const Heading = heading;
     const closePanel = () => {
         setPanel(false);
         requestAnimationFrame(() => trigger.current?.focus());
@@ -96,7 +93,7 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                     <div className="flex min-w-0 items-center gap-2">
                         <AssistantSymbol />
                         <div className="min-w-0">
-                            <Heading className="truncate text-sm font-semibold text-foreground">{name}</Heading>
+                            <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
                             <p className="truncate text-xs text-muted-foreground">{churchName}</p>
                         </div>
                     </div>
@@ -151,7 +148,7 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                                 </TabsTrigger>
                             </TabsList>
                         </div>
-                        <TabsContent value="chat" className="flex min-h-0 flex-1 flex-col">
+                        <TabsContent value="chat" className="flex min-h-0 flex-1 flex-col focus-visible:ring-inset">
                             <div className="flex items-center gap-2 border-b bg-muted/30 px-3.5 py-1.5 text-xs">
                                 <span className="truncate font-medium text-foreground">{title}</span>
                             </div>
@@ -181,7 +178,9 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                                 composerRef={composerRef}
                             />
                         </TabsContent>
-                        <TabsContent value="tasks" className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-3.5">
+                        <TabsContent
+                            value="tasks"
+                            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain p-3.5 focus-visible:ring-inset">
                             <TasksPanel chat={chat} headingRef={taskHeading} />
                         </TabsContent>
                     </Tabs>

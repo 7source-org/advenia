@@ -52,7 +52,7 @@ export function PersonDialog({ opened, churchId, country }: PersonDialogProps) {
 
     return (
         <Dialog open={open} onOpenChange={(next) => !next && close()}>
-            <DialogContent className="max-sm:h-dvh max-sm:max-w-none max-sm:content-start max-sm:rounded-none max-sm:ring-0 sm:max-h-[85vh] sm:max-w-3xl grid-cols-[minmax(0,1fr)] overflow-y-auto">
+            <DialogContent className="max-sm:h-dvh max-sm:max-h-none max-sm:max-w-none max-sm:content-start max-sm:rounded-none max-sm:ring-0 sm:max-w-3xl grid-cols-[minmax(0,1fr)]">
                 {record ? (
                     <>
                         <DialogHeader>
@@ -91,7 +91,7 @@ export function PersonDialog({ opened, churchId, country }: PersonDialogProps) {
                     </>
                 ) : (
                     // Never which: a Person of another Church, one removed or no one at all
-                    <DialogTitle className="px-8 py-12 text-center leading-normal text-balance">{t("personUnavailable")}</DialogTitle>
+                    <DialogTitle className="px-8 py-12 text-center leading-normal">{t("personUnavailable")}</DialogTitle>
                 )}
             </DialogContent>
         </Dialog>

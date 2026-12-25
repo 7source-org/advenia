@@ -62,9 +62,7 @@ export function KnowledgeQuotaForm(card: SettingsCard<KnowledgeQuota>) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle role="heading" aria-level={2}>
-                    {t("knowledgeQuota")}
-                </CardTitle>
+                <CardTitle>{t("knowledgeQuota")}</CardTitle>
                 <CardDescription>{t("knowledgeQuotaHelp")}</CardDescription>
             </CardHeader>
             <CardContent>
@@ -134,9 +132,7 @@ export function KnowledgeIndexCard({
     return (
         <Card>
             <CardHeader>
-                <CardTitle ref={title} role="heading" aria-level={2}>
-                    {t("knowledgeIndex")}
-                </CardTitle>
+                <CardTitle ref={title}>{t("knowledgeIndex")}</CardTitle>
                 <CardDescription>{t("knowledgeIndexHelp")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">

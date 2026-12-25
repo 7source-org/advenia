@@ -22,7 +22,7 @@ export function AddFromCatalogDialog(props: AddFromCatalogProps) {
     const t = useTranslations("Ministries");
     return (
         <FormDialog
-            className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
+            className="sm:max-w-xl"
             trigger={
                 <Button variant="outline" {...preloadOnApproach(loadForm)}>
                     <LibraryBigIcon /> {t("addFromCatalog")}

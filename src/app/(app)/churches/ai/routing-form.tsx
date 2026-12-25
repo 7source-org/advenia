@@ -200,11 +200,7 @@ export function RoutingForm({ onSave, models, ...card }: SettingsCard<Routing, C
                         </fieldset>
                     ))}
                     <ActionFailure failure={failureOf(form)} current={page.current} />
-                    <PendingButton
-                        className="hover:bg-primary hover:underline"
-                        type="submit"
-                        pending={form.formState.isSubmitting}
-                        pendingLabel={common("saving")}>
+                    <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={common("saving")}>
                         {t("apply")}
                     </PendingButton>
                 </form>

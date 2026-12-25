@@ -16,7 +16,6 @@ export function CreateWebhookDialog(props: { churchId: string }) {
     const t = useTranslations("Webhooks");
     return (
         <FormDialog
-            className="max-h-[90dvh] overflow-y-auto"
             trigger={
                 <Button {...preloadOnApproach(loadForm)}>
                     <PlusIcon /> {t("new")}

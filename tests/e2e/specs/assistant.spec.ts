@@ -673,13 +673,13 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             await send("Keep going with the Sabbath schedule?");
             await expect(popup.getByRole("log").getByText("Still")).toBeVisible();
             await popup.getByRole("link", { name: "Open the full page" }).click();
-            await expect(page.getByRole("heading", { level: 1, name: "Daniel" })).toBeVisible();
+            await expect(page.getByRole("heading", { level: 1, name: "Chat with assistant" })).toBeVisible();
             await expect(page.getByRole("button", { name: "Stop reply" })).toBeVisible();
             await expect(page.getByRole("log").getByText("Still streaming here.")).toBeVisible();
 
             await page.goto(`/${church.slug}`);
             await page.getByRole("link", { name: "Chat with assistant" }).click();
-            await expect(page.getByRole("heading", { level: 1, name: "Daniel" })).toBeVisible();
+            await expect(page.getByRole("heading", { level: 1, name: "Chat with assistant" })).toBeVisible();
             await expect(launcher).toHaveCount(0);
             await expect(page.getByRole("log").getByText("Still streaming here.")).toBeVisible();
             ai.plays.push({ chunks: ["Same workspace."] });
@@ -970,6 +970,20 @@ test("a long conversation is read back while a reply arrives, and nothing of the
             await send("Who sings on Sabbath?");
             await expect(region).toBeAttached();
             expect(await region.evaluate((element) => !!element.closest('[aria-hidden="true"], [inert]'))).toBe(false);
+        });
+
+        await test.step("the full-screen chat fits a small window and one zoomed to 200%", async () => {
+            for (const [width, height] of [
+                [390, 500],
+                [640, 360],
+            ] as const) {
+                await page.setViewportSize({ width, height });
+                await expect(async () => expect(await popup.boundingBox()).toMatchObject({ x: 0, y: 0, width, height })).toPass();
+                await expect(composer).toBeInViewport({ ratio: 1 });
+                await expect(popup.getByRole("button", { name: "Close", exact: true })).toBeInViewport({ ratio: 1 });
+                expect(await popup.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+            }
+            await page.setViewportSize({ width: 390, height: 844 });
         });
 
         await test.step("neither the launcher nor a toast covers the end of a page, or the field of the chat", async () => {

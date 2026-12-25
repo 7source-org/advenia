@@ -30,7 +30,7 @@ type PersonPositionsDialogProps = PersonPositionsFormProps & {
 /** Which Positions a person serves in, any or some: one dialog for the whole list, whose form arrives when wanted. */
 export function PersonPositionsDialog({ open, onOpenChange, ...props }: PersonPositionsDialogProps) {
     return (
-        <FormDialog open={open} onOpenChange={onOpenChange} className="max-h-[90dvh] overflow-y-auto">
+        <FormDialog open={open} onOpenChange={onOpenChange}>
             <PersonPositions {...props} />
         </FormDialog>
     );

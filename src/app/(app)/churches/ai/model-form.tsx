@@ -205,11 +205,7 @@ export function ModelForm({
                     <div className="empty:hidden sm:col-span-2">
                         <ActionFailure failure={failureOf(form)} current={page.current} />
                     </div>
-                    <PendingButton
-                        className="hover:bg-primary hover:underline"
-                        type="submit"
-                        pending={form.formState.isSubmitting}
-                        pendingLabel={common("saving")}>
+                    <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={common("saving")}>
                         {t("save")}
                     </PendingButton>
                     {editing && (

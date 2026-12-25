@@ -89,9 +89,7 @@ export function ConfirmationPolicies({
     return (
         <Card className="max-w-2xl">
             <CardHeader>
-                <CardTitle role="heading" aria-level={2}>
-                    {t("title")}
-                </CardTitle>
+                <CardTitle>{t("title")}</CardTitle>
                 <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
             <CardContent>

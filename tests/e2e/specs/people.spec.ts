@@ -1067,6 +1067,8 @@ test.describe("A Person's photo", () => {
         await form.getByLabel("Choose photo").setInputFiles({ name: "davi.png", mimeType: "image/png", buffer: PNG });
         // Framed before it is sent: dragged, zoomed, then used
         const framing = form.getByRole("img", { name: "Photo framing" });
+        // The drag is the frame's, not the page's
+        expect(await framing.evaluate((element) => getComputedStyle(element).touchAction)).toBe("none");
         await framing.press("+");
         await framing.press("ArrowLeft");
         await form.getByRole("button", { name: "Use this photo" }).click();

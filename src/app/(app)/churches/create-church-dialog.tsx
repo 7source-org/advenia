@@ -36,7 +36,6 @@ type CreateChurchDialogProps = CreateChurchFormProps & {
 export function CreateChurchDialog({ label, ...props }: CreateChurchDialogProps) {
     return (
         <FormDialog
-            className="max-h-[90dvh] overflow-y-auto"
             trigger={
                 <Button {...preloadOnApproach(loadForms)}>
                     <PlusIcon /> {label}

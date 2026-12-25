@@ -123,9 +123,7 @@ export async function UsageReport({
             {sections.map((section) => (
                 <Card key={section.key}>
                     <CardHeader>
-                        <CardTitle role="heading" aria-level={2}>
-                            {section.title}
-                        </CardTitle>
+                        <CardTitle>{section.title}</CardTitle>
                     </CardHeader>
                     <CardContent>
                         {section.rows.length ? (
@@ -188,9 +186,7 @@ async function KnowledgeCard({ report }: { report: ChurchUsageReport | InstanceU
     return (
         <Card>
             <CardHeader>
-                <CardTitle role="heading" aria-level={2}>
-                    {t("knowledge.title")}
-                </CardTitle>
+                <CardTitle>{t("knowledge.title")}</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2">
                 <p className="text-sm text-muted-foreground">

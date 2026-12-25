@@ -16,7 +16,7 @@ const loadRegisterForm = () => import("./register-person-form");
 const loadEditForm = () => import("./edit-person-form");
 const loadEditLoginForm = () => import("./edit-login-person-form");
 
-const dialogClass = "max-h-[90vh] overflow-y-auto sm:max-w-lg";
+const dialogClass = "sm:max-w-lg";
 
 /** What every form of a Person needs from the page. */
 export type PersonFormProps = {

@@ -15,7 +15,7 @@ import type { CreateServiceInput, SelectableServiceMinistry, ServicePlanMinistry
 const loadCreateForm = () => import("./create-service-form");
 const loadEditForm = () => import("./edit-service-form");
 
-const dialogClass = "max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-lg";
+const dialogClass = "sm:max-w-lg";
 
 export type CreateServiceFormProps = {
     churchId: string;

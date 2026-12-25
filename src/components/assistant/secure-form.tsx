@@ -35,11 +35,7 @@ export function SecureForm({
     const form = React.useRef<HTMLFormElement>(null);
     useFocusWhenGone(form, next);
     return (
-        <FormDialog
-            open
-            onOpenChange={(open) => !open && onClose()}
-            className="max-h-[90dvh] overflow-y-auto sm:max-w-md"
-            finalFocus={() => opener.current ?? false}>
+        <FormDialog open onOpenChange={(open) => !open && onClose()} className="sm:max-w-md" finalFocus={() => opener.current ?? false}>
             <SecretFields {...props} form={form} />
         </FormDialog>
     );

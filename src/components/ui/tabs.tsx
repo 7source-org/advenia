@@ -61,8 +61,15 @@ function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {
     );
 }
 
+// Fix: the open panel takes the keyboard's focus and shows it; shadcn's has `outline-none` alone
 function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
-    return <TabsPrimitive.Panel data-slot="tabs-content" className={cn("flex-1 text-sm outline-none", className)} {...props} />;
+    return (
+        <TabsPrimitive.Panel
+            data-slot="tabs-content"
+            className={cn("flex-1 rounded-lg text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
+            {...props}
+        />
+    );
 }
 
 export { Tabs, TabsList, TabsTrigger, TabsContent, tabsListVariants };

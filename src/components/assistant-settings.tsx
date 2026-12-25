@@ -144,7 +144,7 @@ export function IdentityForm({
                         />
                     ))}
                     <ActionFailure failure={failureOf(form)} current={page.current} />
-                    <PendingButton type="submit" pending={form.formState.isSubmitting} className="hover:bg-primary hover:underline">
+                    <PendingButton type="submit" pending={form.formState.isSubmitting}>
                         {t("save")}
                     </PendingButton>
                 </form>
@@ -242,7 +242,7 @@ function PreferencesForm({
             />
             <ActionFailure failure={failureOf(form)} />
             <div className="flex flex-wrap gap-2">
-                <PendingButton type="submit" pending={isSubmitting} disabled={busy} className="hover:bg-primary hover:underline">
+                <PendingButton type="submit" pending={isSubmitting} disabled={busy}>
                     {t("save")}
                 </PendingButton>
                 <Button type="button" variant="outline" disabled={busy} onClick={() => onConfirm("clear")}>
@@ -339,8 +339,7 @@ export function AccessTable({ links, unverified }: { links: Paginated<Access>; u
                             setSelected(undefined);
                             setConfirmation(undefined);
                         }
-                    }}
-                    className="max-h-[90dvh] overflow-y-auto">
+                    }}>
                     <Saving busy={changing} />
                     <DialogHeader>
                         <DialogTitle>{[selected.name, selected.churchName, selected.personName].join(" · ")}</DialogTitle>
