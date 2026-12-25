@@ -1,18 +1,18 @@
 "use client";
-import { useId } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMemo } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Controller, useController, useForm } from "react-hook-form";
-import { toast } from "sonner";
+import { type FieldErrors, useController, useForm } from "react-hook-form";
+import { z } from "zod";
 import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
+import { SettingField, SettingSwitch } from "@/components/setting-field";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { ExchangeRates, type RateRow, rateRows, useExchangeRates } from "@/components/assistant/exchange-rates";
-import { budget as budgetSchema, type Budget, type UsageSettings } from "@/features/assistant/schemas";
+import { budget as budgetSchema, type Budget, currencyCode, type UsageSettings } from "@/features/assistant/schemas";
 import { usePageForm } from "@/hooks/use-page-form";
 import { failureOf } from "@/lib/form-refusal";
+import { numberAsTyped, optionalNumberText } from "@/lib/number-text";
 import type { SettingsCard } from "./settings-card";
 
 /** The limits, and for the Instance its reporting currency and exchange rates */
@@ -20,7 +20,35 @@ export type BudgetSettings = { limits: Partial<Budget> } & Partial<Pick<UsageSet
 
 type Entered = { tokens: string; amount: string; alerts: string; suspend: boolean; currency: string; rates: RateRow[] };
 
-const numberIn = (typed: string) => (typed.trim() ? Number(typed) : null);
+/** The Instance's caps bound a Church's limits, and only the Instance has a currency. The rates have a reading of their own. */
+function budgetForm(
+    instance: Budget | undefined,
+    t: ReturnType<typeof useTranslations<"AssistantBudget">>,
+    validation: ReturnType<typeof useTranslations<"Validation">>,
+) {
+    const { alerts } = budgetSchema.shape;
+    return z.object({
+        currency: z
+            .string()
+            .trim()
+            .toUpperCase()
+            .refine((code) => !!instance || currencyCode.safeParse(code).success, t("rateCodeInvalid")),
+        tokens: optionalNumberText(validation, { min: 1, max: instance?.tokens ?? 100000000000, whole: true }),
+        amount: optionalNumberText(validation, { min: 0.01, max: instance?.amount ?? 1000000000 }),
+        alerts: z
+            .string()
+            .transform((typed) =>
+                typed
+                    .split(/[,;\s]+/)
+                    .filter(Boolean)
+                    .map(Number),
+            )
+            .refine((percentages) => alerts.safeParse(percentages).success, t("alertsInvalid")),
+        suspend: z.boolean(),
+        // Read by `useExchangeRates`
+        rates: z.custom<RateRow[]>(),
+    });
+}
 
 /**
  * Monthly assistant limits: the Instance's (with its reporting currency and exchange rates), the caps of every Church,
@@ -34,67 +62,59 @@ export function BudgetForm({
     instance?: Budget;
 }) {
     const t = useTranslations("AssistantBudget");
-    const errors = useTranslations("Errors");
+    const validation = useTranslations("Validation");
     const format = useFormatter();
-    const id = useId();
     const enteredFrom = ({ limits, currency = "", rates = {} }: BudgetSettings): Entered => ({
-        tokens: limits.tokens?.toString() ?? "",
-        amount: limits.amount?.toString() ?? "",
+        tokens: numberAsTyped(limits.tokens, format),
+        amount: numberAsTyped(limits.amount, format),
         alerts: (limits.alerts ?? []).join(", "),
         suspend: limits.suspend ?? false,
         currency,
         rates: rateRows(rates, format),
     });
-    const form = useForm<Entered>({ defaultValues: enteredFrom(card.values) });
-    const page = usePageForm(form, { ...card, values: enteredFrom(card.values) }, { focus: "tokens" });
+    const resolver = useMemo(() => zodResolver(budgetForm(instance, t, validation)), [instance, t, validation]);
+    const form = useForm<Entered, unknown, z.output<ReturnType<typeof budgetForm>>>({
+        resolver,
+        defaultValues: enteredFrom(card.values),
+        // The rates, between two of its fields, have errors of their own
+        shouldFocusError: false,
+    });
+    const page = usePageForm(
+        form,
+        { ...card, values: enteredFrom(card.values) },
+        { focus: "tokens", fieldOfCode: { AI_COSTS_UNREPORTED: "amount" } },
+    );
     const { field: rows } = useController({ control: form.control, name: "rates" });
     const rates = useExchangeRates(rows.value, rows.onChange);
 
-    async function submit(entered: Entered) {
-        const parsed = budgetSchema.safeParse({
-            tokens: numberIn(entered.tokens),
-            amount: numberIn(entered.amount),
-            alerts: entered.alerts
-                .split(/[,;\s]+/)
-                .filter(Boolean)
-                .map(Number),
-            suspend: entered.suspend,
-        });
-        if (!parsed.success) return void toast.error(errors("invalidData"));
-        const change: BudgetSettings = { limits: parsed.data };
+    async function submit({ currency, tokens, amount, alerts, suspend }: z.output<ReturnType<typeof budgetForm>>) {
+        const change: BudgetSettings = { limits: { tokens, amount, alerts, suspend } };
         if (!instance) {
             const read = rates.read();
-            if (!read) return;
-            Object.assign(change, { currency: entered.currency.trim().toUpperCase(), rates: read });
+            if (!read.rates) return void read.focusRefused();
+            Object.assign(change, { currency, rates: read.rates });
         }
         await page.save(
             (version) => card.onSave(change, version),
             ({ values, version }) => ({ values: enteredFrom(values), version }),
         );
     }
+    /** Marks everything that is wrong at once and goes to the first, in the order of the screen */
+    function refuse(errors: FieldErrors<Entered>) {
+        const read = instance ? undefined : rates.read();
+        const wrong = (["tokens", "amount", "alerts"] as const).find((name) => errors[name]);
+        if (errors.currency) form.setFocus("currency");
+        else if (read && !read.rates) read.focusRefused();
+        else if (wrong) form.setFocus(wrong);
+    }
 
     const limit = (key: "tokens" | "amount") => (
-        <Controller
+        <SettingField
             name={key}
             control={form.control}
-            render={({ field }) => (
-                <Field>
-                    <FieldLabel htmlFor={id + key}>{t(key)}</FieldLabel>
-                    <Input
-                        {...field}
-                        id={id + key}
-                        type="number"
-                        inputMode="decimal"
-                        min={key === "tokens" ? 1 : 0.01}
-                        step={key === "tokens" ? 1 : 0.01}
-                        max={instance?.[key] ?? undefined}
-                        aria-describedby={id + key + "-hint"}
-                    />
-                    <FieldDescription id={id + key + "-hint"}>
-                        {instance && instance[key] !== null ? t("cap", { value: instance[key] }) : t("noLimit")}
-                    </FieldDescription>
-                </Field>
-            )}
+            kind={key === "tokens" ? "whole" : "decimal"}
+            label={t(key)}
+            hint={instance && instance[key] !== null ? t("cap", { value: instance[key] }) : t("noLimit")}
         />
     );
     return (
@@ -106,60 +126,33 @@ export function BudgetForm({
                 <CardDescription>{t(instance ? "churchDescription" : "instanceDescription")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form method="post" onSubmit={form.handleSubmit(submit)} className="space-y-4">
+                <form method="post" noValidate onSubmit={form.handleSubmit(submit, refuse)} className="space-y-4">
                     {!instance && (
                         <>
-                            <Controller
+                            <SettingField
                                 name="currency"
                                 control={form.control}
-                                render={({ field }) => (
-                                    <Field>
-                                        <FieldLabel htmlFor={id + "currency"}>{t("currency")}</FieldLabel>
-                                        <Input {...field} id={id + "currency"} required pattern="[A-Za-z]{3}" maxLength={3} />
-                                    </Field>
-                                )}
+                                kind="code"
+                                autoCapitalize="characters"
+                                maxLength={3}
+                                required
+                                label={t("currency")}
                             />
                             <ExchangeRates {...rates.fields} />
                         </>
                     )}
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid items-start gap-3 sm:grid-cols-2">
                         {limit("tokens")}
                         {limit("amount")}
                     </div>
-                    <Controller
+                    <SettingField
                         name="alerts"
                         control={form.control}
-                        render={({ field }) => (
-                            <Field>
-                                <FieldLabel htmlFor={id + "alerts"}>{t("alerts")}</FieldLabel>
-                                <Input {...field} id={id + "alerts"} aria-describedby={id + "alerts-hint"} />
-                                <FieldDescription id={id + "alerts-hint"}>
-                                    {instance?.alerts.length
-                                        ? t("instanceAlerts", { alerts: instance.alerts.join(", ") })
-                                        : t("alertsHint")}
-                                </FieldDescription>
-                            </Field>
-                        )}
+                        kind="code"
+                        label={t("alerts")}
+                        hint={instance?.alerts.length ? t("instanceAlerts", { alerts: instance.alerts.join(", ") }) : t("alertsHint")}
                     />
-                    <div className="flex items-center gap-2">
-                        <Controller
-                            name="suspend"
-                            control={form.control}
-                            render={({ field }) => (
-                                <Checkbox
-                                    id={id + "suspend"}
-                                    ref={field.ref}
-                                    checked={field.value}
-                                    onCheckedChange={(checked) => field.onChange(checked === true)}
-                                    onBlur={field.onBlur}
-                                    aria-labelledby={id + "suspend-label"}
-                                />
-                            )}
-                        />
-                        <label id={id + "suspend-label"} htmlFor={id + "suspend"}>
-                            {t("suspend")}
-                        </label>
-                    </div>
+                    <SettingSwitch name="suspend" control={form.control} label={t("suspend")} />
                     {instance?.suspend && <p className="text-sm text-muted-foreground">{t("instanceSuspends")}</p>}
                     <ActionFailure failure={failureOf(form)} current={page.current} />
                     <PendingButton type="submit" pending={form.formState.isSubmitting} className="hover:bg-primary hover:underline">

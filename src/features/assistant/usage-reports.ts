@@ -21,6 +21,7 @@ import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 import { consumeRateLimit } from "@/lib/rate-limit";
 import { readAI } from "./config";
+import { usagePeriodProblem } from "./usage-period";
 import {
     usageQuery,
     type ChurchUsageReport,
@@ -106,13 +107,11 @@ const total = (groups: Group[]) => {
     return figuresOf(sum);
 };
 
-function checkPeriod({ from, to }: UsageQuery) {
-    const start = Temporal.PlainDate.from(from);
-    const end = Temporal.PlainDate.from(to);
-    if (Temporal.PlainDate.compare(end, start) < 0) throw ApiError.badRequest("The period ends before it starts", "REPORT_PERIOD_INVALID");
-    if (start.until(end).days + 1 > MAX_REPORT_DAYS)
-        throw ApiError.badRequest(`A Report covers at most ${MAX_REPORT_DAYS} days`, "REPORT_PERIOD_TOO_LONG");
-    return { start: startOfDay(start), end: startOfDay(end.add({ days: 1 })) };
+function boundsOf(query: UsageQuery) {
+    const problem = usagePeriodProblem(query);
+    if (problem === "REPORT_PERIOD_INVALID") throw ApiError.badRequest("The period ends before it starts", problem);
+    if (problem) throw ApiError.badRequest(`A Report covers at most ${MAX_REPORT_DAYS} days`, problem);
+    return { start: startOfDay(Temporal.PlainDate.from(query.from)), end: startOfDay(Temporal.PlainDate.from(query.to).add({ days: 1 })) };
 }
 
 /**
@@ -120,7 +119,7 @@ function checkPeriod({ from, to }: UsageQuery) {
  * Only costs recorded in the current reporting currency add up: one recorded in another counts as missing.
  */
 async function groupsOf(query: UsageQuery, currency: string, churchId?: string) {
-    const { start, end } = checkPeriod(query);
+    const { start, end } = boundsOf(query);
     const church = churchId === undefined ? Prisma.empty : Prisma.sql`AND "churchId" = ${churchId}`;
     return db.$queryRaw<Group[]>`
         SELECT to_char(("createdAt" AT TIME ZONE 'UTC') AT TIME ZONE ${env.APP_DEFAULT_TIMEZONE}, 'YYYY-MM-DD') AS "day",
@@ -153,6 +152,16 @@ function reportOf(query: UsageQuery, currency: string, groups: Group[]): UsageRe
     };
 }
 
+/** Each Church with the name a report shows: its address too when another has the same name, and whether it was deleted. */
+export function churchLabels<T extends { name: string; slug: string; deleted: boolean }>(churches: T[], deleted: (name: string) => string) {
+    const times = new Map<string, number>();
+    for (const { name } of churches) times.set(name, (times.get(name) ?? 0) + 1);
+    return churches.map((church) => {
+        const label = times.get(church.name)! > 1 ? `${church.name} · ${church.slug}` : church.name;
+        return { ...church, label: church.deleted ? deleted(label) : label };
+    });
+}
+
 const limit = { points: 20, duration: 60 };
 
 /**
@@ -180,7 +189,10 @@ export async function instanceUsageReport(actor: Actor, query: UsageQuery, forma
     const { groups, report } = await generate(actor, query, format);
     const ids = [...new Set(groups.flatMap(({ churchId }) => (churchId ? [churchId] : [])))];
     // adr-0004: allow-deleted — a deleted Church's usage stays in the Instance's totals, marked as deleted
-    const churches = await db.church.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, deletedAt: true } });
+    const churches = await db.church.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true, slug: true, deletedAt: true },
+    });
     const names = new Map(churches.map((church) => [church.id, church]));
     const knowledge = await knowledgeUsageAcross(ids);
     return {
@@ -194,10 +206,11 @@ export async function instanceUsageReport(actor: Actor, query: UsageQuery, forma
             .map((row) => ({
                 ...row,
                 name: names.get(row.id)?.name ?? "",
+                slug: names.get(row.id)?.slug ?? "",
                 deleted: !!names.get(row.id)?.deletedAt,
                 knowledge: knowledge.get(row.id) ?? { documents: 0, storedBytes: 0, embeddingTokens: 0 },
             }))
-            .toSorted((a, b) => a.name.localeCompare(b.name)),
+            .toSorted((a, b) => a.name.localeCompare(b.name) || a.slug.localeCompare(b.slug)),
         knowledgeQuota: (await readAI()).config.knowledgeQuota,
     };
 }
@@ -284,8 +297,8 @@ async function usageDocument(report: ChurchUsageReport | InstanceUsageReport, lo
                 ...(instance
                     ? [
                           line(t("groups.instance"), null, instance.instance),
-                          ...instance.churches.map((row) =>
-                              line(t("groups.church"), row.deleted ? t("deletedChurch", { name: row.name }) : row.name, row),
+                          ...churchLabels(instance.churches, (name) => t("deletedChurch", { name })).map(({ label, ...row }) =>
+                              line(t("groups.church"), label, row),
                           ),
                       ]
                     : []),
@@ -322,17 +335,15 @@ export async function usageFile(
     return downloadOf(body, FILE_CONTENT_TYPES[format], name);
 }
 
-/** The period a report page asked for, or (none asked, or one a report can't cover) the current month so far. */
-export function usagePeriod(params: Record<string, string | string[] | undefined>, now = new Date()): UsageQuery {
-    const asked = usageQuery.safeParse(params);
-    if (asked.success) {
-        try {
-            checkPeriod(asked.data);
-            return asked.data;
-        } catch {
-            // fall back to the current month
-        }
-    }
+/**
+ * The period a report page shows: the one its address asks for or, with none, the current month so far. `refused` is why the
+ * one asked for gave its place to the month: its error code, or `invalid` for what is no date.
+ */
+export function usagePeriod(params: Record<string, string | string[] | undefined>, now = new Date()) {
     const today = Temporal.Instant.fromEpochMilliseconds(+now).toZonedDateTimeISO(env.APP_DEFAULT_TIMEZONE).toPlainDate();
-    return { from: today.with({ day: 1 }).toString(), to: today.toString() };
+    const month: UsageQuery = { from: today.with({ day: 1 }).toString(), to: today.toString() };
+    if (params.from === undefined && params.to === undefined) return { period: month, refused: null };
+    const asked = usageQuery.safeParse(params);
+    const refused = asked.success ? usagePeriodProblem(asked.data) : ("invalid" as const);
+    return { period: asked.success && !refused ? asked.data : month, refused };
 }

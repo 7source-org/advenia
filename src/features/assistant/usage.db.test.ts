@@ -11,7 +11,7 @@ import { readAI } from "./config";
 import { recordUsage } from "./usage";
 import { changeAI, getChurchAssistant, updateChurchAssistant } from "./service";
 import { createConversation, sendMessage } from "./conversations";
-import { churchUsageReport, instanceUsageReport } from "./usage-reports";
+import { churchUsageReport, instanceUsageReport, usageFile, usagePeriod } from "./usage-reports";
 
 vi.mock(import("@/lib/integrations/ai/client"), async (original) => ({ ...(await original()), invoke: vi.fn(), stream: vi.fn() }));
 
@@ -201,6 +201,31 @@ it("keeps Instance usage apart from every Church and shows a Church only its own
         status: 403,
     });
     await expect(churchUsageReport(person.context, { from: "2029-03-31", to: "2029-03-01" })).rejects.toMatchObject({ status: 400 });
+});
+
+it("tells apart two Churches with the same name, in the report and in its files", async () => {
+    const admin = await assistantInstance();
+    const [one, other] = [await assistantPerson(), await assistantPerson()];
+    reporting({ tokens: 7 }, { tokens: 8 });
+    await ask(one);
+    await ask(other);
+    const report = await instanceUsageReport(admin, period);
+    const slugs = [one.church.slug, other.church.slug].toSorted();
+    expect(report.churches.map(({ name, slug }) => [name, slug])).toEqual(slugs.map((slug) => ["Central Church", slug]));
+    const csv = await new Response((await usageFile(admin, report, "csv")).body as BodyInit).text();
+    for (const slug of slugs) expect(csv).toContain(`Central Church · ${slug}`);
+});
+
+it("shows this month when a page asks for no period, and says why when it can't show the one asked for", () => {
+    const month = { from: "2029-03-01", to: "2029-03-05" };
+    expect(usagePeriod({ page: "2" })).toEqual({ period: month, refused: null });
+    expect(usagePeriod({ from: "2029-01-01", to: "2029-01-31" })).toEqual({
+        period: { from: "2029-01-01", to: "2029-01-31" },
+        refused: null,
+    });
+    expect(usagePeriod({ from: "2029-01-31", to: "2029-01-01" })).toEqual({ period: month, refused: "REPORT_PERIOD_INVALID" });
+    expect(usagePeriod({ from: "2027-01-01", to: "2029-01-01" })).toEqual({ period: month, refused: "REPORT_PERIOD_TOO_LONG" });
+    expect(usagePeriod({ from: "yesterday" })).toEqual({ period: month, refused: "invalid" });
 });
 
 it("alerts a Church's administrators once per threshold and month", async () => {

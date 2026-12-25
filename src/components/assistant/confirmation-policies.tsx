@@ -1,15 +1,16 @@
 "use client";
-import { useId, useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useId, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
+import { z } from "zod";
 import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
+import { SettingField } from "@/components/setting-field";
 import { useChurchAssistantSave } from "@/components/use-assistant-save";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     confirmationModes,
@@ -23,6 +24,7 @@ import {
 } from "@/features/assistant/operations";
 import { usePageForm } from "@/hooks/use-page-form";
 import { failureOf } from "@/lib/form-refusal";
+import { numberText } from "@/lib/number-text";
 
 type Policies = Partial<Record<OperationName, ConfirmationMode>>;
 type Settings = { policies: Policies; confirmationMinutes: number };
@@ -33,6 +35,15 @@ const enteredFrom = ({ policies, confirmationMinutes }: Settings) =>
         ...Object.fromEntries(operationNames.map((name) => [name, policies[name] ?? operations[name].mode])),
         minutes: String(confirmationMinutes),
     }) as Entered;
+
+const typedSchema = (validation: ReturnType<typeof useTranslations<"Validation">>) =>
+    z.object({
+        ...(Object.fromEntries(operationNames.map((name) => [name, z.enum(confirmationModes)])) as unknown as Record<
+            OperationName,
+            z.ZodType<ConfirmationMode, ConfirmationMode>
+        >),
+        minutes: numberText(validation, { min: 1, max: 1440, whole: true }),
+    });
 
 /**
  * How the Church confirms each assistant operation, and how long a confirmation waits. Only what differs from the
@@ -52,7 +63,9 @@ export function ConfirmationPolicies({
     const t = useTranslations("AssistantPolicies");
     const id = useId();
     const save = useChurchAssistantSave(churchId);
-    const form = useForm<Entered>({ defaultValues: enteredFrom({ policies, confirmationMinutes: minutes }) });
+    const validation = useTranslations("Validation");
+    const resolver = useMemo(() => zodResolver(typedSchema(validation)), [validation]);
+    const form = useForm({ resolver, defaultValues: enteredFrom({ policies, confirmationMinutes: minutes }) });
     const page = usePageForm(
         form,
         { id: churchId, values: enteredFrom({ policies, confirmationMinutes: minutes }), version },
@@ -66,11 +79,11 @@ export function ConfirmationPolicies({
             (saved) => ({ values: enteredFrom(saved), version: saved.updatedAt }),
         );
 
-    async function submit({ minutes, ...chosen }: Entered) {
+    async function submit({ minutes, ...chosen }: z.output<ReturnType<typeof typedSchema>>) {
         const policies = Object.fromEntries(
             operationNames.filter((name) => chosen[name] !== operations[name].mode).map((name) => [name, chosen[name]]),
         );
-        await send({ policies, confirmationMinutes: Number(minutes) });
+        await send({ policies, confirmationMinutes: minutes });
     }
 
     return (
@@ -82,7 +95,7 @@ export function ConfirmationPolicies({
                 <CardDescription>{t("description")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form method="post" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
+                <form method="post" noValidate className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
                     {operationGroups.map((group) => (
                         <fieldset key={group} className="flex flex-col gap-2">
                             <legend className="mb-1 text-sm font-semibold">{t(`groups.${group}`)}</legend>
@@ -127,16 +140,14 @@ export function ConfirmationPolicies({
                                 })}
                         </fieldset>
                     ))}
-                    <Controller
+                    <SettingField
                         name="minutes"
                         control={form.control}
-                        render={({ field }) => (
-                            <Field>
-                                <FieldLabel htmlFor={`${id}-minutes`}>{t("minutes")}</FieldLabel>
-                                <Input {...field} id={`${id}-minutes`} type="number" min={1} max={1440} required className="max-w-32" />
-                                <FieldDescription>{t("minutesHint")}</FieldDescription>
-                            </Field>
-                        )}
+                        kind="whole"
+                        required
+                        className="max-w-32"
+                        label={t("minutes")}
+                        hint={t("minutesHint")}
                     />
                     <ActionFailure failure={failureOf(form)} current={page.current} />
                     <div className="flex flex-wrap gap-2">

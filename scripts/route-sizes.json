@@ -8,7 +8,7 @@
             "size": 290072
         },
         "/[church]": {
-            "size": 309215
+            "size": 308880
         },
         "/[church]/[...missing]": {
             "size": 290432
@@ -25,11 +25,10 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/chat": {
-            "size": 364411,
-            "reason": "The shared pieces of the frontend review's tickets since SWR, a little at a time; the changes after which it passed the limit, change nothing on this route"
+            "size": 364404
         },
         "/[church]/delivery-log": {
-            "size": 368027
+            "size": 367812
         },
         "/[church]/knowledge": {
             "size": 312847
@@ -51,7 +50,7 @@
             "size": 249947
         },
         "/[church]/privacy-notice": {
-            "size": 317262
+            "size": 316950
         },
         "/[church]/reports": {
             "size": 291141
@@ -124,17 +123,17 @@
             "size": 291310
         },
         "/churches/whatsapp-settings": {
-            "size": 365528,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 371575,
+            "reason": "Provider's tab in the address and both forms with an error per field, 2 to 3 KB; the rest are small steps of earlier changes"
         },
         "/consent-management/[token]": {
-            "size": 270123
+            "size": 269973
         },
         "/consent-management/[token]/data": {
             "size": 250232
         },
         "/consent/[token]": {
-            "size": 263857
+            "size": 263717
         },
         "/forgot-password": {
             "size": 322736
@@ -143,16 +142,16 @@
             "size": 290930
         },
         "/invitation/[token]": {
-            "size": 264208
+            "size": 264120
         },
         "/reset-password": {
             "size": 322857
         },
         "/respond/[token]": {
-            "size": 259485
+            "size": 259346
         },
         "/settings": {
-            "size": 455432
+            "size": 455095
         },
         "/settings/assistant": {
             "size": 387310,

@@ -43,7 +43,8 @@ export const defaultUsage: UsageSettings = {
     rates: {},
     limits: { tokens: null, amount: null, alerts: [], suspend: false },
 };
-const model = z.object({
+/** A model as it is configured, without its secret */
+export const modelSettings = z.object({
     id,
     kind: z.enum(kinds),
     model: z
@@ -172,7 +173,7 @@ const settings = z.object({
 });
 export const changeSchema = z
     .discriminatedUnion("op", [
-        model.extend({ op: z.literal("save"), apiKey: z.string().trim().min(1).max(4096).nullable().optional() }),
+        modelSettings.extend({ op: z.literal("save"), apiKey: z.string().trim().min(1).max(4096).nullable().optional() }),
         z.object({ op: z.literal("remove"), id }),
         settings.partial().extend({
             op: z.literal("configure"),
@@ -187,7 +188,7 @@ export const changeSchema = z
     ])
     .meta({ id: "AssistantInstanceChange" });
 export type Change = z.infer<typeof changeSchema>;
-const status = model.extend({
+const status = modelSettings.extend({
     passed: z.partialRecord(z.enum(checks), z.boolean()),
     formats: z.array(z.string()),
     reportedContext: tokens.optional(),
@@ -484,6 +485,8 @@ export const instanceUsageReportSchema = usageReportBase
             figures.extend({
                 id: z.string(),
                 name: z.string(),
+                /** Its address, which tells apart two Churches with the same name */
+                slug: z.string(),
                 deleted: z.boolean(),
                 /** The Church's knowledge now (embeddings: this month), against `knowledgeQuota` */
                 knowledge: knowledgeUsageSchema.omit({ quota: true }),

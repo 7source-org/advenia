@@ -1,30 +1,32 @@
 "use client";
-import { createContext, startTransition, use, useId, useOptimistic, useState, useTransition } from "react";
+import { createContext, type RefObject, startTransition, use, useId, useOptimistic, useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import type { z } from "zod";
-import type { knowledgeHistoryEntry, KnowledgeUsage } from "@/features/assistant/schemas";
+import type { KnowledgeUsage } from "@/features/assistant/schemas";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useApiRequest } from "@/hooks/use-api-request";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { CallbackDataTable, ClientDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { AddressDataTable, ClientDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { NavigationLink } from "@/components/layout/link-pending";
+import { useAddressWith } from "@/components/pager";
+import { useFocusWhenGone } from "@/hooks/use-focus-when-gone";
+import { focusableTitle } from "@/lib/focus-section-title";
 import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { RowVerb } from "@/components/row-verb";
 import { PersonSearch } from "./person-search";
 import type { ConfirmResult } from "@/hooks/use-confirm";
-import type { KnowledgeCategory, KnowledgeDelegate, KnowledgePage } from "./knowledge-api";
+import type { KnowledgeCategory, KnowledgeDelegate, KnowledgeHistoryEntry, KnowledgePage } from "./knowledge-api";
 import { KnowledgeHeader, Moment } from "./knowledge-parts";
 
-type HistoryEntry = z.infer<typeof knowledgeHistoryEntry>;
 const modes = ["direct", "approval"] as const;
 type Mode = (typeof modes)[number];
-const historyPageSize = 10;
 
 type DelegateActs = {
     /** The titles of the categories, by id */
@@ -285,12 +287,12 @@ function HistoryAction({ action }: { action: string }) {
     return t.has(key) ? t(key) : action;
 }
 
-function HistoryUser({ user }: { user: HistoryEntry["user"] }) {
+function HistoryUser({ user }: { user: KnowledgeHistoryEntry["user"] }) {
     const t = useTranslations("Knowledge");
     return user ? (user.name ?? t("removedPerson")) : t("system");
 }
 
-const historyColumns: DataTableColumn<HistoryEntry>[] = [
+const historyColumns: DataTableColumn<KnowledgeHistoryEntry>[] = [
     {
         accessorKey: "createdAt",
         header: () => <KnowledgeHeader column="when" />,
@@ -304,41 +306,56 @@ const historyColumns: DataTableColumn<HistoryEntry>[] = [
     { id: "user", header: () => <KnowledgeHeader column="by" />, cell: ({ row }) => <HistoryUser user={row.original.user} /> },
 ];
 
-/** The change history of the Church's knowledge, read page by page on request. */
-export function KnowledgeHistory({ root }: { root: string }) {
+/** Opens the history, and goes away with it: the focus goes to its title. */
+function ShowHistory({ title }: { title: RefObject<HTMLElement | null> }) {
     const t = useTranslations("Knowledge");
-    const request = useApiRequest();
-    const [page, setPage] = useState<KnowledgePage<HistoryEntry>>();
-    const [loading, setLoading] = useState(false);
+    const addressWith = useAddressWith();
+    const link = useRef<HTMLAnchorElement>(null);
+    useFocusWhenGone(link, () => focusableTitle(title.current));
+    return (
+        <NavigationLink
+            ref={link}
+            href={addressWith({ historyPage: "1" })}
+            replace
+            scroll={false}
+            prefetch={false}
+            className={buttonVariants({ variant: "outline" })}>
+            {t("showHistory")}
+        </NavigationLink>
+    );
+}
 
-    async function load(number: number) {
-        setLoading(true);
-        const result = await request<KnowledgePage<HistoryEntry>>(`${root}history?page=${number}&pageSize=${historyPageSize}`);
-        setLoading(false);
-        if (result.ok) setPage(result.data);
-        else toastFailure(result);
-    }
+/** The change history of the Church's knowledge, page by page in the address, read once it is asked for. */
+export function KnowledgeHistory({ page }: { page?: KnowledgePage<KnowledgeHistoryEntry> }) {
+    const t = useTranslations("Knowledge");
+    const router = useRouter();
+    const title = useRef<HTMLHeadingElement>(null);
+    const [refreshing, refresh] = useTransition();
 
     return (
         <section aria-labelledby="knowledge-history" className="flex flex-col gap-3 border-t pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h3 id="knowledge-history" className="font-medium">
+                <h3 ref={title} id="knowledge-history" className="font-medium">
                     {t("history")}
                 </h3>
-                <PendingButton variant="outline" onClick={() => load(page?.pagination.page ?? 1)} pending={loading}>
-                    {t(page ? "refreshHistory" : "showHistory")}
-                </PendingButton>
+                {page ? (
+                    <PendingButton variant="outline" onClick={() => refresh(() => router.refresh())} pending={refreshing}>
+                        {t("refreshHistory")}
+                    </PendingButton>
+                ) : (
+                    <ShowHistory title={title} />
+                )}
             </div>
             {page && (
-                <div aria-busy={loading}>
-                    <CallbackDataTable
-                        columns={historyColumns}
-                        data={page.data}
-                        pagination={page.pagination}
-                        onPageChange={load}
-                        emptyMessage={t("noHistory")}
-                    />
-                </div>
+                <AddressDataTable
+                    columns={historyColumns}
+                    data={page.data}
+                    pagination={page.pagination}
+                    param="historyPage"
+                    startsAt="knowledge-history"
+                    keepsFirst
+                    emptyMessage={t("noHistory")}
+                />
             )}
         </section>
     );

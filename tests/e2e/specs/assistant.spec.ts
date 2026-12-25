@@ -90,9 +90,15 @@ test("Instance administrators verify a local model before activation", async ({ 
             await expect(page.getByLabel("Model alias", { exact: true })).toHaveValue("next");
             await expect(page.getByLabel("Model name")).toHaveValue("larger");
         }
-        await page.getByLabel("Primary model alias").fill(id);
-        await page.getByLabel("Enable assistant").check();
-        await page.getByLabel("Only use local AI").check();
+        // What is wrong with a field shows beside it, and the focus goes to the first
+        await page.getByLabel("Context window (tokens)").fill("many");
+        await page.getByRole("button", { name: "Save model" }).click();
+        await expect(page.getByLabel("Context window (tokens)")).toBeFocused();
+        await expect(page.getByLabel("Context window (tokens)")).toHaveAccessibleDescription("Enter a whole number from 1 to 100,000,000");
+        await page.getByRole("combobox", { name: "Primary model" }).click();
+        await page.getByRole("option", { name: id, exact: true }).click();
+        await page.getByRole("checkbox", { name: "Enable assistant" }).check();
+        await page.getByRole("checkbox", { name: "Only use local AI" }).check();
         await page.getByRole("button", { name: "Save settings" }).click();
         await expect
             .poll(async () => await (await request.get(path)).json())
@@ -1437,7 +1443,7 @@ test("Churches choose how the assistant confirms actions, which run only once ap
             await page.getByRole("combobox", { name: "Publish a Schedule" }).click();
             await page.getByRole("option", { name: "Confirm in Advenia, signed in" }).click();
             await expect(page.getByText("Always confirmed in Advenia, signed in.").first()).toBeVisible();
-            await page.getByRole("spinbutton", { name: "Confirmations wait (minutes)" }).fill("30");
+            await page.getByRole("textbox", { name: "Confirmations wait (minutes)" }).fill("30");
             await page.getByRole("button", { name: "Save confirmations" }).click();
             await expect
                 .poll(async () => await (await api.get(base + "/assistant")).json())
@@ -1634,11 +1640,11 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
 
         await test.step("the Instance sets ceilings and the Church lowers them, never above", async () => {
             await instancePage.goto("/churches/ai");
-            await expect(instancePage.getByRole("spinbutton", { name: "Messages per minute" })).toHaveValue(
+            await expect(instancePage.getByRole("textbox", { name: "Messages per minute" })).toHaveValue(
                 String(original.safeguards.messagesPerMinute),
             );
             await page.goto(`/${church.slug}/assistant`);
-            const limit = page.getByRole("spinbutton", { name: "Messages per minute" });
+            const limit = page.getByRole("textbox", { name: "Messages per minute" });
             await expect(limit).toHaveAttribute("placeholder", String(original.safeguards.messagesPerMinute));
             await limit.fill("10");
             await page.getByRole("button", { name: "Save limits" }).click();
@@ -1929,6 +1935,26 @@ test("Administrators set monthly limits, read usage reports with missing charges
                 expect((await download).suggestedFilename()).toBe(`assistant-usage-${church.slug}-${from}-${to}.${format.toLowerCase()}`);
             }
             await expectAccessible(page, { label: "Church usage report" });
+            const now = new Date();
+            const month = now.toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
+            await expect(page.getByRole("table", { name: "By month" }).getByRole("cell", { name: month })).toBeVisible();
+
+            // Another period opens without loading the application again; one no report covers is refused where it is typed
+            await page.evaluate(() => void ((window as unknown as { kept: boolean }).kept = true));
+            await page.getByLabel("From", { exact: true }).fill(to);
+            await page.getByLabel("To", { exact: true }).fill(from);
+            await page.getByRole("button", { name: "Show period" }).click();
+            await expect(page.getByLabel("To", { exact: true })).toBeFocused();
+            await expect(page.getByLabel("To", { exact: true })).toHaveAccessibleDescription(/^The period ends before it starts/);
+            await expect(page).toHaveURL(new RegExp(`from=${from}&to=${to}$`));
+            await page.getByLabel("From", { exact: true }).fill(day(-40));
+            await page.getByLabel("To", { exact: true }).fill(day(-35));
+            await page.getByRole("button", { name: "Show period" }).click();
+            await expect(page).toHaveURL(new RegExp(`from=${day(-40)}&to=${day(-35)}$`));
+            await expect(page.getByText("No usage in this period.").first()).toBeVisible();
+            expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+            await page.goto(`/${church.slug}/assistant/usage?from=${to}&to=${from}`);
+            await expect(page.getByText(/^The period ends before it starts.* Showing this month instead\.$/)).toBeVisible();
             await page.close();
             await instancePage.goto(`/churches/ai/usage${period}`);
             // Each Church has a row in the costs and in the knowledge table.
@@ -1991,7 +2017,7 @@ test("Administrators bound conversation retention, and Persons clear their memor
             await expect(card.getByText("At most 30 days (Instance maximum).")).toBeVisible();
             await card.getByLabel("Messages (days)").fill("45");
             await card.getByRole("button", { name: "Save retention" }).click();
-            await expect(card.getByText("Enter a whole number of days from 1 to 30.")).toBeVisible();
+            await expect(card.getByText("Enter a whole number from 1 to 30")).toBeVisible();
             await card.getByLabel("Messages (days)").fill("10");
             await card.getByRole("button", { name: "Save retention" }).click();
             await expect(screen.getByText("Changes saved")).toBeVisible();
@@ -2251,6 +2277,14 @@ test.describe("Private WhatsApp", () => {
             const task = (await (await api.get(own + "/tasks")).json()).data[0];
             await screen.goto(link.pathname + "?assistantTask=" + task.id);
             await expect(screen.getByText("Show our Church ministries", { exact: true }).first()).toBeVisible();
+            // The open tab is in the address, so a reload comes back to it
+            await screen.goto(link.pathname);
+            await screen.getByRole("tab", { name: /^Tasks/ }).click();
+            await expect(screen).toHaveURL(/\/chat\?tab=tasks$/);
+            await screen.reload();
+            await expect(screen.getByRole("tab", { name: /^Tasks/, selected: true })).toBeVisible();
+            await screen.getByRole("tab", { name: "Chat" }).click();
+            await expect(screen).toHaveURL(/\/chat$/);
         } finally {
             server.close();
             ai.close();
@@ -3020,11 +3054,15 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         expect((await member.context.request.post(root + "/sources/" + retreat.id + "/approve")).status()).toBe(403);
         const page = await administrator.context.newPage();
         await page.goto("/" + church.slug + "/assistant");
+        await page.getByRole("region", { name: "Sources" }).getByRole("button", { name: "Source title" }).click();
+        await expect(page).toHaveURL(/\?sort=title%3Aasc$/);
         await page.getByRole("link", { name: "Show awaiting approval" }).click();
+        await expect(page).toHaveURL(/\?sort=title%3Aasc&approval=pending$/);
         await page.getByRole("button", { name: "Approve Retreat" }).dblclick();
         await expect(page.getByText("Change approved").first()).toBeVisible();
         expect((await api.post(root + "/sources/" + retreat.id + "/approve")).status()).toBe(409);
-        await page.getByRole("button", { name: "Show change history" }).click();
+        await page.getByRole("link", { name: "Show change history" }).click();
+        await expect(page).toHaveURL(/&historyPage=1$/);
         const history = page.getByRole("region", { name: "Change history" });
         await expect(history.getByRole("cell", { name: "Change approved" })).toBeVisible();
         await expect(history.getByRole("cell", { name: "Category delegated" })).toBeVisible();
@@ -3164,9 +3202,11 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         const confirm = settingsPage.getByRole("alertdialog", { name: "Rebuild the Church knowledge index with " + next + "?" });
         await expect(confirm).toContainText("Estimated:");
         await confirm.getByRole("button", { name: "Confirm" }).click();
+        // Its end shows by itself, on the page as it is
+        await expect(settingsPage.getByRole("button", { name: "Stop the rebuild" })).toBeVisible();
         await expect.poll(async () => (await (await request.get(path + "/knowledge-index")).json()).serving, { timeout: 90000 }).toBe(next);
-        await settingsPage.reload();
         await expect(settingsPage.getByText("Answering with: " + next)).toBeVisible();
+        await expect(settingsPage.getByRole("button", { name: "Stop the rebuild" })).toHaveCount(0);
         expect((await request.patch(path, { data: { op: "reindex", id: next, acceptCost: true } })).status()).toBe(409);
         const after = await (
             await api.post(root + "/preview", { data: { question: "When are the youth vespers?", drafts: false } })

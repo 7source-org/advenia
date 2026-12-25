@@ -84,7 +84,9 @@
         "knowledgeTargetsRequired": "Escolha pelo menos um",
         "knowledgeEndBeforeStart": "O fim precisa ser depois do início",
         "knowledgeRefreshMinimum": "Atualize no máximo uma vez por hora: informe 1 ou mais",
-        "knowledgeRefreshMaximum": "Atualize ao menos uma vez por mês: informe 720 ou menos"
+        "knowledgeRefreshMaximum": "Atualize ao menos uma vez por mês: informe 720 ou menos",
+        "wholeNumber": "Informe um número inteiro de {min, number} a {max, number}",
+        "numberBetween": "Informe um número de {min, number} a {max, number}"
     },
     "Errors": {
         "title": "Algo deu errado",
@@ -3193,9 +3195,9 @@
         "localOnly": "Usar apenas IA local",
         "local": "Local",
         "external": "Externo",
-        "primary": "Apelido do modelo principal",
+        "primary": "Modelo principal",
         "routing": "Modelos por finalidade",
-        "help": "Informe o apelido ou deixe em branco para usar o modelo principal. Separe as alternativas por vírgulas na ordem de uso.",
+        "help": "Escolha um modelo para cada finalidade ou mantenha o principal. As alternativas são tentadas na ordem em que você as escolhe.",
         "fallbacks": "Alternativas",
         "hosted": "Provedores hospedados",
         "custom": "Ollama e serviços personalizados",
@@ -3257,10 +3259,20 @@
         "indexConfirm": "Reconstruir o índice do conhecimento das Igrejas com {model}?",
         "indexConfirmHelp": "O provedor cobra por cada fonte indexada de novo. O índice atual continua respondendo até a troca.",
         "indexBuilding": "Reconstruindo o índice com {model}",
-        "indexProgress": "{done} de {total} fontes reconstruídas",
+        "indexProgress": "{done, number} de {total, number} fontes reconstruídas",
         "indexProgressLabel": "Progresso da reconstrução",
         "indexCancel": "Parar a reconstrução",
-        "indexStopped": "A reconstrução com {model} parou: uma fonte não cabe no contexto dele. Direcione um modelo de embedding com contexto maior ou reconstrua de novo depois de encurtar a fonte."
+        "indexStopped": "A reconstrução com {model} parou: uma fonte não cabe no contexto dele. Direcione um modelo de embedding com contexto maior ou reconstrua de novo depois de encurtar a fonte.",
+        "noModel": "Nenhum",
+        "primaryModel": "O modelo principal",
+        "invalid": {
+            "id": "Use de 1 a 48 letras, números, hifens e sublinhados, sem espaços",
+            "model": "Use até 160 letras, números e os sinais . : / _ -, sem espaços",
+            "url": "Informe um endereço como https://ai.example.org/v1, sem usuário, senha ou consulta",
+            "urlNeeded": "Informe o endereço deste provedor",
+            "urlUnused": "Deixe vazio: este provedor tem o próprio endereço",
+            "fallbacks": "Escolha no máximo {max} alternativas"
+        }
     },
     "Assistant": {
         "churchTitle": "Assistente da igreja",
@@ -3614,8 +3626,8 @@
         "abuseThreshold": "Pedidos fora do assunto antes da pausa",
         "abuseWindowMinutes": "Contados em (minutos)",
         "abuseBlockMinutes": "Duração da pausa (minutos)",
-        "ceiling": "Teto da Instância: {value}",
-        "instanceDefault": "Padrão da Instância: {value}",
+        "ceiling": "Teto da Instância: {value, number}",
+        "instanceDefault": "Padrão da Instância: {value, number}",
         "save": "Salvar limites",
         "steps": "Etapas de tarefas em segundo plano",
         "taskBatch": "Etapas por lote",
@@ -3627,10 +3639,9 @@
         "churchDescription": "Encurte o tempo em que o assistente guarda as mensagens e os resumos das conversas desta igreja. Um campo vazio segue a instância.",
         "messages": "Mensagens (dias)",
         "summaries": "Resumos (dias)",
-        "days": "Entre 1 e 3650 dias.",
-        "ceiling": "No máximo {days} dias (máximo da instância).",
-        "save": "Salvar retenção",
-        "invalid": "Informe um número inteiro de dias de 1 a {max}."
+        "days": "Entre 1 e {max, number} dias.",
+        "ceiling": "No máximo {days, number} dias (máximo da instância).",
+        "save": "Salvar retenção"
     },
     "AssistantUsage": {
         "title": "Uso e custos do assistente",
@@ -3682,6 +3693,7 @@
         "churchIntro": "O que o assistente desta Igreja usou: pedidos, tokens e custos.",
         "backToSettings": "Voltar para as configurações do assistente",
         "period": "Período",
+        "periodRefused": "{reason}. Mostrando este mês no lugar.",
         "from": "De",
         "to": "Até",
         "show": "Mostrar período",
@@ -3724,14 +3736,15 @@
         "rateInvalid": "Informe um número maior que zero e até 1.000.000, como 5,10",
         "tokens": "Limite mensal de tokens",
         "amount": "Limite mensal de valor (moeda dos relatórios)",
-        "cap": "Teto da Instância: {value}",
+        "cap": "Teto da Instância: {value, number}",
         "noLimit": "Vazio: sem limite",
         "alerts": "Alertar nestas porcentagens de um limite",
         "alertsHint": "Por exemplo: 50, 80. Os administradores são avisados uma vez por mês em cada uma.",
         "instanceAlerts": "A Instância também alerta em {alerts}%.",
         "suspend": "Suspender novos pedidos ao assistente ao atingir um limite",
         "instanceSuspends": "A Instância já suspende ao atingir os limites dela.",
-        "save": "Salvar limites mensais"
+        "save": "Salvar limites mensais",
+        "alertsInvalid": "Informe até 5 números inteiros de 1 a 100, separados por vírgulas"
     },
     "AssistantConfirmations": {
         "heading": "Aguardando você ({count})",
@@ -3940,7 +3953,6 @@
         "ministries": "Ministérios",
         "operations": "Operações",
         "allWhenEmpty": "Nada escolhido: sem restrição.",
-        "cancel": "Cancelar",
         "save": "Salvar restrições",
         "saved": "Grupo salvo."
     },
@@ -4054,7 +4066,7 @@
             "knowledgeDelegate_delete": "Delegação removida"
         },
         "quota": "Cotas",
-        "quotaDocuments": "{used} de {limit} fontes",
+        "quotaDocuments": "{used, number} de {limit, number} fontes",
         "quotaStorage": "{used} MB de {limit} MB em documentos",
         "quotaEmbeddings": "{used} de {limit} tokens de indexação neste mês",
         "quotaFile": "Cada documento com até {limit} MB",

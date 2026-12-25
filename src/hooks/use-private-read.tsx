@@ -6,8 +6,8 @@ import { readFailure } from "@/lib/api/browser";
 // The only module that imports SWR, with use-private-pages.ts (lint): what it reads is private to a person and to a Church, and SWR's own defaults
 // would show it to the next one. See .claude/rules/ui.md.
 
-/** Whose data an address answers with. By id: a slug can pass to another Church. */
-export type ReadScope = { churchId: string } | { linkId: string };
+/** Whose data an address answers with. By id: a slug can pass to another Church. `"instance"`: no Church's, for its administrators. */
+export type ReadScope = "instance" | { churchId: string } | { linkId: string };
 
 /** An answer of the API other than 2xx, with its code for `Errors.codes`. */
 export class ReadError extends Error {
@@ -58,6 +58,7 @@ export type ReadOptions = {
 
 export function useOwner(scope: ReadScope) {
     if (!useContext(Reader)) throw new Error("usePrivateRead needs <PrivateReads> above it: without it the cache is everyone's");
+    if (scope === "instance") return scope;
     return "churchId" in scope ? `church:${scope.churchId}` : `link:${scope.linkId}`;
 }
 

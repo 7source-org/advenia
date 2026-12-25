@@ -85,6 +85,19 @@ function Notice({ say, text, className }: { say: Say; text: string; className?: 
 type Say = ChatAnnouncements["actions"]["say"];
 const callout = "rounded-lg bg-secondary px-2.5 py-1.5 text-secondary-foreground";
 
+const secondsTo = (until: number) => Math.max(1, Math.ceil((until - Date.now()) / 1000));
+
+/** The wait before the next message, counted down. A screen reader hears it once, not at each second. */
+function WaitNotice({ say, until }: { say: Say; until: number }) {
+    const t = useTranslations("AssistantChat");
+    const [seconds, setSeconds] = React.useState(() => secondsTo(until));
+    React.useEffect(() => {
+        const timer = setInterval(() => setSeconds(secondsTo(until)), 1000);
+        return () => clearInterval(timer);
+    }, [until]);
+    return <Notice say={say} className={callout} text={t("wait", { seconds })} />;
+}
+
 /** Where the Person writes, or dictates, the next message. Its draft is of the conversation on screen. */
 export function Composer({
     access,
@@ -103,8 +116,8 @@ export function Composer({
     const format = useFormatter();
     const { drafts, draftId, streaming, context, onReplyEnd, actions } = reply;
     const { text, reviewing, unsent } = useDraft(drafts, draftId);
-    const { blockedUntil: blocked, wait, support, voice, caps } = access;
-    const paused = !!blocked || wait !== null;
+    const { blockedUntil: blocked, waitUntil, support, voice, caps } = access;
+    const paused = !!blocked || waitUntil !== null;
     const tasks = useTranslations("AssistantTasks");
     /** Sent during a reply: the message stays in the composer and goes when the reply ends, unless it is edited */
     const [waiting, setWaiting] = React.useState(false);
@@ -160,7 +173,7 @@ export function Composer({
                     ].join(" ")}
                 />
             )}
-            {wait !== null && !blocked && <Notice say={say} className={callout} text={t("wait", { seconds: wait })} />}
+            {waitUntil !== null && !blocked && <WaitNotice key={waitUntil} say={say} until={waitUntil} />}
             {reviewing && !blocked && <Notice say={say} text={t("reviewTranscript")} />}
             {unsent && (
                 <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">

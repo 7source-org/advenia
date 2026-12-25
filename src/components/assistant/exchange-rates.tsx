@@ -7,16 +7,13 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { currencyCode, exchangeRate } from "@/features/assistant/schemas";
+import { numberAsTyped, parseNumber } from "@/lib/number-text";
 
 type Column = "code" | "rate";
 export type RateRow = { id: number; code: string; rate: string };
 type Refusal = { row: number; column: Column; reason: "rateCodeInvalid" | "rateDuplicate" | "rateInvalid" };
 
-/** A rate as typed, with a decimal comma or point and no thousands separator; undefined when it is anything else. */
-const rateOf = (typed: string) => {
-    const text = typed.trim();
-    return /^\d+([.,]\d+)?$/.test(text) ? exchangeRate.safeParse(Number(text.replace(",", "."))).data : undefined;
-};
+const rateOf = (typed: string) => exchangeRate.safeParse(parseNumber(typed)).data;
 
 /** Reads every row, or says which fields can't be understood: nothing typed is ever dropped. */
 function readRows(rows: RateRow[]) {
@@ -40,11 +37,13 @@ export const rateRows = (kept: Record<string, number>, format: ReturnType<typeof
     Object.entries(kept).map(([code, rate], index) => ({
         id: index,
         code,
-        // As the person writes it, whole: neither grouped nor rounded, so saving it back changes nothing
-        rate: format.number(rate, { useGrouping: false, maximumFractionDigits: 20 }),
+        rate: numberAsTyped(rate, format),
     }));
 
-/** Edits the exchange rates, one row per currency, which its form holds. `read` gives them, or null after marking what is refused. */
+/**
+ * Edits the exchange rates, one row per currency, which its form holds. `read` gives them, or null after marking what
+ * is refused; `focusRefused` then goes to the first of those fields.
+ */
 export function useExchangeRates(rows: RateRow[], setRows: (rows: RateRow[]) => void) {
     const id = useId();
     const [refusals, setRefusals] = useState<Refusal[]>([]);
@@ -55,10 +54,8 @@ export function useExchangeRates(rows: RateRow[], setRows: (rows: RateRow[]) => 
     function read() {
         const result = readRows(rows);
         flushSync(() => setRefusals(result.refusals));
-        const first = result.refusals[0];
-        if (!first) return result.rates;
-        focus(fieldId(first.row, first.column));
-        return null;
+        const [first] = result.refusals;
+        return { rates: first ? null : result.rates, focusRefused: () => first && focus(fieldId(first.row, first.column)) };
     }
     function change(row: number, column: Column, value: string) {
         setRows(rows.map((item) => (item.id === row ? { ...item, [column]: value } : item)));

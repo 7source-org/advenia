@@ -17,8 +17,8 @@ export function useAccess(link: ChatLink, api: ChatApi) {
         setServed(link.blockedUntil);
         setBlockedUntil(link.blockedUntil);
     }
-    /** Seconds to wait after the Link's limit per minute, while the wait lasts */
-    const [wait, setWait] = useState<number | null>(null);
+    /** When the wait after the Link's limit per minute ends (epoch ms), while it lasts */
+    const [waitUntil, setWaitUntil] = useState<number | null>(null);
     // The pause ends on its own at its release time, and a wait after its seconds.
     useEffect(() => {
         if (!blockedUntil) return;
@@ -26,10 +26,10 @@ export function useAccess(link: ChatLink, api: ChatApi) {
         return () => clearTimeout(timer);
     }, [blockedUntil]);
     useEffect(() => {
-        if (wait === null) return;
-        const timer = setTimeout(() => setWait(null), wait * 1000);
+        if (waitUntil === null) return;
+        const timer = setTimeout(() => setWaitUntil(null), Math.max(0, waitUntil - Date.now()));
         return () => clearTimeout(timer);
-    }, [wait]);
+    }, [waitUntil]);
 
     /** Tells the Person what failed, in the place where it belongs. */
     function fail(error: unknown) {
@@ -39,7 +39,7 @@ export function useAccess(link: ChatLink, api: ChatApi) {
             return setBlockedUntil(error.details.until);
         // So does a wait after too many requests in a minute, for its seconds.
         if (error instanceof ChatApiError && error.code === "AI_RATE_LIMITED" && error.details?.retryAfter)
-            return setWait(error.details.retryAfter);
+            return setWaitUntil(Date.now() + error.details.retryAfter * 1000);
         const key = ("codes." + (error instanceof ChatApiError ? error.code : "")) as Parameters<typeof errors.has>[0];
         toast.error(errors.has(key) ? errors(key) : t("failed", { name }));
     }
@@ -58,6 +58,6 @@ export function useAccess(link: ChatLink, api: ChatApi) {
                 return null;
             }),
     });
-    return { name, support, voice, caps, blockedUntil, wait, actions };
+    return { name, support, voice, caps, blockedUntil, waitUntil, actions };
 }
 export type ChatAccess = ReturnType<typeof useAccess>;

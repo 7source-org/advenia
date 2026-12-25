@@ -1,13 +1,14 @@
 "use client";
 
 import { createContext, startTransition, use, useRef, useState, useTransition } from "react";
-import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { AddressDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { NavigationLink } from "@/components/layout/link-pending";
+import { useAddressWith } from "@/components/pager";
 import { PendingButton } from "@/components/pending-button";
 import { RowVerb } from "@/components/row-verb";
 import { Badge } from "@/components/ui/badge";
@@ -153,7 +154,7 @@ export function KnowledgeSources({
 }) {
     const t = useTranslations("Knowledge");
     const router = useRouter();
-    const pathname = usePathname();
+    const addressWith = useAddressWith();
     const request = useApiRequest();
     const root = `${knowledgeRoot(churchId)}sources`;
     /** The source on the form, or a new one */
@@ -194,12 +195,14 @@ export function KnowledgeSources({
                     {t("sources")}
                 </h3>
                 <div className="flex flex-wrap gap-2">
-                    <Link
-                        href={approval ? pathname : `${pathname}?approval=pending`}
+                    <NavigationLink
+                        href={addressWith({ approval: approval ? null : "pending", page: null })}
+                        replace
+                        scroll={false}
                         prefetch={false}
                         className={buttonVariants({ variant: approval ? "secondary" : "outline" })}>
                         {t(approval ? "allSources" : "awaitingApprovalOnly")}
-                    </Link>
+                    </NavigationLink>
                     <Button variant="outline" onClick={() => router.refresh()}>
                         {t("refresh")}
                     </Button>
@@ -214,6 +217,7 @@ export function KnowledgeSources({
                     columns={columns}
                     data={sources.data}
                     pagination={sources.pagination}
+                    startsAt="knowledge-sources"
                     sort={{ value: sort, fields: sortFields }}
                     emptyMessage={t("noSources")}
                 />

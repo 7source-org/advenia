@@ -1,17 +1,17 @@
 "use client";
-import { useId, useMemo } from "react";
+import { useMemo } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { Controller, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
+import { SettingField } from "@/components/setting-field";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import type { Retention } from "@/features/assistant/schemas";
 import { usePageForm } from "@/hooks/use-page-form";
 import { failureOf } from "@/lib/form-refusal";
+import { numberText, optionalNumberText } from "@/lib/number-text";
 import type { SettingsCard } from "./settings-card";
 
 const keys = ["messages", "summaries"] as const satisfies (keyof Retention)[];
@@ -34,27 +34,19 @@ export function RetentionForm({
     instance?: Retention;
 }) {
     const t = useTranslations("AssistantRetention");
-    const id = useId();
-    const schema = useMemo(() => {
-        const days = (key: keyof Retention) => {
-            const max = instance ? instance[key] : instanceCeiling;
-            return z
-                .string()
-                .trim()
-                .refine((value) => (instance && value === "") || (/^\d+$/.test(value) && +value >= 1 && +value <= max), {
-                    message: t("invalid", { max }),
-                });
-        };
-        return z.object({ messages: days("messages"), summaries: days("summaries") });
-    }, [instance, t]);
-    const form = useForm<Entered>({
-        resolver: zodResolver(schema),
-        defaultValues: enteredFrom(card.values),
-    });
+    const validation = useTranslations("Validation");
+    const resolver = useMemo(() => {
+        const days = (key: keyof Retention) =>
+            instance
+                ? optionalNumberText(validation, { min: 1, max: instance[key], whole: true })
+                : numberText(validation, { min: 1, max: instanceCeiling, whole: true });
+        return zodResolver(z.object({ messages: days("messages"), summaries: days("summaries") }));
+    }, [instance, validation]);
+    const form = useForm({ resolver, defaultValues: enteredFrom(card.values) });
     const page = usePageForm(form, { ...card, values: enteredFrom(card.values) }, { focus: "messages" });
 
-    async function submit(entered: Entered) {
-        const change = Object.fromEntries(keys.flatMap((key) => (entered[key] ? [[key, Number(entered[key])]] : [])));
+    async function submit({ messages, summaries }: Record<keyof Retention, number | null>) {
+        const change = { messages: messages ?? undefined, summaries: summaries ?? undefined };
         await page.save(
             (version) => card.onSave(change, version),
             ({ values, version }) => ({ values: enteredFrom(values), version }),
@@ -71,32 +63,17 @@ export function RetentionForm({
             </CardHeader>
             <CardContent>
                 <form method="post" noValidate onSubmit={form.handleSubmit(submit)} className="space-y-4">
-                    <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid items-start gap-3 sm:grid-cols-2">
                         {keys.map((key) => (
-                            <Controller
+                            <SettingField
                                 key={key}
                                 name={key}
                                 control={form.control}
-                                render={({ field, fieldState }) => (
-                                    <Field data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor={id + key}>{t(key)}</FieldLabel>
-                                        <Input
-                                            {...field}
-                                            id={id + key}
-                                            type="number"
-                                            inputMode="numeric"
-                                            min={1}
-                                            max={instance ? instance[key] : instanceCeiling}
-                                            placeholder={instance ? String(instance[key]) : undefined}
-                                            aria-invalid={fieldState.invalid}
-                                            aria-describedby={id + key + "-help"}
-                                        />
-                                        <FieldDescription id={id + key + "-help"}>
-                                            {instance ? t("ceiling", { days: instance[key] }) : t("days")}
-                                        </FieldDescription>
-                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                    </Field>
-                                )}
+                                kind="whole"
+                                required={!instance}
+                                label={t(key)}
+                                placeholder={instance && String(instance[key])}
+                                hint={instance ? t("ceiling", { days: instance[key] }) : t("days", { max: instanceCeiling })}
                             />
                         ))}
                     </div>

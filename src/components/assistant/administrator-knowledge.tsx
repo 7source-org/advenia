@@ -6,9 +6,8 @@ import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { CallbackDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
 import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { RowVerb } from "@/components/row-verb";
 import { Button } from "@/components/ui/button";
@@ -19,17 +18,23 @@ import { knowledgeCategoryForm, type KnowledgeUsage } from "@/features/assistant
 import { useApiRequest } from "@/hooks/use-api-request";
 import type { ConfirmResult } from "@/hooks/use-confirm";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
-import { type KnowledgeCategory, type KnowledgeDelegate, type KnowledgePage, knowledgeRoot } from "./knowledge-api";
+import {
+    type KnowledgeCategory,
+    type KnowledgeDelegate,
+    type KnowledgeHistoryEntry,
+    type KnowledgePage,
+    knowledgeRoot,
+} from "./knowledge-api";
 import { KnowledgeDelegates, KnowledgeHistory, KnowledgeQuotaStatus } from "./knowledge-governance";
 import { KnowledgeCard, KnowledgeHeader } from "./knowledge-parts";
 import { KnowledgePreview } from "./knowledge-preview";
 import { KnowledgeSources, type KnowledgeSourcesProps, type SourceRights } from "./knowledge-sources";
 
-const categoryPageSize = 10;
-
 export type AdministratorKnowledgeProps = KnowledgeSourcesProps & {
-    /** All the categories of the Church, of which `categories` are the first */
-    categoryTotal: number;
+    /** The page of the categories' table */
+    categoryPage: KnowledgePage<KnowledgeCategory>;
+    /** The page of the change history, once it is asked for */
+    history?: KnowledgePage<KnowledgeHistoryEntry>;
     delegates: KnowledgeDelegate[];
     usage: KnowledgeUsage;
 };
@@ -45,13 +50,13 @@ const rights: SourceRights = {
  * A Church's knowledge for its administrators: the categories and who edits them, the sources, a test of a question before
  * publishing, the changes made and the quotas.
  */
-export function AdministratorKnowledge({ categoryTotal, delegates, usage, ...sources }: AdministratorKnowledgeProps) {
+export function AdministratorKnowledge({ categoryPage, history, delegates, usage, ...sources }: AdministratorKnowledgeProps) {
     const router = useRouter();
     const root = knowledgeRoot(sources.churchId);
     return (
         <KnowledgeCard>
             <KnowledgeQuotaStatus usage={usage} />
-            <KnowledgeCategories root={root} categories={sources.categories} total={categoryTotal} />
+            <KnowledgeCategories root={root} categories={sources.categories} page={categoryPage} />
             <KnowledgeDelegates
                 root={root}
                 churchId={sources.churchId}
@@ -61,7 +66,7 @@ export function AdministratorKnowledge({ categoryTotal, delegates, usage, ...sou
             />
             <KnowledgeSources {...sources} rights={rights} choosesPeople />
             <KnowledgePreview root={root} />
-            <KnowledgeHistory root={root} />
+            <KnowledgeHistory page={history} />
         </KnowledgeCard>
     );
 }
@@ -95,18 +100,18 @@ const columnsFor = (edit: CategoryAct, remove: CategoryAct): DataTableColumn<Kno
     },
 ];
 
-/** The categories, whose first page is the first of those the page brings; the others are read as they are asked for. */
-function KnowledgeCategories({ root, categories, total }: { root: string; categories: KnowledgeCategory[]; total: number }) {
+function KnowledgeCategories({
+    root,
+    categories,
+    page,
+}: {
+    root: string;
+    categories: KnowledgeCategory[];
+    page: KnowledgePage<KnowledgeCategory>;
+}) {
     const t = useTranslations("Knowledge");
     const router = useRouter();
     const request = useApiRequest();
-    const firstPage = useMemo(
-        () => ({ data: categories.slice(0, categoryPageSize), pagination: { page: 1, pageSize: categoryPageSize, total } }),
-        [categories, total],
-    );
-    /** Another page, until the page is read again after a change: then the first one shows */
-    const [opened, setOpened] = useState<{ after: KnowledgeCategory[]; page: KnowledgePage<KnowledgeCategory> }>();
-    const shown = opened?.after === categories ? opened.page : firstPage;
     const [category, setCategory] = useState<KnowledgeCategory>();
     const [editing, setEditing] = useState(false);
     const [removed, setRemoved] = useState<KnowledgeCategory>();
@@ -118,13 +123,6 @@ function KnowledgeCategories({ root, categories, total }: { root: string; catego
         return columnsFor(edit, setRemoved);
     }, []);
 
-    async function open(page: number) {
-        const result = await request<KnowledgePage<KnowledgeCategory>>(
-            `${root}categories?page=${page}&pageSize=${categoryPageSize}&sort=title:asc`,
-        );
-        if (result.ok) setOpened({ after: categories, page: result.data });
-        else toastFailure(result);
-    }
     function saved() {
         toast.success(t("saved"));
         router.refresh();
@@ -152,18 +150,19 @@ function KnowledgeCategories({ root, categories, total }: { root: string; catego
                     {t("newCategory")}
                 </Button>
             </div>
-            <CallbackDataTable
+            <AddressDataTable
                 columns={columns}
-                data={shown.data}
-                pagination={shown.pagination}
-                onPageChange={open}
+                data={page.data}
+                pagination={page.pagination}
+                param="categoriesPage"
+                startsAt="knowledge-categories"
                 emptyMessage={t("noCategories")}
             />
             <FormDialog open={editing} onOpenChange={setEditing} className="sm:max-w-md">
                 {/* From the page, so that "Load the current version" finds the newest */}
                 <CategoryForm
                     root={root}
-                    category={category && (categories.find(({ id }) => id === category.id) ?? category)}
+                    category={category && ([...page.data, ...categories].find(({ id }) => id === category.id) ?? category)}
                     onSaved={saved}
                 />
             </FormDialog>

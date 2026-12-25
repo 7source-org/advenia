@@ -14,6 +14,7 @@ import { MessageLog } from "./message-log";
 import { TasksPanel } from "./tasks-panel";
 import type { AssistantChat } from "./use-assistant-chat";
 
+export type WorkspaceTab = "chat" | "tasks";
 type WorkspaceProps = {
     chat: AssistantChat;
     name: string;
@@ -25,25 +26,21 @@ type WorkspaceProps = {
     composerRef: React.RefObject<HTMLTextAreaElement | null>;
     /** The workspace's heading level: h2 in the popup, h1 on the dedicated page */
     heading?: "h1" | "h2";
-    initialTab?: "chat" | "tasks";
+    /** The open tab and the way to another, when the page has them in its address; the popup keeps its own */
+    tabs?: readonly [open: WorkspaceTab | undefined, change: (tab: WorkspaceTab) => void];
 };
 
 /**
  * The assistant's workspace (Variant A): header with the Conversations slide-over, Chat and Tasks tabs. `Esc` closes
  * an open subview first, returning focus to its trigger.
  */
-export function AssistantWorkspace({
-    chat,
-    name,
-    churchName,
-    controls,
-    onEscape,
-    composerRef,
-    initialTab = "chat",
-    heading = "h2",
-}: WorkspaceProps) {
+export function AssistantWorkspace({ chat, name, churchName, controls, onEscape, composerRef, tabs, heading = "h2" }: WorkspaceProps) {
     const t = useTranslations("AssistantChat");
-    const [tab, setTab] = React.useState<"chat" | "tasks">(initialTab);
+    const own = React.useState<WorkspaceTab>("chat");
+    const [tab = "chat", changeTab] = tabs ?? own;
+    const setTab = (next: WorkspaceTab) => {
+        if (next !== tab) changeTab(next);
+    };
     const tasks = useTranslations("AssistantTasks");
     const taskHeading = React.useRef<HTMLHeadingElement>(null);
     const view = React.useRef(false);
@@ -140,7 +137,7 @@ export function AssistantWorkspace({
                 ) : (
                     <Tabs
                         value={tab}
-                        onValueChange={(value) => setTab(value as "chat" | "tasks")}
+                        onValueChange={(value) => setTab(value as WorkspaceTab)}
                         className="flex min-h-0 flex-1 flex-col gap-0">
                         <div className="border-b bg-card px-3 py-2">
                             <TabsList className="w-full">

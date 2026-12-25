@@ -84,7 +84,9 @@
         "knowledgeTargetsRequired": "Choose at least one",
         "knowledgeEndBeforeStart": "The end must be after the start",
         "knowledgeRefreshMinimum": "Refresh at most once an hour: enter 1 or more",
-        "knowledgeRefreshMaximum": "Refresh at least once a month: enter 720 or less"
+        "knowledgeRefreshMaximum": "Refresh at least once a month: enter 720 or less",
+        "wholeNumber": "Enter a whole number from {min, number} to {max, number}",
+        "numberBetween": "Enter a number from {min, number} to {max, number}"
     },
     "Errors": {
         "title": "Something went wrong",
@@ -3193,9 +3195,9 @@
         "localOnly": "Only use local AI",
         "local": "Local",
         "external": "External",
-        "primary": "Primary model alias",
+        "primary": "Primary model",
         "routing": "Models by purpose",
-        "help": "Enter a model alias or leave blank to use the primary model. Separate fallback aliases with commas in order of use.",
+        "help": "Choose a model for each purpose or keep the primary one. Fallbacks are tried in the order you choose them.",
         "fallbacks": "Fallbacks",
         "hosted": "Hosted providers",
         "custom": "Ollama and custom endpoints",
@@ -3257,10 +3259,20 @@
         "indexConfirm": "Rebuild the Church knowledge index with {model}?",
         "indexConfirmHelp": "The provider charges for every source embedded again. The current index keeps answering until the switch.",
         "indexBuilding": "Rebuilding the index with {model}",
-        "indexProgress": "{done} of {total} sources rebuilt",
+        "indexProgress": "{done, number} of {total, number} sources rebuilt",
         "indexProgressLabel": "Rebuild progress",
         "indexCancel": "Stop the rebuild",
-        "indexStopped": "The rebuild with {model} stopped: a source does not fit its context. Route an embedding model with a larger context, or rebuild again once the source is shorter."
+        "indexStopped": "The rebuild with {model} stopped: a source does not fit its context. Route an embedding model with a larger context, or rebuild again once the source is shorter.",
+        "noModel": "None",
+        "primaryModel": "The primary model",
+        "invalid": {
+            "id": "Use 1 to 48 letters, digits, hyphens and underscores, without spaces",
+            "model": "Use up to 160 letters, digits and the signs . : / _ -, without spaces",
+            "url": "Enter an address such as https://ai.example.org/v1, without a user, a password or a query",
+            "urlNeeded": "Enter the address of this provider",
+            "urlUnused": "Leave it empty: this provider has its own address",
+            "fallbacks": "Choose at most {max} fallbacks"
+        }
     },
     "Assistant": {
         "churchTitle": "Church assistant",
@@ -3614,8 +3626,8 @@
         "abuseThreshold": "Unrelated requests before a pause",
         "abuseWindowMinutes": "Counted within (minutes)",
         "abuseBlockMinutes": "Pause length (minutes)",
-        "ceiling": "Instance ceiling: {value}",
-        "instanceDefault": "Instance default: {value}",
+        "ceiling": "Instance ceiling: {value, number}",
+        "instanceDefault": "Instance default: {value, number}",
         "save": "Save limits",
         "steps": "Background task steps",
         "taskBatch": "Steps per batch",
@@ -3627,10 +3639,9 @@
         "churchDescription": "Shorten how long the assistant keeps this Church's conversation messages and summaries. An empty field follows the Instance.",
         "messages": "Messages (days)",
         "summaries": "Summaries (days)",
-        "days": "Between 1 and 3650 days.",
-        "ceiling": "At most {days} days (Instance maximum).",
-        "save": "Save retention",
-        "invalid": "Enter a whole number of days from 1 to {max}."
+        "days": "Between 1 and {max, number} days.",
+        "ceiling": "At most {days, number} days (Instance maximum).",
+        "save": "Save retention"
     },
     "AssistantUsage": {
         "title": "Assistant usage and costs",
@@ -3682,6 +3693,7 @@
         "churchIntro": "What this Church's assistant used: requests, tokens and costs.",
         "backToSettings": "Back to assistant settings",
         "period": "Period",
+        "periodRefused": "{reason}. Showing this month instead.",
         "from": "From",
         "to": "To",
         "show": "Show period",
@@ -3724,14 +3736,15 @@
         "rateInvalid": "Enter a number greater than zero and up to 1,000,000, such as 5.10",
         "tokens": "Monthly token limit",
         "amount": "Monthly amount limit (reporting currency)",
-        "cap": "Instance cap: {value}",
+        "cap": "Instance cap: {value, number}",
         "noLimit": "Empty: no limit",
         "alerts": "Alert at these percentages of a limit",
         "alertsHint": "For example: 50, 80. Administrators are told once per month for each.",
         "instanceAlerts": "The Instance also alerts at {alerts}%.",
         "suspend": "Suspend new assistant requests when a limit is reached",
         "instanceSuspends": "The Instance already suspends at its limits.",
-        "save": "Save monthly limits"
+        "save": "Save monthly limits",
+        "alertsInvalid": "Enter up to 5 whole numbers from 1 to 100, separated by commas"
     },
     "AssistantConfirmations": {
         "heading": "Awaiting you ({count})",
@@ -3940,7 +3953,6 @@
         "ministries": "Ministries",
         "operations": "Operations",
         "allWhenEmpty": "None chosen: no restriction.",
-        "cancel": "Cancel",
         "save": "Save restrictions",
         "saved": "Group saved."
     },
@@ -4054,7 +4066,7 @@
             "knowledgeDelegate_delete": "Delegation withdrawn"
         },
         "quota": "Quotas",
-        "quotaDocuments": "{used} of {limit} sources",
+        "quotaDocuments": "{used, number} of {limit, number} sources",
         "quotaStorage": "{used} MB of {limit} MB of documents",
         "quotaEmbeddings": "{used} of {limit} embedding tokens this month",
         "quotaFile": "Each document up to {limit} MB",

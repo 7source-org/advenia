@@ -3,19 +3,21 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { z } from "zod";
 import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
+import { SettingField, SettingSwitch } from "@/components/setting-field";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { useApiRequest } from "@/hooks/use-api-request";
 import { metaSettingsSchema, updateMetaSettingsSchema, type UpdateMetaSettings } from "@/features/whatsapp/schemas";
-import { applyRefusal, failureOf } from "@/lib/form-refusal";
-import type { z } from "zod";
+import { useApiRequest } from "@/hooks/use-api-request";
+import { usePageForm } from "@/hooks/use-page-form";
+import type { ActionResult } from "@/lib/action";
+import { failureOf } from "@/lib/form-refusal";
 
 type Settings = z.infer<typeof metaSettingsSchema>;
 const ids = ["businessAccountId", "phoneNumberId"] as const;
@@ -24,47 +26,94 @@ const secrets = [
     ["appSecret", "hasAppSecret"],
     ["verifyToken", "hasVerifyToken"],
 ] as const;
-const keep = (value: string | null | undefined) => value?.trim() || undefined;
+
+/** The secrets are never sent back: their fields start empty, which keeps the ones saved. */
+const typedFrom = ({ enabled, businessAccountId, phoneNumberId }: Settings) => ({
+    enabled,
+    businessAccountId: businessAccountId ?? "",
+    phoneNumberId: phoneNumberId ?? "",
+    accessToken: "",
+    appSecret: "",
+    verifyToken: "",
+});
+
+function typedSchema(
+    settings: Settings,
+    t: ReturnType<typeof useTranslations<"WhatsApp">>,
+    validation: ReturnType<typeof useTranslations<"Validation">>,
+) {
+    const { shape } = updateMetaSettingsSchema;
+    const id = (key: (typeof ids)[number]) =>
+        z
+            .string()
+            .trim()
+            .refine((value) => !value || shape[key].safeParse(value).success, t("invalidMetaId"));
+    const secret = z
+        .string()
+        .trim()
+        .max(4096, validation("maxLength", { max: 4096 }));
+    return z
+        .object({
+            enabled: z.boolean(),
+            businessAccountId: id("businessAccountId"),
+            phoneNumberId: id("phoneNumberId"),
+            accessToken: secret,
+            appSecret: secret,
+            verifyToken: secret,
+        })
+        .check(
+            z.superRefine(
+                (typed, context) => {
+                    if (!typed.enabled) return;
+                    const missing = [
+                        ...ids.filter((key) => !typed[key]),
+                        ...secrets.filter(([key, saved]) => !typed[key] && !settings[saved]).map(([key]) => key),
+                    ];
+                    for (const key of missing) context.addIssue({ code: "custom", path: [key], message: validation("required") });
+                },
+                // Told together with the errors of the other fields, which would otherwise come first
+                { when: () => true },
+            ),
+        )
+        .transform(({ enabled, ...typed }) => ({
+            enabled,
+            businessAccountId: typed.businessAccountId || null,
+            phoneNumberId: typed.phoneNumberId || null,
+            accessToken: typed.accessToken || undefined,
+            appSecret: typed.appSecret || undefined,
+            verifyToken: typed.verifyToken || undefined,
+        }));
+}
 
 export function MetaSettingsForm({ initial }: { initial: Settings }) {
     const t = useTranslations("WhatsApp");
-    const tValidation = useTranslations("Validation");
+    const validation = useTranslations("Validation");
     const request = useApiRequest();
-    const [settings, setSettings] = useState(initial);
-    const [pending, startTransition] = useTransition();
     const router = useRouter();
-    const defaults = (from: Settings) => ({
-        enabled: from.enabled,
-        businessAccountId: from.businessAccountId,
-        phoneNumberId: from.phoneNumberId,
-    });
-    const form = useForm<UpdateMetaSettings>({ resolver: zodResolver(updateMetaSettingsSchema), defaultValues: defaults(initial) });
-    const {
-        control,
-        register,
-        handleSubmit,
-        reset,
-        formState: { errors },
-    } = form;
+    const [answer, setAnswer] = useState(initial);
+    // What the last save answered, until the page is read again
+    const settings = answer.updatedAt > initial.updatedAt ? answer : initial;
+    const resolver = useMemo(() => zodResolver(typedSchema(settings, t, validation)), [settings, t, validation]);
+    const form = useForm({ resolver, defaultValues: typedFrom(settings) });
+    const page = usePageForm(form, { values: typedFrom(settings), version: settings.updatedAt }, { focus: "businessAccountId" });
+    const { control } = form;
 
-    const submit = handleSubmit((input) => {
-        startTransition(async () => {
-            // Use the API because the development server logs Server Action arguments.
-            const result = await request<unknown>("/api/v1/instance/whatsapp-providers/meta", {
-                method: "PATCH",
-                version: settings.updatedAt,
-                body: input,
-            });
-            if (!result.ok) return applyRefusal(form, result);
-            const saved = metaSettingsSchema.parse(result.data);
-            setSettings(saved);
-            // An empty text empties the field; without it the saved secret would stay there
-            reset({ ...defaults(saved), accessToken: "", appSecret: "", verifyToken: "" });
-            toast.success(t("saved"));
-            // Saved credentials change which templates can be submitted
-            router.refresh();
-        });
-    });
+    // Use the API because the development server logs Server Action arguments.
+    async function send(input: UpdateMetaSettings, version: string): Promise<ActionResult<Settings>> {
+        const result = await request<unknown>("/api/v1/instance/whatsapp-providers/meta", { method: "PATCH", version, body: input });
+        return result.ok ? { ok: true, data: metaSettingsSchema.parse(result.data) } : result;
+    }
+    async function submit(input: UpdateMetaSettings) {
+        const result = await page.save(
+            (version) => send(input, version),
+            (saved) => ({ values: typedFrom(saved), version: saved.updatedAt }),
+        );
+        if (!result.ok) return;
+        setAnswer(result.data);
+        toast.success(t("saved"));
+        // Saved credentials also change which templates can be submitted
+        router.refresh();
+    }
 
     return (
         <Card className="max-w-xl">
@@ -80,69 +129,34 @@ export function MetaSettingsForm({ initial }: { initial: Settings }) {
                         {t("metaIncident")}
                     </p>
                 )}
-                <form method="post" onSubmit={submit}>
+                <form method="post" noValidate onSubmit={form.handleSubmit(submit)}>
                     <FieldGroup>
-                        {ids.map((field) => (
-                            <Field key={field} data-invalid={!!errors[field]}>
-                                <FieldLabel htmlFor={`meta-${field}`}>{t(field)}</FieldLabel>
-                                <Input
-                                    id={`meta-${field}`}
-                                    inputMode="numeric"
-                                    aria-invalid={!!errors[field]}
-                                    {...register(field, { setValueAs: (value: string | null | undefined) => value?.trim() || null })}
-                                />
-                                {errors[field] && <FieldError>{t("invalidMetaId")}</FieldError>}
-                            </Field>
+                        {ids.map((name) => (
+                            <SettingField key={name} control={control} name={name} kind="whole" label={t(name)} />
                         ))}
-                        {secrets.map(([field, saved]) => (
-                            <Field key={field} data-invalid={!!errors[field]}>
-                                <FieldLabel htmlFor={`meta-${field}`}>{t(field)}</FieldLabel>
-                                <Input
-                                    id={`meta-${field}`}
-                                    type="password"
-                                    autoComplete="new-password"
-                                    aria-invalid={!!errors[field]}
-                                    aria-describedby={`meta-${field}-help`}
-                                    {...register(field, { setValueAs: keep })}
-                                />
-                                <FieldDescription id={`meta-${field}-help`}>
-                                    {t(settings[saved] ? "secretSaved" : "secretNeeded")}
-                                </FieldDescription>
-                                {errors[field] && <FieldError>{tValidation("invalid")}</FieldError>}
-                            </Field>
+                        {secrets.map(([name, saved]) => (
+                            <SettingField
+                                key={name}
+                                control={control}
+                                name={name}
+                                kind="secret"
+                                label={t(name)}
+                                hint={t(settings[saved] ? "secretSaved" : "secretNeeded")}
+                            />
                         ))}
                         <Field>
                             <FieldLabel htmlFor="meta-webhook-url">{t("webhookUrl")}</FieldLabel>
                             <Input id="meta-webhook-url" readOnly value={settings.webhookUrl} aria-describedby="meta-webhook-help" />
                             <FieldDescription id="meta-webhook-help">{t("webhookHelp")}</FieldDescription>
                         </Field>
-                        <Field orientation="horizontal">
-                            <Controller
-                                control={control}
-                                name="enabled"
-                                render={({ field }) => (
-                                    <Checkbox
-                                        id="meta-enabled"
-                                        aria-labelledby="meta-enabled-label"
-                                        checked={field.value === true}
-                                        onCheckedChange={(checked) => field.onChange(checked === true)}
-                                        onBlur={field.onBlur}
-                                        ref={field.ref}
-                                    />
-                                )}
-                            />
-                            <FieldLabel id="meta-enabled-label" htmlFor="meta-enabled">
-                                {t("enableMeta")}
-                            </FieldLabel>
-                        </Field>
-                        <ActionFailure failure={failureOf(form)} />
-                        <Field orientation="horizontal">
-                            <PendingButton type="submit" pending={pending}>
-                                {t("save")}
-                            </PendingButton>
-                        </Field>
+                        <SettingSwitch control={control} name="enabled" label={t("enableMeta")} />
+                        <ActionFailure failure={failureOf(form)} current={page.current} />
+                        <PendingButton className="self-start" type="submit" pending={form.formState.isSubmitting}>
+                            {t("save")}
+                        </PendingButton>
                     </FieldGroup>
                 </form>
+                {page.question}
             </CardContent>
         </Card>
     );

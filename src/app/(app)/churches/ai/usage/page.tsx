@@ -15,7 +15,8 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
     const actor = await requireActor();
     if (!can(actor, "instance:manage-ai")) notFound();
     const t = await getTranslations("AssistantUsage");
-    const report = await instanceUsageReport(actor, usagePeriod(await searchParams));
+    const { period, refused } = usagePeriod(await searchParams);
+    const report = await instanceUsageReport(actor, period);
     return (
         <>
             <div className="max-w-5xl space-y-4">
@@ -24,7 +25,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
                 <Link href="/churches/ai" className="text-sm underline">
                     {t("backToSettings")}
                 </Link>
-                <UsageReport report={report} path="/api/v1/instance/ai/usage" />
+                <UsageReport report={report} refused={refused} path="/api/v1/instance/ai/usage" />
             </div>
             <WelcomePhrase subject="administration" />
         </>

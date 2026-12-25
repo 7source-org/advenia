@@ -92,7 +92,7 @@ const knowledge = (...names: string[]) => (
     <AdministratorKnowledge
         churchId="c1"
         categories={names.map((title) => ({ id: title, title, updatedAt: at.toISOString() }))}
-        categoryTotal={names.length}
+        categoryPage={pageOf(names.map((title) => ({ id: title, title, updatedAt: at.toISOString() })))}
         delegates={[]}
         usage={{
             documents: 0,

@@ -39,7 +39,8 @@ paths:
   A table is busy and dimmed by itself while its page opens; filters show it too when they change the address with
   `useListAddress().replace` (`src/components/layout/link-pending.tsx`). Opening a page adds to the history; order and filters replace.
   A second paged list on one page has its own parameter and opens at its title (`param`, `startsAt`; `[ministryId]/paged-people.tsx`),
-  and a filter's link keeps the rest of the address. The pager is a `<nav>` named by that title, or "Pages". A page past the end shows the last one: `pageOrLast` (`src/lib/api/pagination.ts`).
+  and a filter's link keeps the rest of the address (order too) and replaces it (`NavigationLink` with `replace`). `keepsFirst` writes page 1
+  in the address as well, for a list that is read only while its parameter is there (Knowledge's `?historyPage=`). The pager is a `<nav>` named by that title, or "Pages". A page past the end shows the last one: `pageOrLast` (`src/lib/api/pagination.ts`).
 - The month of Services and Schedules is `MonthNavigation` (`src/app/(app)/[church]/month-navigation.tsx`), with a way back to the
   current one. A filter that must also work before the page is interactive is `next/form` with `prefetch={false}` whose submission
   goes through `useListAddress().replace` (`schedules/ministry-filter.tsx`).
@@ -160,7 +161,8 @@ paths:
     - **Never**: typed text, searches for people, reasons and other personal data; a dialog that creates, edits or confirms; the
       assistant's popup; menus.
     - Opening a record, a page or a month adds to the history, so Back undoes it. Filters, order and tabs replace the address.
-    - The tabs of a page are `AddressTabs` (`src/components/address-tabs.tsx`, `?tab=`, none for the first). A `TabsContent` with a
+    - The tabs of a page are `AddressTabs` (`src/components/address-tabs.tsx`, `?tab=`, none for the first); tabs drawn by another
+      component take their value from its `useAddressTab(tabs, first)` (the chat page's Tasks). A `TabsContent` with a
       form is `keepMounted`: another tab loses nothing typed. The address changes with `router.replace`, never with
       `history.replaceState`, after which Next.js can load the whole page again when a Server Action ends. The one exception is the
       Person over the People list (below), whose tests hold a save back while the tab changes and the dialog closes.
@@ -245,7 +247,7 @@ paths:
 - First data comes from the page. What the browser must read again (a poll, or what waits until the person asks) goes through
   `usePrivateRead(scope, path, { enabled, every })` (`src/hooks/use-private-read.tsx`), the only module that imports `swr`, with
   `use-private-pages.ts` beside it (lint and architecture test). It reads the existing `GET` of `/api/v1`. The cache belongs to the signed-in person (`PrivateReads`, in
-  `src/app/(app)/layout.tsx`; a component test wraps with it) and `scope` is the Church's or the Link's id, never its slug.
+  `src/app/(app)/layout.tsx`; a component test wraps with it) and `scope` is the Church's or the Link's id, never its slug, or `"instance"` for the settings of the Instance.
   `denied` (`401`, `403`, `404`) hides the data and stops the poll; another failure keeps the data beside `error`. Never keep the
   previous key's data, preload private data or store the cache on the device. `paused` keeps the data and reads nothing (a
   closed chat, a reply still arriving). A list "Show more" extends is `usePrivatePages` (`use-private-pages.ts`), whose poll
@@ -278,5 +280,8 @@ paths:
       ask either: never pass them as `dirty`.
 - Client components receive plain data from server components; they never import server modules (`@/lib/db`,
   services, `@/lib/env`).
+- A number typed in settings is a text field, never `type="number"`, which hides what cannot be read: `SettingField` with `kind="whole"` or
+  `"decimal"` (`src/components/setting-field.tsx`; also `code`, `url` and `secret`, and `SettingSwitch`), over the texts and schemas of
+  `src/lib/number-text.ts` (`numberText`, `optionalNumberText`, `numberAsTyped`). It takes and shows the reader's separators.
 - Base UI `Checkbox`/`Switch` render a `span`: `<label htmlFor>` doesn't name them — add `aria-labelledby` pointing to
   the label's `id` (see `create-webhook-dialog.tsx`).

@@ -289,6 +289,20 @@ const task = (id: string, title: string, status: Task["status"] = "paused", upda
         updatedAt,
     }) as unknown as Task;
 
+// On the real clock: faking the intervals here also stops the browser's animation frames for the tests after
+it("counts down the wait before the next message, and tells it once", async () => {
+    await open();
+    listen();
+    refusal = { status: 429, error: { code: "AI_RATE_LIMITED", details: { retryAfter: 2 } } };
+    await send("Hi");
+    const wait = (text: string) =>
+        notices().findByText(`Too many messages in a row. You can send again in ${text}.`, {}, { timeout: 1900 });
+    expect(await wait("2 seconds")).toBeInTheDocument();
+    expect(await wait("1 second")).toBeInTheDocument();
+    await waitFor(() => expect(notices().queryByText(/^Too many messages/)).not.toBeInTheDocument(), { timeout: 1900 });
+    expect(told.filter((line) => line.startsWith("Too many messages"))).toHaveLength(1);
+});
+
 describe("sending a message as the previous reply finishes", () => {
     it("sends once the reply ended, while the server still holds its stream open", async () => {
         await open();

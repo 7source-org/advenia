@@ -54,18 +54,23 @@ type NavigationLinkProps = Omit<React.ComponentProps<typeof Link>, "href" | "onN
     onNavigate?: () => void;
 };
 
-/** A link of the menus, or to a page of a list, that shows it is working, in `NavigationStatus` and in the `LinkPendingIcon` inside it. */
-export function NavigationLink({ href, onNavigate, scroll, children, ...props }: NavigationLinkProps) {
+/**
+ * A link of the menus, or to a page of a list, that shows it is working, in `NavigationStatus` and in the `LinkPendingIcon` inside
+ * it. With `replace`, a filter: it takes the place of the address and keeps the scroll.
+ */
+export function NavigationLink({ href, onNavigate, scroll, replace, children, ...props }: NavigationLinkProps) {
     const navigation = use(NavigationContext);
     return (
         <Link
             {...props}
             href={href}
             scroll={scroll}
+            replace={replace}
             onNavigate={(event) => {
                 onNavigate?.();
                 if (!navigation) return;
                 event.preventDefault();
+                if (replace) return navigation.replace(href);
                 navigation.open(href, scroll === false ? { scroll } : undefined);
             }}>
             <LinkPendingContext value={navigation?.pendingHref === href}>{children}</LinkPendingContext>

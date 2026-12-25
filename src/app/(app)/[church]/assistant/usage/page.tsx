@@ -21,7 +21,8 @@ export default async function Page({
     const context = await currentChurch((await params).church);
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("AssistantUsage");
-    const report = await churchUsageReport(context, usagePeriod(await searchParams));
+    const { period, refused } = usagePeriod(await searchParams);
+    const report = await churchUsageReport(context, period);
     return (
         <>
             <div className="max-w-5xl space-y-4">
@@ -30,7 +31,7 @@ export default async function Page({
                 <Link href={`/${context.church.slug}/assistant`} prefetch={false} className="text-sm underline">
                     {t("backToSettings")}
                 </Link>
-                <UsageReport report={report} path={`/api/v1/churches/${context.church.id}/assistant/usage`} />
+                <UsageReport report={report} refused={refused} path={`/api/v1/churches/${context.church.id}/assistant/usage`} />
             </div>
             <WelcomePhrase subject="administration" />
         </>

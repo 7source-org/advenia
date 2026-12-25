@@ -3,7 +3,7 @@ import type { AdministratorKnowledgeProps } from "@/components/assistant/adminis
 import type { Named } from "@/components/assistant/knowledge-api";
 import { getKnowledgeUsage, listDelegates } from "@/features/assistant/service";
 import type { ChurchContext } from "@/features/churches/service";
-import { categoryChoices, type SearchParams, sourcesPage, withVersion } from "./sources";
+import { categoriesPage, categoryChoices, historyPage, type SearchParams, sourcesPage, withVersion } from "./sources";
 
 /** The administrator's screen with what it reads. The page around it checks who opens it, and may wait for it in a `<Suspense>`. */
 export async function ChurchKnowledge({
@@ -19,9 +19,12 @@ export async function ChurchKnowledge({
     /** `AdministratorKnowledge`, or its split version where an editor may come instead */
     Screen: ComponentType<AdministratorKnowledgeProps>;
 }) {
-    const [{ categories, total }, sources, delegates, usage, ministryChoices] = await Promise.all([
-        categoryChoices(context),
+    const choices = categoryChoices(context);
+    const [{ categories }, categoryPage, sources, history, delegates, usage, ministryChoices] = await Promise.all([
+        choices,
+        Promise.all([searchParams, choices]).then(([params, all]) => categoriesPage(context, params, all)),
         searchParams.then((params) => sourcesPage(context, params)),
+        searchParams.then((params) => historyPage(context, params)),
         listDelegates(context, { page: 1, pageSize: 100 }),
         getKnowledgeUsage(context),
         ministries,
@@ -30,7 +33,8 @@ export async function ChurchKnowledge({
         <Screen
             churchId={context.church.id}
             categories={categories}
-            categoryTotal={total}
+            categoryPage={categoryPage}
+            history={history}
             {...sources}
             delegates={delegates.data.map(withVersion)}
             usage={usage}

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
+import { AddressTabs } from "@/components/address-tabs";
 import { buttonVariants } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getEvolutionSettings, getMetaSettings, listMetaTemplates } from "@/features/whatsapp/service";
 import { requireActor } from "@/lib/auth";
@@ -32,15 +33,16 @@ export default async function InstanceWhatsAppSettings() {
                     {t("backToChurches")}
                 </Link>
                 <h1 className="type-title">{t("instanceTitle")}</h1>
-                <Tabs defaultValue="evolution">
+                <AddressTabs tabs={["evolution", "meta"]}>
                     <TabsList aria-label={t("instanceTitle")} variant="line">
                         <TabsTrigger value="evolution">{t("evolution")}</TabsTrigger>
                         <TabsTrigger value="meta">{t("meta")}</TabsTrigger>
                     </TabsList>
-                    <TabsContent value="evolution">
+                    {/* Both stay: what is typed in one is there when the person comes back */}
+                    <TabsContent value="evolution" keepMounted>
                         <EvolutionSettingsForm initial={{ ...evolution, updatedAt: evolution.updatedAt.toISOString() }} />
                     </TabsContent>
-                    <TabsContent value="meta" className="space-y-4">
+                    <TabsContent value="meta" keepMounted className="space-y-4">
                         <MetaSettingsForm
                             initial={{
                                 ...meta,
@@ -54,7 +56,7 @@ export default async function InstanceWhatsAppSettings() {
                             needsCredentials={!templates.canSubmit}
                         />
                     </TabsContent>
-                </Tabs>
+                </AddressTabs>
             </div>
             <WelcomePhrase subject="administration" />
         </>

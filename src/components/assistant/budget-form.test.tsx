@@ -104,3 +104,39 @@ it("shows saved rates in the person's language and saves them unchanged", async 
     await userEvent.setup().click(screen.getByRole("button", { name: "Salvar limites mensais" }));
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ limits, currency: "BRL", rates }, version);
 });
+
+it("marks everything that is wrong at once and goes to the first, in the order of the screen", async () => {
+    const form = open({ USD: 0 });
+    const field = (name: string) => screen.getByRole("textbox", { name });
+    await form.user.type(field("Monthly token limit"), "1.5");
+    await form.user.type(field("Alert at these percentages of a limit"), "50, 120");
+    await form.submit();
+    expect(form.rate(0)).toHaveFocus();
+    expect(form.rate(0)).toHaveAccessibleDescription(/greater than zero/);
+    expect(field("Monthly token limit")).toHaveAccessibleDescription(/^Enter a whole number from 1 to 100,000,000,000 /);
+    expect(field("Alert at these percentages of a limit")).toHaveAccessibleDescription(/Enter up to 5 whole numbers from 1 to 100/);
+
+    await form.user.clear(field("Reporting currency (ISO code)"));
+    await form.submit();
+    expect(field("Reporting currency (ISO code)")).toHaveFocus();
+    expect(field("Reporting currency (ISO code)")).toHaveAccessibleDescription(/three letters/);
+    expect(form.onSave).not.toHaveBeenCalled();
+});
+
+it("shows a Church the Instance's caps in its own format, and refuses a limit above them", async () => {
+    const onSave = saving();
+    const instance = { ...limits, tokens: 1000000, amount: 50.5 };
+    renderWithIntl(<BudgetForm id="church" version={version} values={{ limits: {} }} instance={instance} onSave={onSave} />, "pt-BR");
+    const tokens = screen.getByRole("textbox", { name: "Limite mensal de tokens" });
+    const amount = screen.getByRole("textbox", { name: "Limite mensal de valor (moeda dos relatórios)" });
+    expect(tokens).toHaveAccessibleDescription("Teto da Instância: 1.000.000");
+    const user = userEvent.setup();
+    await user.type(tokens, "1000001");
+    await user.type(amount, "20,5");
+    await user.click(screen.getByRole("button", { name: "Salvar limites mensais" }));
+    expect(tokens).toHaveFocus();
+    expect(tokens).toHaveAccessibleDescription(/^Informe um número inteiro de 1 a 1\.000\.000 /);
+    await user.clear(tokens);
+    await user.click(screen.getByRole("button", { name: "Salvar limites mensais" }));
+    expect(onSave).toHaveBeenCalledExactlyOnceWith({ limits: { ...limits, amount: 20.5 } }, version);
+});

@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { PrivateReads } from "@/hooks/use-private-read";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
-import type { z } from "zod";
-import type { aiSchema } from "@/features/assistant/schemas";
+import { instanceSettings as initial, type InstanceSettings as Settings, model } from "./instance-settings.fixture";
 import { AISettings } from "./settings";
 
 vi.mock("next/navigation", async (original) => ({
@@ -12,42 +12,7 @@ vi.mock("next/navigation", async (original) => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-type Settings = z.infer<typeof aiSchema>;
 const index = { serving: null, routed: null, building: null, stopped: null, progress: null, estimate: null };
-const model = (id: string) => ({ id, kind: "ollama" as const, model: "sample", passed: {}, formats: [], hasKey: false, local: true });
-const notice = { en: "", "pt-BR": "", "es-419": "" };
-const limits = { concurrency: 2, seconds: 60 };
-const initial = {
-    enabled: false,
-    localOnly: false,
-    primary: null,
-    routes: {},
-    hosted: limits,
-    custom: limits,
-    safeguards: {
-        messagesPerMinute: 20,
-        transcriptionsPerMinute: 5,
-        concurrentTasks: 2,
-        taskBatch: 10,
-        taskMaximum: 50,
-        maxCharacters: 4000,
-        maxAudioSeconds: 120,
-        maxAudioMegabytes: 10,
-        abuseThreshold: 5,
-        abuseWindowMinutes: 10,
-        abuseBlockMinutes: 30,
-    },
-    usage: { currency: "USD", rates: {}, limits: { tokens: null, amount: null, alerts: [], suspend: false } },
-    retention: { messages: 30, summaries: 90 },
-    knowledgeQuota: { documents: null, totalMegabytes: null, fileMegabytes: null, embeddingTokens: null },
-    models: [model("first"), model("second")],
-    updatedAt: "2028-01-01T10:00:00.000Z",
-    chargeWarning: "",
-    localizedChargeWarning: notice,
-    available: { text: false, voice: false, knowledge: false },
-    knowledgeIndex: { serving: null, building: null, stopped: null },
-} satisfies Settings;
-
 /** The Instance's record as the API keeps it: a change over another version is refused. */
 let server: Settings;
 const versionsSent: string[] = [];
@@ -79,66 +44,79 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 const field = (name: string) => screen.getByLabelText(name);
-const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(screen.getByRole("button", { name }));
-const show = () => ({ user: userEvent.setup(), ...renderWithIntl(<AISettings initial={initial} index={index} />) });
+/** The card around a text. A search by role goes through all it is given, so it starts here and not at the whole page. */
+const cardOf = (text: string | RegExp) => within(screen.getByText(text).closest<HTMLElement>("[data-slot=card]")!);
+const press = (user: ReturnType<typeof userEvent.setup>, name: string) => user.click(cardOf(name).getByRole("button", { name }));
+const edit = (user: ReturnType<typeof userEvent.setup>, id: string) =>
+    user.click(cardOf(new RegExp(`^${id} · `)).getByRole("button", { name: "Edit model" }));
+const page = (settings: Settings) => (
+    <PrivateReads userId="admin">
+        <AISettings initial={settings} index={index} />
+    </PrivateReads>
+);
+const show = () => ({ user: userEvent.setup(), ...renderWithIntl(page(initial)) });
+/** Pasted: each key typed renders the form again, which here says nothing more */
 async function write(user: ReturnType<typeof userEvent.setup>, name: string, text: string) {
     await user.clear(field(name));
-    await user.type(field(name), text);
+    await user.paste(text);
+}
+async function choose(user: ReturnType<typeof userEvent.setup>, name: string, option: string) {
+    await user.click(field(name));
+    await user.click(await screen.findByRole("option", { name: option }));
 }
 
 it("checking a model closes neither another being edited nor what is typed in the cards", async () => {
     const { user } = show();
-    await user.click(screen.getAllByRole("button", { name: "Edit model" })[1]!);
+    await edit(user, "second");
     expect(field("Model alias")).toHaveValue("second");
     await write(user, "Model name", "larger");
     await write(user, "Messages (days)", "7");
-    await user.click(screen.getAllByRole("button", { name: "Conversation · Untested" })[0]!);
+    await user.click(cardOf(/^first · /).getByRole("button", { name: "Conversation · Untested" }));
     await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Confirm" }));
 
-    expect(await screen.findByRole("button", { name: "Conversation · Passed" })).toBeInTheDocument();
+    expect(await cardOf(/^first · /).findByRole("button", { name: "Conversation · Passed" })).toBeInTheDocument();
     expect(field("Model alias")).toHaveValue("second");
     expect(field("Model name")).toHaveValue("larger");
-    expect(field("Messages (days)")).toHaveValue(7);
+    expect(field("Messages (days)")).toHaveValue("7");
 });
 
 it("saves two cards at once, one over the version the other left, and keeps a third being filled in", async () => {
     const { user } = show();
     await write(user, "Messages (days)", "7");
     await write(user, "Messages per minute", "9");
-    await write(user, "Primary model alias", "first");
+    await choose(user, "Primary model", "first");
     await press(user, "Save retention");
     await press(user, "Save limits");
 
     await waitFor(() => expect(server).toMatchObject({ retention: { messages: 7 }, safeguards: { messagesPerMinute: 9 } }));
     expect(new Set(versionsSent).size).toBe(2);
-    expect(field("Primary model alias")).toHaveValue("first");
+    expect(field("Primary model")).toHaveTextContent("first");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
 });
 
 it("asks before another model takes the place of one being written, and starts clean after a save", async () => {
     const { user } = show();
-    await user.type(field("Model alias"), "third");
-    await user.type(field("Model name"), "tiny");
-    await user.click(screen.getAllByRole("button", { name: "Edit model" })[0]!);
+    await write(user, "Model alias", "third");
+    await write(user, "Model name", "tiny");
+    await edit(user, "first");
     await user.click(await screen.findByRole("button", { name: "Keep editing" }));
     expect(field("Model alias")).toHaveValue("third");
 
     await press(user, "Save model");
     expect(await screen.findByText("third · tiny · Local")).toBeInTheDocument();
     expect(field("Model alias")).toHaveValue("");
-    await user.click(screen.getAllByRole("button", { name: "Edit model" })[0]!);
+    await edit(user, "first");
     expect(field("Model alias")).toHaveValue("first");
 });
 
 it("moves the focus to the first field of the model opened, at once or after discarding another", async () => {
     const { user } = show();
-    const edit = (index: number) => user.click(screen.getAllByRole("button", { name: "Edit model" })[index]!);
-    await edit(0);
+    await edit(user, "first");
     expect(field("Model alias")).toHaveValue("first");
     expect(field("Model alias")).toHaveFocus();
 
     await write(user, "Model name", "larger");
-    await edit(1);
+    await edit(user, "second");
     await user.click(await screen.findByRole("button", { name: "Discard" }));
     await waitFor(() => expect(field("Model alias")).toHaveValue("second"));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
@@ -149,14 +127,32 @@ it("shows what someone else saved where nothing was typed, and offers it where s
     const { user, rerender } = show();
     await write(user, "Messages (days)", "7");
     someoneElse({ retention: { messages: 14, summaries: 60 } });
-    rerender(<AISettings initial={server} index={index} />);
-    expect(field("Summaries (days)")).toHaveValue(60);
-    expect(field("Messages (days)")).toHaveValue(7);
+    rerender(page(server));
+    expect(field("Summaries (days)")).toHaveValue("60");
+    expect(field("Messages (days)")).toHaveValue("7");
 
     await press(user, "Save retention");
     expect(await screen.findByRole("alert")).toHaveTextContent("What you wrote is still here");
     expect(server.retention.messages).toBe(14);
     await press(user, "Load the current version");
     await user.click(await screen.findByRole("button", { name: "Discard" }));
-    await waitFor(() => expect(field("Messages (days)")).toHaveValue(14));
+    await waitFor(() => expect(field("Messages (days)")).toHaveValue("14"));
+});
+
+it("marks each field of the model that is wrong, and goes to the first", async () => {
+    const { user } = show();
+    await write(user, "Model alias", "third");
+    await write(user, "Model name", "two words");
+    await write(user, "Context window (tokens)", "many");
+    await write(user, "Embedding dimensions (up to 4,000)", "5000");
+    await write(user, "Base URL including /v1 (custom only)", "http://localhost:11434");
+    await press(user, "Save model");
+
+    await waitFor(() => expect(field("Model name")).toHaveFocus());
+    expect(field("Model name")).toHaveAccessibleDescription(/^Use up to 160 letters/);
+    expect(field("Context window (tokens)")).toHaveAccessibleDescription("Enter a whole number from 1 to 100,000,000");
+    expect(field("Embedding dimensions (up to 4,000)")).toHaveAccessibleDescription("Enter a whole number from 1 to 4,000");
+    expect(field("Base URL including /v1 (custom only)")).toHaveAccessibleDescription("Leave it empty: this provider has its own address");
+    expect(field("Model alias")).toBeValid();
+    expect(versionsSent).toEqual([]);
 });

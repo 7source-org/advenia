@@ -112,7 +112,7 @@ describe("the cards of the Church's assistant page", () => {
         const { rerender } = renderWithIntl(<Page record={{ ...initial, budget: {} }} />);
         await userEvent.type(instructions(), "Be brief");
         const [identity, budget] = screen.getAllByRole("button", { name: /^Save/ });
-        await userEvent.type(screen.getAllByRole("spinbutton")[0]!, "5000");
+        await userEvent.type(screen.getByRole("textbox", { name: "Monthly token limit" }), "5000");
         await userEvent.click(budget!);
         await waitFor(() => expect(network).toHaveBeenCalledTimes(1));
         expect(JSON.parse(String(network.mock.calls[0]![1]!.body))).toMatchObject({ budget: { tokens: 5000 } });

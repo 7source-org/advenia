@@ -9,12 +9,12 @@ import { EditorKnowledge } from "./editor-knowledge";
 // Loaded on demand: here beforehand, so that no test waits for it to compile
 import "./knowledge-source-form";
 
-const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+const { refresh, address } = vi.hoisted(() => ({ refresh: vi.fn(), address: { query: "" } }));
 vi.mock("next/navigation", async (original) => ({
     ...(await original<object>()),
     useRouter: () => ({ push: vi.fn(), refresh }),
     usePathname: () => "/central/knowledge",
-    useSearchParams: () => new URLSearchParams(),
+    useSearchParams: () => new URLSearchParams(address.query),
 }));
 vi.mock("@/app/(app)/[church]/knowledge/actions", () => ({ searchKnowledgePeopleAction: vi.fn() }));
 
@@ -43,17 +43,18 @@ const usage = {
     embeddingTokens: 0,
     quota: { documents: null, fileMegabytes: null, totalMegabytes: null, embeddingTokens: null },
 };
-const app = (change = {}) => (
+const app = (change = {}, lists = {}) => (
     <AdministratorKnowledge
         {...({
             churchId: "church",
             categories: [category],
-            categoryTotal: 1,
+            categoryPage: page([category]),
             sources: page([{ ...source, ...change }]),
             delegates: [delegate],
             usage,
             sort: "updatedAt:desc",
             ministries: [],
+            ...lists,
         } as unknown as ComponentProps<typeof AdministratorKnowledge>)}
     />
 );
@@ -77,6 +78,7 @@ let writes: { url: string; body: unknown }[] = [];
 let answer: () => Promise<void>;
 beforeEach(() => {
     refresh.mockReset();
+    address.query = "";
     writes = [];
     const held = new Promise<void>((resolve) => (answer = () => act(async () => resolve())));
     vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -156,6 +158,30 @@ it("shows only the verb in the buttons of a row, and names the row for screen re
     }
 });
 
+it("keeps the pages of the categories and of the history, and the order of the sources, in the address", async () => {
+    address.query = "sort=title%3Aasc&page=2";
+    const second = (id: string) => ({ data: [{ ...category, id }], pagination: { page: 2, pageSize: 10, total: 30 } });
+    const { rerender } = renderWithIntl(app({}, { categoryPage: second("c9") }));
+    const link = (name: string, list: string) => within(screen.getByRole("navigation", { name: list })).getByRole("link", { name });
+    const to = (element: HTMLElement) => decodeURIComponent(element.getAttribute("href")!);
+    expect(to(screen.getByRole("link", { name: "Show awaiting approval" }))).toBe("/central/knowledge?sort=title:asc&approval=pending");
+    expect(to(link("Next", "Categories"))).toBe("/central/knowledge?sort=title:asc&page=2&categoriesPage=3#knowledge-categories");
+    const show = screen.getByRole("link", { name: "Show change history" });
+    expect(to(show)).toBe("/central/knowledge?sort=title:asc&page=2&historyPage=1");
+    expect(writes).toEqual([]);
+
+    show.focus();
+    address.query = "historyPage=2";
+    const entry = { id: "h1", action: "knowledgeSource.create", user: null, createdAt: updatedAt };
+    rerender(app({}, { history: { data: [entry], pagination: { page: 2, pageSize: 10, total: 30 } } }));
+    expect(screen.getByText("Source created")).toBeVisible();
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Change history" })).toHaveFocus());
+    // Without the parameter the history closes: its first page keeps it
+    expect(to(link("Previous", "Change history"))).toBe("/central/knowledge?historyPage=1#knowledge-history");
+    await userEvent.click(screen.getByRole("button", { name: "Refresh history" }));
+    expect(refresh).toHaveBeenCalledOnce();
+});
+
 it("shows an editor only the sources, with what they may do to each", () => {
     renderWithIntl(editorApp({}, { modes: { c1: "approval" } }));
     expect(screen.getAllByRole("heading", { level: 3 }).map((title) => title.textContent)).toEqual(["Sources"]);
@@ -224,7 +250,7 @@ it("loads the current version of a category that someone else changed, after ask
             {...({
                 churchId: "church",
                 categories: [{ id: "c1", title, updatedAt }],
-                categoryTotal: 1,
+                categoryPage: page([{ id: "c1", title, updatedAt }]),
                 sources: page([]),
                 delegates: [],
                 usage,

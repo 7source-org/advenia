@@ -14,3 +14,6 @@ export const REPORT_MEDIA_TYPES: Record<ReportFormat, string> = {
     xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     pdf: "application/pdf",
 };
+
+/** The longest period a Report covers, in days, both ends included. */
+export const MAX_REPORT_DAYS = 366;

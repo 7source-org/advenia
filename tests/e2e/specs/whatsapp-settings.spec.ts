@@ -170,6 +170,23 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             (await request.patch(instancePath, { headers: { "If-Match": initial.headers().etag }, data: { enabled: false } })).status(),
         ).toBe(412);
 
+        await test.step("changing provider's tab keeps what is saved and what is typed, and the address says which is open", async () => {
+            await page.getByLabel("API key", { exact: true }).fill("not saved yet");
+            await page.getByRole("tab", { name: "Meta Cloud API" }).click();
+            await expect(page).toHaveURL(/\/churches\/whatsapp-settings\?tab=meta$/);
+            await page.getByLabel("Phone number ID").fill("123");
+            await page.getByRole("tab", { name: "EvolutionAPI" }).click();
+            await expect(page).toHaveURL(/\/churches\/whatsapp-settings$/);
+            await expect(page.getByLabel("Server URL")).toHaveValue(evolution.url);
+            await expect(page.getByLabel("API key", { exact: true })).toHaveValue("not saved yet");
+            await expect(page.getByLabel("Phone number ID")).toHaveValue("123");
+            await page.getByLabel("API key", { exact: true }).fill(apiKey);
+            const saving = page.waitForResponse((response) => response.request().method() === "PATCH");
+            await page.getByRole("button", { name: "Save changes" }).click();
+            expect((await saving).status()).toBe(200);
+            await expect(page.getByLabel("API key", { exact: true })).toHaveValue("");
+        });
+
         const adminPage = await administrator.context.newPage();
         await adminPage.goto(`/${church.slug}/settings`);
         await adminPage.getByRole("tab", { name: "WhatsApp" }).click();

@@ -15,7 +15,7 @@ import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 import { useListAddress } from "@/components/layout/link-pending";
-import { AddressPager, ButtonPager, type Pagination, pageCount, useAddressWith } from "@/components/pager";
+import { AddressPager, type AddressPagerProps, ButtonPager, type Pagination, pageCount, useAddressWith } from "@/components/pager";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useLostRowFocus } from "@/hooks/use-lost-row-focus";
@@ -140,6 +140,8 @@ function TableView<TData extends RowData>({ table, emptyMessage, busy, sortOf, c
 }
 
 type AddressDataTableProps<TData extends RowData> = TableProps<TData> &
+    /** Of its pager, for a list beside others on its page */
+    Pick<AddressPagerProps, "param" | "startsAt" | "keepsFirst"> &
     (
         | {
               /** `data` is only this page: the `pagination` of a `Paginated<T>` from a feature service (`?page=`) */
@@ -152,7 +154,14 @@ type AddressDataTableProps<TData extends RowData> = TableProps<TData> &
     );
 
 /** A list whose page and order live in the address: a feature service pages and orders it, and its pages are links. */
-export function AddressDataTable<TData extends RowData>({ columns, data, emptyMessage, pagination, sort }: AddressDataTableProps<TData>) {
+export function AddressDataTable<TData extends RowData>({
+    columns,
+    data,
+    emptyMessage,
+    pagination,
+    sort,
+    ...pager
+}: AddressDataTableProps<TData>) {
     const table = useServerRows(columns, data);
     const { reloading, replace } = useListAddress();
     const hrefWith = useAddressWith();
@@ -168,7 +177,7 @@ export function AddressDataTable<TData extends RowData>({ columns, data, emptyMe
                 const state: SortState = id === field && (direction === "desc" ? "desc" : "asc");
                 return { state, toggle: () => replace(hrefWith({ sort: `${id}:${state === "asc" ? "desc" : "asc"}`, page: null })) };
             }}>
-            {pagination && <AddressPager pagination={pagination} />}
+            {pagination && <AddressPager pagination={pagination} {...pager} />}
         </TableView>
     );
 }

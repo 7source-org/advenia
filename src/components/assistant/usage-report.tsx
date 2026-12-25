@@ -1,20 +1,32 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { FileDownload } from "@/components/file-download";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ChurchUsageReport, InstanceUsageReport, UsageFigures } from "@/features/assistant/schemas";
+import { churchLabels, type usagePeriod } from "@/features/assistant/usage-reports";
+import { UsagePeriodForm } from "./usage-period-form";
 
-type Row = UsageFigures & { label: string };
+type Row = UsageFigures & { key: string; label: string };
 
 /**
  * A usage and cost report: its period, its totals and each breakdown, with its files. A missing cost reads
  * "Unavailable", never zero, and a total a missing cost belongs to is marked "Incomplete".
  */
-export async function UsageReport({ report, path }: { report: ChurchUsageReport | InstanceUsageReport; path: string }) {
-    const t = await getTranslations("AssistantUsage");
+export async function UsageReport({
+    report,
+    path,
+    refused,
+}: {
+    report: ChurchUsageReport | InstanceUsageReport;
+    path: string;
+    /** Why the period asked for is not the one shown */
+    refused: ReturnType<typeof usagePeriod>["refused"];
+}) {
+    const [t, errors, validation] = await Promise.all([
+        getTranslations("AssistantUsage"),
+        getTranslations("Errors.codes"),
+        getTranslations("Validation"),
+    ]);
     const format = await getFormatter();
     const money = (value: number) => format.number(value, { style: "currency", currency: report.currency });
     const cost = (row: UsageFigures) => (row.cost === null ? t("unavailable") : money(row.cost));
@@ -29,60 +41,64 @@ export async function UsageReport({ report, path }: { report: ChurchUsageReport 
                       key: "churches",
                       title: t("sections.churches"),
                       rows: [
-                          { ...instance.instance, label: t("groups.instance") },
-                          ...instance.churches.map((row) => ({
+                          { ...instance.instance, key: "instance", label: t("groups.instance") },
+                          ...churchLabels(instance.churches, (name) => t("deletedChurch", { name })).map((row) => ({
                               ...row,
-                              label: row.deleted ? t("deletedChurch", { name: row.name }) : row.name,
+                              key: row.id,
                           })),
                       ],
                   },
               ]
             : []),
-        { key: "monthly", title: t("sections.monthly"), rows: report.monthly.map((row) => ({ ...row, label: row.month })) },
+        {
+            key: "monthly",
+            title: t("sections.monthly"),
+            rows: report.monthly.map((row) => ({
+                ...row,
+                key: row.month,
+                label: format.dateTime(new Date(`${row.month}-01T00:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" }),
+            })),
+        },
         {
             key: "daily",
             title: t("sections.daily"),
             rows: report.daily.map((row) => ({
                 ...row,
+                key: row.date,
                 label: format.dateTime(new Date(`${row.date}T00:00:00Z`), "table", { timeZone: "UTC" }),
             })),
         },
         {
             key: "models",
             title: t("sections.models"),
-            rows: report.models.map((row) => ({ ...row, label: `${row.provider} · ${row.model}` })),
+            rows: report.models.map((row) => ({ ...row, key: `${row.provider}/${row.model}`, label: `${row.provider} · ${row.model}` })),
         },
         {
             key: "channels",
             title: t("sections.channels"),
-            rows: report.channels.map((row) => ({ ...row, label: t(`channels.${row.channel as "web"}`) })),
+            rows: report.channels.map((row) => ({ ...row, key: row.channel, label: t(`channels.${row.channel as "web"}`) })),
         },
         {
             key: "features",
             title: t("sections.features"),
-            rows: report.features.map((row) => ({ ...row, label: t(`features.${row.feature as "conversation"}`) })),
+            rows: report.features.map((row) => ({ ...row, key: row.feature, label: t(`features.${row.feature as "conversation"}`) })),
         },
     ];
     return (
         <div className="space-y-5">
-            <form method="get" className="flex flex-wrap items-end gap-3" aria-label={t("period")}>
-                <Field className="w-auto">
-                    <FieldLabel htmlFor="usage-from">{t("from")}</FieldLabel>
-                    <Input id="usage-from" name="from" type="date" required defaultValue={report.from} />
-                </Field>
-                <Field className="w-auto">
-                    <FieldLabel htmlFor="usage-to">{t("to")}</FieldLabel>
-                    <Input id="usage-to" name="to" type="date" required defaultValue={report.to} />
-                </Field>
-                <Button type="submit" variant="outline">
-                    {t("show")}
-                </Button>
-                <div className="ms-auto flex flex-wrap gap-2">
+            {refused && (
+                <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                    {t("periodRefused", { reason: refused === "invalid" ? validation("dateInvalid") : errors(refused) })}
+                </p>
+            )}
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <UsagePeriodForm from={report.from} to={report.to} />
+                <div className="mt-7 flex flex-wrap gap-2">
                     {(["pdf", "xlsx", "csv"] as const).map((file) => (
                         <FileDownload key={file} path={path + query} format={file} fallbackName={`assistant-usage.${file}`} />
                     ))}
                 </div>
-            </form>
+            </div>
             <p className="text-sm text-muted-foreground">{t("currency", { currency: report.currency })}</p>
             {report.total.incomplete && (
                 <p role="note" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
@@ -113,7 +129,7 @@ export async function UsageReport({ report, path }: { report: ChurchUsageReport 
                     </CardHeader>
                     <CardContent>
                         {section.rows.length ? (
-                            <Table>
+                            <Table aria-label={section.title}>
                                 <TableHeader>
                                     <TableRow>
                                         <TableHead>{t("columns.item")}</TableHead>
@@ -128,7 +144,7 @@ export async function UsageReport({ report, path }: { report: ChurchUsageReport 
                                 </TableHeader>
                                 <TableBody>
                                     {section.rows.map((row) => (
-                                        <TableRow key={row.label}>
+                                        <TableRow key={row.key}>
                                             <TableCell>{row.label}</TableCell>
                                             <TableCell className="text-end tabular-nums">{format.number(row.requests)}</TableCell>
                                             <TableCell className="text-end tabular-nums">{format.number(row.tokens)}</TableCell>
@@ -161,8 +177,12 @@ async function KnowledgeCard({ report }: { report: ChurchUsageReport | InstanceU
     const quota = "knowledge" in report ? report.knowledge.quota : report.knowledgeQuota;
     const rows =
         "knowledge" in report
-            ? [{ label: t("knowledge.thisChurch"), ...report.knowledge }]
-            : report.churches.map((row) => ({ label: row.name, ...row.knowledge }));
+            ? [{ key: "church", label: t("knowledge.thisChurch"), ...report.knowledge }]
+            : churchLabels(report.churches, (name) => t("deletedChurch", { name })).map(({ id, label, knowledge }) => ({
+                  key: id,
+                  label,
+                  ...knowledge,
+              }));
     const limit = (value: number | null) => (value === null ? t("knowledge.noLimit") : format.number(value));
     const megabytes = (bytes: number) => format.number(bytes / 1024 / 1024, { maximumFractionDigits: 1 });
     return (
@@ -193,7 +213,7 @@ async function KnowledgeCard({ report }: { report: ChurchUsageReport | InstanceU
                         </TableHeader>
                         <TableBody>
                             {rows.map((row) => (
-                                <TableRow key={row.label}>
+                                <TableRow key={row.key}>
                                     <TableCell>{row.label}</TableCell>
                                     <TableCell className="text-end tabular-nums">{format.number(row.documents)}</TableCell>
                                     <TableCell className="text-end tabular-nums">{megabytes(row.storedBytes)}</TableCell>

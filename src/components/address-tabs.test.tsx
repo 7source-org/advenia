@@ -2,7 +2,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
-import { AddressTabs } from "./address-tabs";
+import { AddressTabs, useAddressTab } from "./address-tabs";
 import { TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 
 const { replace, search } = vi.hoisted(() => ({ replace: vi.fn(), search: { now: "" } }));
@@ -74,4 +74,22 @@ it("still changes tab without a connection, and leaves the address alone", async
     await userEvent.click(screen.getByRole("tab", { name: "Export" }));
     expect(open()).toHaveTextContent("Export");
     expect(replace).not.toHaveBeenCalled();
+});
+
+it("opens the tab the page chose when the address names none, and leaves that one out of it", async () => {
+    visit("?task=t1");
+    function Chat() {
+        const [tab, change] = useAddressTab(["general", "export"], "export");
+        return (
+            <button type="button" onClick={() => change(tab === "export" ? "general" : "export")}>
+                {tab}
+            </button>
+        );
+    }
+    renderWithIntl(<Chat />);
+    await userEvent.click(screen.getByRole("button", { name: "export" }));
+    expect(replace).toHaveBeenLastCalledWith("/central/settings?task=t1&tab=general", { scroll: false });
+    window.history.replaceState(null, "", "/central/settings?task=t1&tab=general");
+    await userEvent.click(screen.getByRole("button", { name: "general" }));
+    expect(replace).toHaveBeenLastCalledWith("/central/settings?task=t1", { scroll: false });
 });

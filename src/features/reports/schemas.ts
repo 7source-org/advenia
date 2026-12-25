@@ -7,9 +7,6 @@ export * from "./constants";
 // Reports (GLOSSARY.md): computed live from Published Schedules, never saved. Each Report answers in full, unpaginated:
 // its period bounds it (`.claude/rules/api-first.md`).
 
-/** The longest period a Report covers, in days, both ends included. */
-export const MAX_REPORT_DAYS = 366;
-
 export const REPORT_KINDS = ["schedules", "participation", "frequency", "swaps"] as const;
 export type ReportKind = (typeof REPORT_KINDS)[number];
 

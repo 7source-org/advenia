@@ -1,7 +1,9 @@
 "use client";
-import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { type RefObject, useMemo, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { Controller, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
 import type { KnowledgeIndexStatus, KnowledgeQuota } from "@/features/assistant/schemas";
 import { ActionFailure } from "@/components/action-failure";
 import type { SettingsCard } from "@/components/assistant/settings-card";
@@ -10,32 +12,50 @@ import type { ConfirmResult } from "@/hooks/use-confirm";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { SettingField } from "@/components/setting-field";
+import { FieldDescription } from "@/components/ui/field";
+import { useFocusWhenGone } from "@/hooks/use-focus-when-gone";
 import { usePageForm } from "@/hooks/use-page-form";
+import { focusableTitle } from "@/lib/focus-section-title";
 import { failureOf } from "@/lib/form-refusal";
+import { numberAsTyped, optionalNumberText } from "@/lib/number-text";
 
 const quotaKeys = ["documents", "totalMegabytes", "fileMegabytes", "embeddingTokens"] as const;
+const limits = {
+    documents: { min: 1, max: 100000, whole: true },
+    totalMegabytes: { min: 0.1, max: 1000000 },
+    fileMegabytes: { min: 0.1, max: 10 },
+    embeddingTokens: { min: 1, max: 100000000000, whole: true },
+};
 
 type Entered = Record<(typeof quotaKeys)[number], string>;
 
-const enteredFrom = (quota: KnowledgeQuota) => Object.fromEntries(quotaKeys.map((key) => [key, quota[key]?.toString() ?? ""])) as Entered;
+const enteredFrom = (quota: KnowledgeQuota, format: ReturnType<typeof useFormatter>) =>
+    Object.fromEntries(quotaKeys.map((key) => [key, numberAsTyped(quota[key], format)])) as Entered;
+
+const quotaSchema = (validation: ReturnType<typeof useTranslations<"Validation">>) => {
+    const { documents, totalMegabytes, fileMegabytes, embeddingTokens } = limits;
+    return z.object({
+        documents: optionalNumberText(validation, documents),
+        totalMegabytes: optionalNumberText(validation, totalMegabytes),
+        fileMegabytes: optionalNumberText(validation, fileMegabytes),
+        embeddingTokens: optionalNumberText(validation, embeddingTokens),
+    });
+};
 
 /** The knowledge every Church may keep: sources, document megabytes and monthly embedding tokens (empty: no limit). */
 export function KnowledgeQuotaForm(card: SettingsCard<KnowledgeQuota>) {
     const t = useTranslations("AI");
-    const form = useForm<Entered>({ defaultValues: enteredFrom(card.values) });
-    const page = usePageForm(form, { ...card, values: enteredFrom(card.values) }, { focus: "documents" });
+    const validation = useTranslations("Validation");
+    const format = useFormatter();
+    const resolver = useMemo(() => zodResolver(quotaSchema(validation)), [validation]);
+    const form = useForm({ resolver, defaultValues: enteredFrom(card.values, format) });
+    const page = usePageForm(form, { ...card, values: enteredFrom(card.values, format) }, { focus: "documents" });
 
-    async function submit(entered: Entered) {
-        const read = (key: keyof Entered) => {
-            const value = entered[key].trim().replace(",", ".");
-            return value ? Number(value) : null;
-        };
-        const quota = Object.fromEntries(quotaKeys.map((key) => [key, read(key)])) as KnowledgeQuota;
+    async function submit(quota: KnowledgeQuota) {
         await page.save(
             (version) => card.onSave(quota, version),
-            ({ values, version }) => ({ values: enteredFrom(values), version }),
+            ({ values, version }) => ({ values: enteredFrom(values, format), version }),
         );
     }
 
@@ -48,25 +68,14 @@ export function KnowledgeQuotaForm(card: SettingsCard<KnowledgeQuota>) {
                 <CardDescription>{t("knowledgeQuotaHelp")}</CardDescription>
             </CardHeader>
             <CardContent>
-                <form method="post" className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(submit)}>
+                <form method="post" noValidate className="grid items-start gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(submit)}>
                     {quotaKeys.map((key) => (
-                        <Controller
+                        <SettingField
                             key={key}
                             name={key}
                             control={form.control}
-                            render={({ field }) => (
-                                <Field>
-                                    <FieldLabel htmlFor={`quota-${key}`}>{t(`quotas.${key}`)}</FieldLabel>
-                                    <Input
-                                        {...field}
-                                        id={`quota-${key}`}
-                                        type="number"
-                                        min={key === "documents" || key === "embeddingTokens" ? 1 : 0.1}
-                                        step={key === "documents" || key === "embeddingTokens" ? 1 : 0.1}
-                                        max={key === "fileMegabytes" ? 10 : undefined}
-                                    />
-                                </Field>
-                            )}
+                            kind={"whole" in limits[key] ? "whole" : "decimal"}
+                            label={t(`quotas.${key}`)}
                         />
                     ))}
                     <FieldDescription className="sm:col-span-2">{t("knowledgeQuotaEmpty")}</FieldDescription>
@@ -80,6 +89,18 @@ export function KnowledgeQuotaForm(card: SettingsCard<KnowledgeQuota>) {
                 {page.question}
             </CardContent>
         </Card>
+    );
+}
+
+/** It goes away when the rebuild ends, which may be while the person is on it: the card's title takes the focus. */
+function StopRebuild({ busy, onStop, title }: { busy: boolean; onStop: () => void; title: RefObject<HTMLElement | null> }) {
+    const t = useTranslations("AI");
+    const button = useRef<HTMLButtonElement>(null);
+    useFocusWhenGone(button, () => focusableTitle(title.current));
+    return (
+        <PendingButton ref={button} variant="outline" pending={busy} onClick={onStop}>
+            {t("indexCancel")}
+        </PendingButton>
     );
 }
 
@@ -101,6 +122,7 @@ export function KnowledgeIndexCard({
     const t = useTranslations("AI");
     const format = useFormatter();
     const [confirm, setConfirm] = useState(false);
+    const title = useRef<HTMLDivElement>(null);
     const { serving, routed, building, stopped, progress, estimate } = status;
     const cost =
         estimate && estimate.cost !== null
@@ -112,21 +134,20 @@ export function KnowledgeIndexCard({
     return (
         <Card>
             <CardHeader>
-                <CardTitle role="heading" aria-level={2}>
+                <CardTitle ref={title} role="heading" aria-level={2}>
                     {t("knowledgeIndex")}
                 </CardTitle>
                 <CardDescription>{t("knowledgeIndexHelp")}</CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
-                <p>{serving ? t("indexServing", { model: serving }) : t("indexNone")}</p>
-                {stopped && !building && (
-                    <p role="status" className="text-destructive">
-                        {t("indexStopped", { model: stopped })}
-                    </p>
-                )}
+                {/* Always there, so that the end of a rebuild is told; its progress would be told every few seconds */}
+                <div role="status" className="space-y-3">
+                    <p>{serving ? t("indexServing", { model: serving }) : t("indexNone")}</p>
+                    {building && <p className="font-medium">{t("indexBuilding", { model: building })}</p>}
+                    {stopped && !building && <p className="text-destructive">{t("indexStopped", { model: stopped })}</p>}
+                </div>
                 {building ? (
-                    <div role="status" className="space-y-2">
-                        <p className="font-medium">{t("indexBuilding", { model: building })}</p>
+                    <div className="space-y-2">
                         {progress && (
                             <>
                                 <progress
@@ -138,9 +159,7 @@ export function KnowledgeIndexCard({
                                 <p>{t("indexProgress", { done: progress.done, total: progress.total })}</p>
                             </>
                         )}
-                        <Button variant="outline" disabled={busy} onClick={onCancel}>
-                            {t("indexCancel")}
-                        </Button>
+                        <StopRebuild busy={busy} onStop={onCancel} title={title} />
                     </div>
                 ) : (
                     routed &&
