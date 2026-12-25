@@ -7,14 +7,18 @@ export function sectionTitleOf(element: Element) {
     return (): HTMLElement | null => (id && document.getElementById(id)) || document.querySelector("h1");
 }
 
-export function focusTitle(title: HTMLElement | null) {
-    if (!title) return;
+/** The same title, able to take the focus until it loses it. */
+export function focusableTitle(title: HTMLElement | null) {
     // A title takes the focus only from here, never with Tab or a click
-    if (!title.hasAttribute("tabindex")) {
+    if (title && !title.hasAttribute("tabindex")) {
         title.setAttribute("tabindex", "-1");
         title.addEventListener("blur", () => title.removeAttribute("tabindex"), { once: true });
     }
-    title.focus();
+    return title;
+}
+
+export function focusTitle(title: HTMLElement | null) {
+    focusableTitle(title)?.focus();
 }
 
 /** Moves the focus to that title, for when `element`, which had it, goes away. */

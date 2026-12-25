@@ -92,7 +92,8 @@ Church Home shows personal assignments and requests, the next Service, and the a
 Church administrators see Church-wide setup and Consent items. Active leaders see planning and coverage for the next
 four weeks in the Ministries they manage. Live follow-up stays visible until the Service ends, including Services in
 progress after midnight. Each item is grouped by Service and links to the relevant Schedule. The versioned API serves
-the same sections at `GET /api/v1/churches/{id}/home`.
+the same sections at `GET /api/v1/churches/{id}/home`. The page shows them as each is ready: the greeting, the
+person's own part, then the rest. One that fails says so in its place, with "Try again".
 
 With sample users enabled, the demo seed gives the seeded administrator upcoming Assignments in Demo Central and Demo
 Vila Nova. Demo Central also shows both Ministry tiers and the operational attention categories.

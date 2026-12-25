@@ -1287,6 +1287,8 @@
         "urgencyToday": "Hoy",
         "urgencyTomorrow": "Mañana",
         "urgencyInTwoDays": "En 2 días",
+        "personalTitle": "Tus asignaciones y cambios",
+        "sectionFailed": "No se pudo cargar esta parte de la página. Inténtalo de nuevo.",
         "upcomingAssignmentsTitle": "Tus próximas asignaciones",
         "needsResponseCount": "{count, plural, one {# espera tu respuesta} other {# esperan tu respuesta}}",
         "viewAllSchedules": "Ver turnos",

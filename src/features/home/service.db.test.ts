@@ -25,7 +25,15 @@ import {
     regularLogin,
 } from "@test/db/factories";
 import { HOME_ASSIGNMENTS_LIMIT, HOME_CHURCH_ATTENTION_LIMIT, HOME_SWAPS_LIMIT } from "./schemas";
-import { getChurchHome } from "./service";
+import {
+    getChurchHome,
+    homeSectionsOf,
+    prepareChurchHome,
+    readChurchAttention,
+    readMinistryAttention,
+    readNextService,
+    readPersonalSection,
+} from "./service";
 
 async function setupActiveChurch() {
     const { church, context } = await administeredChurch({ timeZone: "UTC", defaultLanguage: "en" });
@@ -1472,5 +1480,95 @@ describe("getChurchHome — live Ministry attention", () => {
             { scheduleStatus: "draft", positionName: "Operator" },
             { scheduleStatus: "published", positionName: "Projection" },
         ]);
+    });
+});
+
+describe("Church Home section by section", () => {
+    afterEach(() => vi.useRealTimers());
+
+    const NOW = new Date("2028-06-01T12:00:00Z");
+
+    /** Alice offers Bob a Handover of her Assignment on June 2, 09:00. */
+    async function churchWithHandover() {
+        vi.setSystemTime(NOW);
+        const { church, adminCtx, sound, operator } = await setupActiveChurch();
+        const alice = await addMember(adminCtx, church, sound.id, "Alice");
+        const bob = await addMember(adminCtx, church, sound.id, "Bob");
+        const service = await createService(adminCtx, {
+            name: "First Worship",
+            localDate: "2028-06-02",
+            startTime: "09:00",
+            endTime: "10:00",
+            endsNextDay: false,
+            ministries: [{ ministryId: sound.id, positions: [{ positionId: operator.id, coverageOverride: 1 }] }],
+        });
+        const key = { serviceId: service.id, ministryId: sound.id };
+        await addAssignment(adminCtx, key, { personId: alice.login.personId, positionId: operator.id });
+        const published = await publishSchedule(adminCtx, key);
+        const swap = await createSwap(alice.ctx, {
+            kind: "handover",
+            requesterAssignmentId: published.positions[0]!.assignments[0]!.id,
+            requesterSchedulePublishedAt: published.publishedAt!.toISOString(),
+            recipientPersonId: bob.login.personId,
+            reason: null,
+        });
+        return { church, adminCtx, alice, bob, service, sound, swap };
+    }
+
+    it("answers each section alone as in the whole Home, and only the sections the reader has", async () => {
+        const { church, adminCtx, bob, service, sound, swap } = await churchWithHandover();
+        const visitor = await resolveChurchContext((await instanceAdministrator()).actor, { id: church.id });
+
+        const read = async (context: typeof adminCtx) => {
+            const home = await prepareChurchHome(context);
+            return {
+                personal: await readPersonalSection(home),
+                nextService: await readNextService(home),
+                churchAttention: await readChurchAttention(home),
+                ministryAttention: await readMinistryAttention(home),
+            };
+        };
+        const ofBob = await read(bob.ctx);
+        expect(ofBob).toMatchObject({
+            personal: { receivedSwaps: { total: 1, items: [{ id: swap.id }] }, assignments: { total: 0 } },
+            nextService: { service: { id: service.id } },
+            churchAttention: null,
+            ministryAttention: null,
+        });
+        const ofAdministrator = await read(adminCtx);
+        expect(ofAdministrator).toMatchObject({
+            personal: { receivedSwaps: { total: 0 } },
+            churchAttention: { privacySetupNeeded: false, leaderlessMinistries: { items: [{ id: sound.id }] } },
+            ministryAttention: [{ ministry: { id: sound.id }, pendingFollowUp: [{ service: { id: service.id } }] }],
+        });
+        const ofVisitor = await read(visitor);
+        expect(ofVisitor).toMatchObject({ personal: null, nextService: { service: { id: service.id } }, churchAttention: null });
+
+        for (const [context, sections] of [
+            [bob.ctx, ofBob],
+            [adminCtx, ofAdministrator],
+            [visitor, ofVisitor],
+        ] as const) {
+            expect(await getChurchHome(context)).toEqual(sections);
+            const { personal, churchAttention, ministryAttention } = homeSectionsOf(context);
+            expect([personal, churchAttention, ministryAttention]).toEqual([
+                sections.personal !== null,
+                sections.churchAttention !== null,
+                sections.ministryAttention !== null,
+            ]);
+        }
+    });
+
+    it("never shows as pending a Swap that expired since the last visit: the preparation has written before any section reads", async () => {
+        const { alice, bob, service } = await churchWithHandover();
+        expect((await readPersonalSection(await prepareChurchHome(bob.ctx)))?.receivedSwaps.total).toBe(1);
+
+        vi.setSystemTime(new Date("2028-06-02T09:30:00Z"));
+        const [received, sent] = await Promise.all(
+            [bob.ctx, alice.ctx].map(async (ctx) => readPersonalSection(await prepareChurchHome(ctx))),
+        );
+        expect(received?.receivedSwaps).toEqual({ items: [], total: 0, hasMore: false });
+        expect(sent?.sentSwaps).toEqual({ items: [], total: 0, hasMore: false });
+        expect((await readNextService(await prepareChurchHome(bob.ctx)))?.service).toMatchObject({ id: service.id, hasStarted: true });
     });
 });

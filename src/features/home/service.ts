@@ -19,6 +19,7 @@ import { SERVICE_CHRONOLOGICAL_ORDER, toHomeMinistryHeader, upcomingOrInProgress
 import {
     type ChurchHome,
     type HomeChurchAttention,
+    type HomeMinistryAttention,
     type HomeNextService,
     HOME_ASSIGNMENTS_LIMIT,
     HOME_CHURCH_ATTENTION_LIMIT,
@@ -26,9 +27,76 @@ import {
     HOME_SWAPS_LIMIT,
 } from "./schemas";
 
-// Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`.
+// Unified Church Home service: single source of truth shared by `/<church>` and `GET /api/v1/churches/{id}/home`. One
+// preparation, which writes, and then one function per section: the page shows each as it is ready, the API all together.
 
-async function loadNextService(context: ChurchContext, now: Date): Promise<HomeNextService | null> {
+/** Which sections of Home the reader has. One that is not theirs is `null` in the answer and is never read. */
+export function homeSectionsOf(context: ChurchContext) {
+    const { active } = context.church;
+    return {
+        personal: active && context.link !== null,
+        churchAttention: active && can(context, "church:administer"),
+        ministryAttention: active && can(context, "church:home-operations"),
+    };
+}
+
+/** What every section is read from. Only `prepareChurchHome` makes one, so no section is read before Home's own writes. */
+export type PreparedHome = { context: ChurchContext; now: Date; today: Temporal.PlainDate; through: Temporal.PlainDate };
+
+/**
+ * The step before any section: checks the access, creates the Services of the next four weeks, corrects outdated hours and
+ * expires the Swaps whose Service has started.
+ */
+export async function prepareChurchHome(context: ChurchContext): Promise<PreparedHome> {
+    authorize(context, "church:view");
+
+    const now = new Date();
+    // Active Churches materialize the 28-day window [today, today + 27 days] (system-generated audit, actor null) and
+    // reconcile outdated Service hours regardless of viewer role; deactivated Churches remain strictly read-only.
+    const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(context.church.timeZone).toPlainDate();
+    const through = today.add({ days: HOME_OPERATIONAL_DAYS - 1 });
+    if (context.church.active) {
+        await materializeServiceRange(context.church.id, { from: today, through }, { auditUserId: null });
+        await reconcileServiceHoursIfOutdated(context.church.id, {
+            pausedAt: null,
+            ...upcomingOrInProgressServiceWhere(now),
+        });
+        if (context.link) {
+            await expireStartedSwaps(now, context.church.id);
+        }
+    }
+    return { context, now, today, through };
+}
+
+/** The reader's own Consent question, Assignments and Swaps. */
+export async function readPersonalSection({ context, now }: PreparedHome): Promise<ChurchHome["personal"]> {
+    if (!homeSectionsOf(context).personal) return null;
+    const noSwaps = { items: [], total: 0, hasMore: false };
+    const [consentPrompt, assignments, swaps] = await Promise.all([
+        // Own Consent prompt is strictly session-only; suppress for API keys
+        context.actor.via === "session" ? getOwnConsentPrompt(context) : null,
+        can(context, "church:schedules")
+            ? listMyAssignments(context, { page: 1, pageSize: HOME_ASSIGNMENTS_LIMIT }, { now, skipSideEffects: true })
+            : { data: [], pendingCount: 0, pagination: { page: 1, pageSize: HOME_ASSIGNMENTS_LIMIT, total: 0 } },
+        can(context, "church:swaps")
+            ? listHomePendingSwaps(context, now, HOME_SWAPS_LIMIT)
+            : { receivedSwaps: noSwaps, sentSwaps: noSwaps },
+    ]);
+    return {
+        consentPrompt,
+        receivedSwaps: swaps.receivedSwaps,
+        assignments: {
+            items: assignments.data,
+            total: assignments.pagination.total,
+            pendingCount: assignments.pendingCount,
+            hasMore: assignments.pagination.total > assignments.data.length,
+        },
+        sentSwaps: swaps.sentSwaps,
+    };
+}
+
+/** The next Service of the Church, or the one in progress, with its Published Schedules. */
+export async function readNextService({ context, now }: PreparedHome): Promise<HomeNextService | null> {
     return db.$transaction(
         async (tx) => {
             const candidate = await tx.service.findFirst({
@@ -158,7 +226,9 @@ async function loadNextService(context: ChurchContext, now: Date): Promise<HomeN
     );
 }
 
-async function loadChurchAttention(context: ChurchContext, now: Date): Promise<HomeChurchAttention> {
+/** What the Church's administrators have to see to. */
+export async function readChurchAttention({ context, now }: PreparedHome): Promise<HomeChurchAttention | null> {
+    if (!homeSectionsOf(context).churchAttention) return null;
     const timePendingWhere = {
         churchId: context.church.id,
         ...notDeleted,
@@ -228,64 +298,19 @@ async function loadChurchAttention(context: ChurchContext, now: Date): Promise<H
     };
 }
 
+/** What the Ministries the reader leads, or all of them for an administrator, need in the next four weeks. */
+export async function readMinistryAttention({ context, ...period }: PreparedHome): Promise<HomeMinistryAttention[] | null> {
+    return homeSectionsOf(context).ministryAttention ? loadMinistryAttention(context, period) : null;
+}
+
+/** Home whole, in one answer: the API and the assistant. The page reads the same sections one by one. */
 export async function getChurchHome(context: ChurchContext): Promise<ChurchHome> {
-    authorize(context, "church:view");
-
-    const now = new Date();
-    // Active Churches materialize the 28-day window [today, today + 27 days] (system-generated audit, actor null) and
-    // reconcile outdated Service hours regardless of viewer role; deactivated Churches remain strictly read-only.
-    const today = Temporal.Instant.fromEpochMilliseconds(now.getTime()).toZonedDateTimeISO(context.church.timeZone).toPlainDate();
-    const through = today.add({ days: HOME_OPERATIONAL_DAYS - 1 });
-    if (context.church.active) {
-        await materializeServiceRange(context.church.id, { from: today, through }, { auditUserId: null });
-        await reconcileServiceHoursIfOutdated(context.church.id, {
-            pausedAt: null,
-            ...upcomingOrInProgressServiceWhere(now),
-        });
-        if (context.link) {
-            await expireStartedSwaps(now, context.church.id);
-        }
-    }
-
-    const hasPersonal = context.church.active && context.link !== null;
-    const hasChurchAttention = context.church.active && can(context, "church:administer");
+    const home = await prepareChurchHome(context);
     const [personal, nextService, churchAttention, ministryAttention] = await Promise.all([
-        hasPersonal
-            ? Promise.all([
-                  // Own Consent prompt is strictly session-only; suppress for API keys
-                  context.actor.via === "session" ? getOwnConsentPrompt(context) : Promise.resolve(null),
-                  can(context, "church:schedules")
-                      ? listMyAssignments(context, { page: 1, pageSize: HOME_ASSIGNMENTS_LIMIT }, { now, skipSideEffects: true })
-                      : Promise.resolve({ data: [], pendingCount: 0, pagination: { page: 1, pageSize: HOME_ASSIGNMENTS_LIMIT, total: 0 } }),
-                  can(context, "church:swaps")
-                      ? listHomePendingSwaps(context, now, HOME_SWAPS_LIMIT)
-                      : Promise.resolve({
-                            receivedSwaps: { items: [], total: 0, hasMore: false },
-                            sentSwaps: { items: [], total: 0, hasMore: false },
-                        }),
-              ]).then(([consentPrompt, myAssignments, swaps]) => ({
-                  consentPrompt,
-                  receivedSwaps: swaps.receivedSwaps,
-                  assignments: {
-                      items: myAssignments.data,
-                      total: myAssignments.pagination.total,
-                      pendingCount: myAssignments.pendingCount,
-                      hasMore: myAssignments.pagination.total > myAssignments.data.length,
-                  },
-                  sentSwaps: swaps.sentSwaps,
-              }))
-            : Promise.resolve(null),
-        loadNextService(context, now),
-        hasChurchAttention ? loadChurchAttention(context, now) : Promise.resolve(null),
-        context.church.active && can(context, "church:home-operations")
-            ? loadMinistryAttention(context, { today, through, now })
-            : Promise.resolve(null),
+        readPersonalSection(home),
+        readNextService(home),
+        readChurchAttention(home),
+        readMinistryAttention(home),
     ]);
-
-    return {
-        personal,
-        nextService,
-        churchAttention,
-        ministryAttention,
-    };
+    return { personal, nextService, churchAttention, ministryAttention };
 }

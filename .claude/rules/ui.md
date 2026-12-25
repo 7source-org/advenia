@@ -82,7 +82,8 @@ paths:
   (`src/lib/composing.ts`).
 - Loading has three levels. (1) A clicked link shows at once that it works: `NavigationLink`, with `LinkPendingIcon` around its
   icon (`src/components/layout/link-pending.tsx`); the header shows it and tells screen readers, also when a menu closes. (2) A page's slow parts wait in
-  a `<Suspense>` below its permission check. (3) A `loading.tsx` starts the answer with status 200, so a later `notFound()` is no
+  a `<Suspense>` below its permission check, each in an error boundary of its own made with `catchError`, so one that fails leaves the
+  others (`[church]/home-sections.tsx`, `home-section-boundary.tsx`). (3) A `loading.tsx` starts the answer with status 200, so a later `notFound()` is no
   longer a 404: only where a layout checks all the access, listed in the architecture test.
 - `src/app/(app)/error.tsx` and `not-found.tsx` keep the menu and the header; an address no page has reaches the second through
   `[church]/[...missing]`. An error page tries again with `retry`, which reads from the server, never with `reset`.
@@ -188,7 +189,8 @@ paths:
     - `NothingInFilter`: the filters of the address leave nothing; `clearHref` is the same list without them ("Clear filters"). The
       link moves the focus to the title of the `<section aria-labelledby>` around the list, so the list sits in one.
     - `LoadFailed`: it could not be read; it shows the refusal, with its remedy, and "Try again". No toast too. `onRetry` first moves the
-      focus to the list's title or group, since the button goes away while the list is read.
+      focus to the list's title or group, since the button goes away while the list is read; with `retrying` the button
+      stays, busy, and what goes moves the focus.
 - A list with its open record beside it (`swaps/swap-queue.tsx`): below `lg` only one of the two shows, chosen by the id in the
   address with classes, never by measuring the window. Without an id a wide screen may show the first record, without
   `aria-current`, which a phone would read too. What acts on the record takes its id as `key`.

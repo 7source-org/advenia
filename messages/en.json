@@ -1287,6 +1287,8 @@
         "urgencyToday": "Today",
         "urgencyTomorrow": "Tomorrow",
         "urgencyInTwoDays": "In 2 days",
+        "personalTitle": "Your Assignments and Swaps",
+        "sectionFailed": "This part of the page could not be loaded. Try again.",
         "upcomingAssignmentsTitle": "Your upcoming Assignments",
         "needsResponseCount": "{count, plural, one {# needs your response} other {# need your response}}",
         "viewAllSchedules": "View Schedules",

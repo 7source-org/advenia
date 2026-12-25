@@ -2,7 +2,7 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { ActionFailure } from "@/components/action-failure";
 import { ClearFiltersLink } from "@/components/clear-filters-link";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { cn } from "@/lib/utils";
 
 // Where a list would be, why there is none and what to do about it. The three never stand in for each other: a list that
@@ -44,20 +44,22 @@ export function NothingInFilter({ clearHref, children, ...props }: EmptyStatePro
 
 /**
  * The list could not be read: the refusal, with its remedy, and "Try again". The button goes away as the list is read
- * again, so `onRetry` first moves the focus to the title of the list.
+ * again, so `onRetry` first moves the focus to the title of the list; or it stays while `retrying`, and whoever shows this
+ * moves the focus when it goes.
  */
 export function LoadFailed({
     failure,
     onRetry,
+    retrying = false,
     ...props
-}: Omit<EmptyStateProps, "children"> & { failure: { error: string; code?: string }; onRetry: () => void }) {
+}: Omit<EmptyStateProps, "children"> & { failure: { error: string; code?: string }; onRetry: () => void; retrying?: boolean }) {
     const t = useTranslations("Common");
     return (
         <EmptyState {...props}>
             <ActionFailure failure={failure} />
-            <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+            <PendingButton type="button" variant="outline" size="sm" pending={retrying} onClick={onRetry}>
                 {t("tryAgain")}
-            </Button>
+            </PendingButton>
         </EmptyState>
     );
 }

@@ -1287,6 +1287,8 @@
         "urgencyToday": "Hoje",
         "urgencyTomorrow": "Amanhã",
         "urgencyInTwoDays": "Em 2 dias",
+        "personalTitle": "Suas escalações e trocas",
+        "sectionFailed": "Não foi possível carregar esta parte da página. Tente de novo.",
         "upcomingAssignmentsTitle": "Suas próximas escalações",
         "needsResponseCount": "{count, plural, one {# aguarda sua resposta} other {# aguardam sua resposta}}",
         "viewAllSchedules": "Ver escalas",

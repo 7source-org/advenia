@@ -205,6 +205,12 @@ describe("API-first", () => {
             "api-keys.revokeApiKey": "UI-only by design: API key management is session-only (.claude/rules/api-first.md)",
             "churches.landingChurch": "web landing redirect helper; `/api/v1/churches` lists the actor's Churches",
             "churches.openChurch": "web shell church-opening helper; API routes call `resolveChurchContext`",
+            "home.homeSectionsOf": "which sections Church Home waits for; `/api/v1/churches/{id}/home` answers null for the others",
+            "home.prepareChurchHome": "Church Home streams its sections; `/api/v1/churches/{id}/home` answers them together",
+            "home.readChurchAttention": "a section of Church Home; in `/api/v1/churches/{id}/home`",
+            "home.readMinistryAttention": "a section of Church Home; in `/api/v1/churches/{id}/home`",
+            "home.readNextService": "a section of Church Home; in `/api/v1/churches/{id}/home`",
+            "home.readPersonalSection": "a section of Church Home; in `/api/v1/churches/{id}/home`",
             "ministries.ministryCatalogIn":
                 "default catalogue labels for the web creation dialog; `/api/v1/churches/{id}/ministries/catalog` exposes it",
             "ministries.resolveMinistryContext": "page context resolver; API routes resolve via `resolveChurchContext` + service",
