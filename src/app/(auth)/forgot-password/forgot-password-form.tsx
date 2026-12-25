@@ -4,17 +4,20 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { authClient } from "@/lib/auth/client";
+import { withCallbackUrl } from "@/lib/auth/redirect";
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/lib/auth/schemas";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard } from "../access-card";
+import { AccessField } from "../access-field";
+import { useCallbackUrl } from "../use-callback-url";
 import { AccessResult } from "../access-result";
 
 /** The window of the server's limit on these requests, for a refusal that does not say how long is left. */
@@ -23,22 +26,20 @@ const RETRY_AFTER_SECONDS = 60;
 export function ForgotPasswordForm() {
     const t = useTranslations("ForgotPassword");
     const authRefusal = useAuthRefusal();
+    const signInPage = withCallbackUrl("/sign-in", useCallbackUrl());
     const tValidation = useTranslations("Validation");
     const [sentTo, setSentTo] = useState<string | null>(null);
     const schema = useMemo(() => forgotPasswordSchema(tValidation), [tValidation]);
     const form = useForm<ForgotPasswordInput>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
 
     async function onSubmit({ email }: ForgotPasswordInput) {
-        let retryAfter = RETRY_AFTER_SECONDS;
-        const { error } = await authClient.requestPasswordReset(
-            { email, redirectTo: "/reset-password" },
-            { onError: ({ response }) => void (retryAfter = Number(response.headers.get("x-retry-after")) || RETRY_AFTER_SECONDS) },
-        );
+        const { error } = await authClient.requestPasswordReset({ email, redirectTo: "/reset-password" });
         if (error) {
             // The server answers alike whether the account exists or not, refusals included (no user enumeration)
             const refusal = authRefusal(error);
-            if (refusal.code === "NO_CONNECTION") return toastFailure(refusal);
-            return void toast.error(error.status === 429 ? t("tooManyRequests", { seconds: retryAfter }) : t("failed"));
+            if (refusal.code === "NO_CONNECTION") return applyRefusal(form, refusal);
+            const seconds = refusal.retryAfter ?? RETRY_AFTER_SECONDS;
+            return applyRefusal(form, { error: error.status === 429 ? t("tooManyRequests", { seconds }) : t("failed") });
         }
         if (sentTo) toast.success(t("sentAgain"));
         setSentTo(email);
@@ -48,6 +49,7 @@ export function ForgotPasswordForm() {
         return (
             <AccessResult title={t("sentTitle")} description={t("sent", { email: sentTo })}>
                 <div className="flex flex-col gap-3">
+                    <ActionFailure failure={failureOf(form)} />
                     <PendingButton
                         type="button"
                         pending={form.formState.isSubmitting}
@@ -55,10 +57,17 @@ export function ForgotPasswordForm() {
                         onClick={form.handleSubmit(onSubmit)}>
                         {t("sendAgain")}
                     </PendingButton>
-                    <Button type="button" variant="outline" disabled={form.formState.isSubmitting} onClick={() => setSentTo(null)}>
+                    <Button
+                        type="button"
+                        variant="outline"
+                        disabled={form.formState.isSubmitting}
+                        onClick={() => {
+                            form.clearErrors();
+                            setSentTo(null);
+                        }}>
                         {t("useAnotherEmail")}
                     </Button>
-                    <Link href="/sign-in" className={buttonVariants({ variant: "link" })}>
+                    <Link href={signInPage} className={buttonVariants({ variant: "link" })}>
                         {t("backToSignIn")}
                     </Link>
                 </div>
@@ -69,31 +78,22 @@ export function ForgotPasswordForm() {
         <AccessCard title={t("title")} description={t("description")}>
             <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
                 <FieldGroup>
-                    <Controller
-                        name="email"
+                    <AccessField
                         control={form.control}
-                        render={({ field, fieldState }) => (
-                            <Field data-invalid={fieldState.invalid}>
-                                <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
-                                <Input
-                                    {...field}
-                                    id="email"
-                                    type="email"
-                                    autoComplete="email"
-                                    // Back from "Use another email", whose button is gone
-                                    autoFocus={form.formState.isSubmitted}
-                                    aria-invalid={fieldState.invalid}
-                                />
-                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                            </Field>
-                        )}
+                        name="email"
+                        label={t("email")}
+                        type="email"
+                        autoComplete="username"
+                        // Back from "Use another email", whose button is gone
+                        autoFocus={form.formState.isSubmitted}
                     />
+                    <ActionFailure failure={failureOf(form)} />
                     <Field>
                         <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("submitting")}>
                             {t("submit")}
                         </PendingButton>
                         <FieldDescription className="text-center">
-                            <Link href="/sign-in">{t("backToSignIn")}</Link>
+                            <Link href={signInPage}>{t("backToSignIn")}</Link>
                         </FieldDescription>
                     </Field>
                 </FieldGroup>

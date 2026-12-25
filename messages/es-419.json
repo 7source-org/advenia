@@ -372,7 +372,8 @@
         "INVALID_BACKUP_CODE": "Este código de respaldo es incorrecto o ya se usó. Prueba con otro.",
         "INVALID_TWO_FACTOR_COOKIE": "El inicio de sesión expiró. Vuelve a iniciar sesión.",
         "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Demasiados códigos incorrectos. Vuelve a iniciar sesión.",
-        "ACCOUNT_TEMPORARILY_LOCKED": "Demasiados códigos incorrectos. Espera unos minutos e inténtalo de nuevo."
+        "ACCOUNT_TEMPORARILY_LOCKED": "Demasiados códigos incorrectos. Espera {minutes, plural, one {# minuto} other {# minutos}} e inténtalo de nuevo.",
+        "TOO_MANY_REQUESTS": "Demasiados intentos. Inténtalo de nuevo en {seconds, plural, one {# segundo} other {# segundos}}."
     },
     "SignIn": {
         "metaTitle": "Iniciar sesión",
@@ -390,7 +391,9 @@
         "continueWithMicrosoft": "Continuar con Microsoft",
         "continueWithGithub": "Continuar con GitHub",
         "socialFailed": "No se pudo iniciar sesión con esa cuenta. Inténtalo de nuevo.",
-        "socialNoAccount": "No hay una cuenta para este correo. Pide una invitación a un administrador."
+        "socialNoAccount": "No hay una cuenta para este correo. Pide una invitación a un administrador.",
+        "confirmationExpired": "Este enlace de confirmación venció. Inicia sesión con tu correo y contraseña y te enviaremos uno nuevo.",
+        "confirmationInvalid": "Este enlace de confirmación no es válido. Inicia sesión con tu correo y contraseña: si aún falta confirmar tu correo, te enviaremos un nuevo enlace."
     },
     "SignUp": {
         "metaTitle": "Crear cuenta",
@@ -404,7 +407,8 @@
         "hasAccount": "¿Ya tienes una cuenta?",
         "signInLink": "Iniciar sesión",
         "success": "Cuenta creada con éxito",
-        "checkInbox": "¡Cuenta creada! Revisa tu bandeja de entrada para confirmar tu correo."
+        "checkInbox": "¡Cuenta creada! Revisa tu bandeja de entrada para confirmar tu correo.",
+        "signInInstead": "Iniciar sesión con ese correo"
     },
     "Nav": {
         "home": "Inicio",
@@ -1150,7 +1154,8 @@
         "verifying": "Verificando...",
         "useBackupCode": "Usar un código de respaldo",
         "useApp": "Usar la app de autenticación",
-        "backToSignIn": "Volver al inicio de sesión"
+        "backToSignIn": "Volver al inicio de sesión",
+        "codeRequired": "Ingresa el código"
     },
     "FileUpload": {
         "choose": "Elegir archivo",

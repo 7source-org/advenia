@@ -115,7 +115,7 @@ paths:
   with the refused fields in `fieldErrors`; a stream or a file reads its own body with `src/lib/api/browser.ts`. Better Auth's
   client: `const authRefusal = useAuthRefusal()`, then `if (error) … authRefusal(error)`. Its `error.message` is always English,
   so lint (`advenia/auth-error-through-helper`) lets the error only be tested, read for `code` and `status`, or passed there; a
-  code worth its own text goes in `AuthErrors`.
+  code worth its own text goes in `AuthErrors`. After a limit the refusal says how long to wait, also in its `retryAfter`.
 - A form shows a refusal with `applyRefusal(form, result, { PHONE_INVALID: "phone" })` (`src/lib/form-refusal.ts`), where the map
   says which field a code is about, and `<ActionFailure failure={failureOf(form)} />` above its button (`FormDialogFooter`
   takes it as `failure`). Each error goes beside its field, the first takes the focus, which brings it into view, and the rest goes
@@ -152,6 +152,10 @@ paths:
   title is the page's `h1` (`access-frame.tsx`, `access-card.tsx`). A page opened by a token reads it with `readLink` and says that it
   opens nothing with `LinkUnavailable`, never in a way that tells whether an account exists; its metadata is `linkMetadata(title)`,
   unindexed and with no referrer (`link-page.ts`, enforced by the architecture test). A password being chosen is `NewPasswordFields`.
+  A field there is `AccessField`, or `AccessInput` where the page has no React Hook Form (`access-field.tsx`, `access-input.tsx`): they
+  keep what a person or a password manager wrote before the page was interactive, which a controlled `Input` alone loses at the
+  form's next render. Where the person was going passes from page to page with `useCallbackUrl` and `withCallbackUrl`, and never into
+  an e-mail, since an Invitation's address has its token.
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.

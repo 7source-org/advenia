@@ -372,7 +372,8 @@
         "INVALID_BACKUP_CODE": "Este código de backup está errado ou já foi usado. Tente outro.",
         "INVALID_TWO_FACTOR_COOKIE": "O login expirou. Entre novamente.",
         "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Muitos códigos errados. Entre novamente.",
-        "ACCOUNT_TEMPORARILY_LOCKED": "Muitos códigos errados. Aguarde alguns minutos e tente de novo."
+        "ACCOUNT_TEMPORARILY_LOCKED": "Muitos códigos errados. Aguarde {minutes, plural, one {# minuto} other {# minutos}} e tente de novo.",
+        "TOO_MANY_REQUESTS": "Muitas tentativas. Tente de novo em {seconds, plural, one {# segundo} other {# segundos}}."
     },
     "SignIn": {
         "metaTitle": "Entrar",
@@ -390,7 +391,9 @@
         "continueWithMicrosoft": "Continuar com Microsoft",
         "continueWithGithub": "Continuar com GitHub",
         "socialFailed": "Não foi possível entrar com essa conta. Tente novamente.",
-        "socialNoAccount": "Não existe conta para este e-mail. Peça um convite a um administrador."
+        "socialNoAccount": "Não existe conta para este e-mail. Peça um convite a um administrador.",
+        "confirmationExpired": "Este link de confirmação expirou. Entre com seu e-mail e senha e enviaremos um novo.",
+        "confirmationInvalid": "Este link de confirmação não é válido. Entre com seu e-mail e senha: se o seu e-mail ainda precisar ser confirmado, enviaremos um novo link."
     },
     "SignUp": {
         "metaTitle": "Criar conta",
@@ -404,7 +407,8 @@
         "hasAccount": "Já tem conta?",
         "signInLink": "Entrar",
         "success": "Conta criada com sucesso",
-        "checkInbox": "Conta criada! Verifique sua caixa de entrada para confirmar o e-mail."
+        "checkInbox": "Conta criada! Verifique sua caixa de entrada para confirmar o e-mail.",
+        "signInInstead": "Entrar com esse e-mail"
     },
     "Nav": {
         "home": "Início",
@@ -1150,7 +1154,8 @@
         "verifying": "Verificando...",
         "useBackupCode": "Usar um código de backup",
         "useApp": "Usar o app autenticador",
-        "backToSignIn": "Voltar para o login"
+        "backToSignIn": "Voltar para o login",
+        "codeRequired": "Digite o código"
     },
     "FileUpload": {
         "choose": "Escolher arquivo",

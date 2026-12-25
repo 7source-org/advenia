@@ -7,13 +7,14 @@ import { useTranslations } from "next-intl";
 import { type ReactNode, useMemo, useState, useTransition } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { buttonVariants } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { authClient } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard, LinkUnavailable } from "../access-card";
 import { AccessResult } from "../access-result";
 import { NewPasswordFields } from "../new-password-fields";
@@ -35,6 +36,9 @@ export function PasswordLinkUnavailable({ title, card: Card = LinkUnavailable }:
         </Card>
     );
 }
+
+/** The refusals that say the link itself opens nothing. Any other leaves it working: the form stays, to be sent again. */
+const LINK_REFUSED = ["INVALID_TOKEN", "USER_NOT_FOUND"];
 
 type ResetPasswordFormProps = {
     token: string;
@@ -59,8 +63,8 @@ export function ResetPasswordForm({ token, title, signedInAs, welcome }: ResetPa
     async function submit({ password }: NewPasswordInput) {
         const { error } = await authClient.resetPassword({ newPassword: password, token });
         if (error) {
-            const refusal = authRefusal(error);
-            return refusal.code === "NO_CONNECTION" ? toastFailure(refusal) : setRefused(true);
+            if (error.code && LINK_REFUSED.includes(error.code)) return setRefused(true);
+            return applyRefusal(form, authRefusal(error));
         }
         // Saving ends the sessions of the link's login. One still open is another login's: `/sign-in` takes it home
         const session = signedInAs ? (await authClient.getSession()).data : null;
@@ -82,6 +86,7 @@ export function ResetPasswordForm({ token, title, signedInAs, welcome }: ResetPa
                                 </p>
                             )}
                             <NewPasswordFields label={t("password")} />
+                            <ActionFailure failure={failureOf(form)} />
                             <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")}>
                                 {t("submit")}
                             </PendingButton>

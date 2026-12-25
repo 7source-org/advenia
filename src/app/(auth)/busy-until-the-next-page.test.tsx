@@ -70,7 +70,7 @@ const pages = {
         button: "Save password",
     },
     "accepting an Invitation with a new password": {
-        page: inInvitation(<AcceptWithPasswordForm {...accepting} />),
+        page: inInvitation(<AcceptWithPasswordForm {...accepting} email="rosa@example.com" />),
         fill: async () => {
             await type("Choose a password", password);
             await type("Confirm password", password);

@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { toastFailure } from "@/components/action-failure";
+import { useState } from "react";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { useServerAction } from "@/hooks/use-server-action";
@@ -25,16 +26,20 @@ export function SwitchAccount({ email, signedInAs }: { email: string; signedInAs
         return refusal.code === "NO_CONNECTION" ? refusal : { ok: false as const, error: t("signOutFailed") };
     }
 
-    const leave = () =>
+    const [failure, setFailure] = useState<{ error: string; code?: string }>();
+    const leave = () => {
+        setFailure(undefined);
         start(async () => {
             const result = await call(signOut);
             if (result.ok) router.refresh();
-            else toastFailure(result);
+            else setFailure(result);
         });
+    };
 
     return (
         <>
             <p className="text-sm break-words text-muted-foreground">{t("signedInAsOther", { current: signedInAs, email })}</p>
+            <ActionFailure failure={failure} />
             <PendingButton type="button" pending={pending} onClick={leave}>
                 {t("signOut")}
             </PendingButton>

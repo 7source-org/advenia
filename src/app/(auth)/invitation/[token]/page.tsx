@@ -8,6 +8,7 @@ import type { InvitationDetails } from "@/features/persons/schemas";
 import { getInvitationByToken } from "@/features/persons/service";
 import { withMessages } from "@/i18n/area-messages";
 import { getSession } from "@/lib/auth";
+import { withCallbackUrl } from "@/lib/auth/redirect";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
@@ -79,7 +80,7 @@ async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) 
     const whatChanged = notice && <NoticeChanges notice={notice} />;
     switch (invitationCase(invitation, signedInAs)) {
         case "acceptWithPassword":
-            return <AcceptWithPassword token={token} church={church} consent={consent} whatChanged={whatChanged} />;
+            return <AcceptWithPassword token={token} church={church} consent={consent} email={email} />;
         case "acceptAsInvitee":
             return <AcceptAsInvitee token={token} church={church} consent={consent} whatChanged={whatChanged} email={email} />;
         case "switchAccount":
@@ -91,7 +92,7 @@ async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) 
                 <>
                     <p className="text-sm break-words text-muted-foreground">{t("hasLogin", { email })}</p>
                     {/* Loads a document (not `Link`): a language chosen on this page is not that of the next one, `<html>` included */}
-                    <a href={`/sign-in?callbackUrl=${encodeURIComponent(here)}`} className={buttonVariants()}>
+                    <a href={withCallbackUrl("/sign-in", here)} className={buttonVariants()}>
                         {t("signIn")}
                     </a>
                 </>

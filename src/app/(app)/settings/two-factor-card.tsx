@@ -17,6 +17,7 @@ import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/c
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
+import { appCode } from "@/lib/auth/app-code";
 import { authClient } from "@/lib/auth/client";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 
@@ -192,7 +193,7 @@ function CodeStep({ totpURI, onAccepted }: StepProps<void> & { totpURI: string }
     useDialogForm({ dirty: form.formState.isDirty, saving: form.formState.isSubmitting });
 
     async function submit(input: { code: string }) {
-        const { error } = await authClient.twoFactor.verifyTotp(input);
+        const { error } = await authClient.twoFactor.verifyTotp({ code: appCode(input.code) });
         if (error) return applyRefusal(form, authRefusal(error), { INVALID_CODE: "code" });
         onAccepted();
     }

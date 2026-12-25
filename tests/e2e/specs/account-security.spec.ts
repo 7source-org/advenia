@@ -147,7 +147,7 @@ test("a wrong backup code keeps the sign-in; an expired challenge or too many wr
     await challenge();
     await device.clearCookies({ name: /two_factor/ });
     await verify(backupCodes[1]!);
-    await expect(page.getByText("The sign-in expired. Sign in again.")).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "The sign-in expired. Sign in again." })).toBeVisible();
     await expect(page).toHaveURL("/sign-in");
 
     await challenge();

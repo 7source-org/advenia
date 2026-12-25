@@ -43,7 +43,7 @@ afterEach(() => void toast.dismiss());
 
 it("a new password: accepts with it and with consent to the notice shown, then opens the Church", async () => {
     actions.acceptInvitationAction.mockResolvedValue({ ok: true, data: { slug: "central" } });
-    show(<AcceptWithPasswordForm {...accepting} />);
+    show(<AcceptWithPasswordForm {...accepting} email="rosa@example.com" />);
 
     expect(screen.getByLabelText("Choose a password")).toHaveAccessibleDescription(/Use at least 8 characters/);
     await userEvent.type(screen.getByLabelText("Choose a password"), "a-long-password");
@@ -57,6 +57,14 @@ it("a new password: accepts with it and with consent to the notice shown, then o
     await press("Accept and sign in");
     expect(actions.acceptInvitationAction).toHaveBeenCalledExactlyOnceWith("a-token", { password: "a-long-password", consent });
     expect(router.replace).toHaveBeenCalledWith("/central");
+});
+
+it("a new password: tells a password manager whose it is, without another field for people", () => {
+    const { container } = show(<AcceptWithPasswordForm {...accepting} email="rosa@example.com" />);
+    const account = container.querySelector("form input[autocomplete='username']");
+    expect(account).toHaveValue("rosa@example.com");
+    expect(account).toHaveAttribute("readonly");
+    expect(screen.queryAllByRole("textbox")).toEqual([]);
 });
 
 it("the person invited: accepts with one button, sending no password", async () => {
@@ -82,7 +90,9 @@ it("a refused acceptance says why and can be tried again, or declined", async ()
     show(<AcceptAsInvitee {...accepting} email="rosa@example.com" />);
 
     await press("Accept");
-    expect(await screen.findByText("The Church is inactive.")).toBeInTheDocument();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The Church is inactive.");
+    expect(alert.compareDocumentPosition(screen.getByRole("button", { name: "Decline" }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     expect(await screen.findByRole("button", { name: "Accept" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Decline" })).toBeEnabled();
     expect(router.replace).not.toHaveBeenCalled();
@@ -92,11 +102,7 @@ it("a new Privacy notice meanwhile: shows it, says so and keeps the password, wh
     actions.acceptInvitationAction.mockResolvedValue({ ok: false, error: "Read it again", code: "CONSENT_NOTICE_CHANGED" });
     const page = (version: number) => (
         <InvitationFrame token="a-token" church="Central" description="Ana invited you.">
-            <AcceptWithPasswordForm
-                {...accepting}
-                consent={{ ...consent, version }}
-                whatChanged={createElement("p", null, `Changes of ${version}`)}
-            />
+            <AcceptWithPasswordForm {...accepting} consent={{ ...consent, version }} email="rosa@example.com" />
         </InvitationFrame>
     );
     const { rerender } = renderWithIntl(page(3));
@@ -143,7 +149,7 @@ it.each([
     show(<SwitchAccount email="rosa@example.com" signedInAs="ana@example.com" />);
 
     await press("Sign out");
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent(text);
     expect(await screen.findByRole("button", { name: "Sign out" })).toBeEnabled();
     expect(router.refresh).not.toHaveBeenCalled();
 });

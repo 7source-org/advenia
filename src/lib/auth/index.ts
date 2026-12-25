@@ -1,6 +1,6 @@
 import { apiKey } from "@better-auth/api-key";
 import { betterAuth } from "better-auth";
-import { createAuthMiddleware } from "better-auth/api";
+import { APIError, createAuthMiddleware } from "better-auth/api";
 import { verifyJWT } from "better-auth/crypto";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { nextCookies } from "better-auth/next-js";
@@ -50,6 +50,16 @@ async function emailChangeOf(token: unknown): Promise<EmailChange | null> {
 const emailChangeVerifiedBy = (ctx: { path?: string; query?: Record<string, unknown> } | null | undefined) =>
     ctx?.path === "/verify-email" ? emailChangeOf(ctx.query?.token) : null;
 
+/**
+ * The link that confirms a new account goes back to the sign-in page, which takes whoever it signs in home and explains one
+ * that expired: Better Auth's own default is Home, which says nothing to someone signed out. Links that name a page keep it.
+ */
+function backToSignIn(link: string) {
+    const url = new URL(link);
+    if (url.searchParams.get("callbackURL") === "/") url.searchParams.set("callbackURL", "/sign-in");
+    return url.toString();
+}
+
 const adminPlugin = admin({ defaultRole: "user", adminRoles: ["admin"] });
 
 /**
@@ -88,12 +98,13 @@ export const auth = betterAuth({
         sendOnSignIn: env.AUTH_REQUIRE_EMAIL_VERIFICATION,
         autoSignInAfterVerification: true,
         sendVerificationEmail: async ({ user, url, token }) => {
+            // The last step of an e-mail change reaches the new address: it isn't a new account's
+            const change = await emailChangeOf(token);
             await queueEmail({
-                // The last step of an e-mail change reaches the new address: it isn't a new account's
-                template: (await emailChangeOf(token)) ? "change-email-verify" : "verify-email",
+                template: change ? "change-email-verify" : "verify-email",
                 to: user.email,
                 locale: recipientLocale(user as { locale?: string | null }),
-                props: { name: user.name, url },
+                props: { name: user.name, url: change ? url : backToSignIn(url) },
             });
         },
     },
@@ -122,9 +133,17 @@ export const auth = betterAuth({
     // Every identity change goes through our services (name and phone: the profile; e-mail: its change request)
     disabledPaths: ["/update-user", "/change-email", ...ADMIN_PATHS],
     hooks: {
+        // A new password equal to the current one is refused, as in the form and in /api/v1. It compares what was sent, so
+        // it says nothing about the account's password.
         // The new address is checked again when verified: a Person of the person's Churches may have been registered
         // with it meanwhile. The link then lands where it would, with the error, and the e-mail stays
         before: createAuthMiddleware(async (ctx) => {
+            if (ctx.path === "/change-password" && ctx.body?.newPassword && ctx.body.newPassword === ctx.body.currentPassword) {
+                throw new APIError("BAD_REQUEST", {
+                    code: "PASSWORD_REUSED",
+                    message: "The new password must differ from the current one",
+                });
+            }
             const change = await emailChangeVerifiedBy(ctx);
             if (!change) return;
             try {

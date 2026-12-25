@@ -2,21 +2,23 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Controller, useForm } from "react-hook-form";
-import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { useForm } from "react-hook-form";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldDescription, FieldGroup, FieldSeparator } from "@/components/ui/field";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { signIn } from "@/lib/auth/client";
-import { safeCallbackUrl } from "@/lib/auth/redirect";
+import { withCallbackUrl } from "@/lib/auth/redirect";
 import { type SignInInput, signInSchema } from "@/lib/auth/schemas";
 import type { SocialProvider } from "@/lib/auth/constants";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard } from "../access-card";
+import { AccessField } from "../access-field";
+import { useCallbackUrl } from "../use-callback-url";
+import { useArrival } from "./use-arrival";
 
 type SignInFormProps = { signUpEnabled: boolean; socialProviders: readonly SocialProvider[] };
 
@@ -27,20 +29,13 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
     const authRefusal = useAuthRefusal();
     const tValidation = useTranslations("Validation");
     const router = useRouter();
-    const searchParams = useSearchParams();
     const schema = useMemo(() => signInSchema(tValidation), [tValidation]);
     const form = useForm<SignInInput>({
         resolver: zodResolver(schema),
         defaultValues: { email: "", password: "" },
     });
-
-    const callbackUrl = safeCallbackUrl(searchParams.get("callbackUrl"));
-
-    // Social sign-in comes back here with ?error=<code> when it fails (e.g. no account while sign-up is closed)
-    const socialError = searchParams.get("error");
-    useEffect(() => {
-        if (socialError) toast.error(socialError === "signup_disabled" ? t("socialNoAccount") : t("socialFailed"));
-    }, [socialError, t]);
+    const callbackUrl = useCallbackUrl();
+    const arrival = useArrival();
 
     // The browser may keep this page as it was left and show it again on the way back from the provider
     const [leavingTo, setLeavingTo] = useState<SocialProvider>();
@@ -53,70 +48,65 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
     // Only a failure comes back here: otherwise the client leaves for the provider's page
     async function signInWith(provider: SocialProvider) {
         setLeavingTo(provider);
+        arrival.forget();
+        form.clearErrors("root");
         const { error } = await signIn.social({
             provider,
             callbackURL: callbackUrl,
-            errorCallbackURL: `/sign-in?callbackUrl=${encodeURIComponent(callbackUrl)}`,
+            errorCallbackURL: withCallbackUrl("/sign-in", callbackUrl),
         });
         if (!error) return;
         setLeavingTo(undefined);
         const refusal = authRefusal(error);
-        toastFailure(refusal.code === "NO_CONNECTION" ? refusal : { error: t("socialFailed") });
+        const explained = refusal.code === "NO_CONNECTION" || refusal.code === "TOO_MANY_REQUESTS";
+        applyRefusal(form, explained ? refusal : { error: t("socialFailed") });
     }
 
     // Pending until the next page arrives
     const [signingIn, startSigningIn] = useTransition();
     async function submit(values: SignInInput) {
         const { data, error } = await signIn.email(values);
-        if (error) return toastFailure(authRefusal(error));
+        if (error) {
+            const refusal = authRefusal(error);
+            applyRefusal(form, refusal);
+            // Which of the two is wrong is not said: the password is the one to type again
+            if (refusal.code === "INVALID_EMAIL_OR_PASSWORD") form.setFocus("password");
+            return;
+        }
         // Two-factor authentication on: the second step happens on /two-factor
         if (data && "twoFactorRedirect" in data && data.twoFactorRedirect) {
-            router.push(`/two-factor?callbackUrl=${encodeURIComponent(callbackUrl)}`);
+            router.push(withCallbackUrl("/two-factor", callbackUrl));
             return;
         }
         router.replace(callbackUrl);
         router.refresh();
     }
+    function start(values: SignInInput) {
+        // Outside the transition, which would keep the old message until the next page
+        arrival.forget();
+        startSigningIn(() => submit(values));
+    }
 
     return (
         <AccessCard title={t("title")} description={t("description")}>
-            <form method="post" onSubmit={form.handleSubmit((values) => startSigningIn(() => submit(values)))} noValidate>
+            <form method="post" onSubmit={form.handleSubmit(start)} noValidate>
                 <FieldGroup>
-                    <Controller
-                        name="email"
+                    <AccessField control={form.control} name="email" label={t("email")} type="email" autoComplete="username" />
+                    <AccessField
                         control={form.control}
-                        render={({ field, fieldState }) => (
-                            <Field data-invalid={fieldState.invalid}>
-                                <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
-                                <Input {...field} id="email" type="email" autoComplete="email" aria-invalid={fieldState.invalid} />
-                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                            </Field>
-                        )}
-                    />
-                    <Controller
                         name="password"
-                        control={form.control}
-                        render={({ field, fieldState }) => (
-                            <Field data-invalid={fieldState.invalid}>
-                                <div className="flex items-center justify-between">
-                                    <FieldLabel htmlFor="password">{t("password")}</FieldLabel>
-                                    <Link
-                                        href="/forgot-password"
-                                        className="text-sm text-muted-foreground underline-offset-4 hover:underline">
-                                        {t("forgotPassword")}
-                                    </Link>
-                                </div>
-                                <Input
-                                    {...field}
-                                    id="password"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    aria-invalid={fieldState.invalid}
-                                />
-                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                            </Field>
-                        )}
+                        label={t("password")}
+                        type="password"
+                        autoComplete="current-password"
+                        aside={
+                            <Link
+                                href={withCallbackUrl("/forgot-password", callbackUrl)}
+                                className="text-sm text-muted-foreground underline-offset-4 hover:underline">
+                                {t("forgotPassword")}
+                            </Link>
+                        }
                     />
+                    <ActionFailure failure={failureOf(form) ?? arrival.failure} />
                     <Field>
                         <PendingButton type="submit" pending={signingIn} pendingLabel={t("submitting")} disabled={leavingTo !== undefined}>
                             {t("submit")}
@@ -141,7 +131,7 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
 
                         {signUpEnabled && (
                             <FieldDescription className="text-center">
-                                {t("noAccount")} <Link href="/sign-up">{t("signUpLink")}</Link>
+                                {t("noAccount")} <Link href={withCallbackUrl("/sign-up", callbackUrl)}>{t("signUpLink")}</Link>
                             </FieldDescription>
                         )}
                     </Field>

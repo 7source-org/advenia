@@ -12,3 +12,9 @@ export function safeCallbackUrl(value: string | string[] | null | undefined, fal
     const { origin, pathname, search, hash } = new URL(value, HERE);
     return origin === HERE && !pathname.startsWith("//") ? pathname + search + hash : fallback;
 }
+
+/** The address of an access page that ends at `callbackUrl`, itself already checked by `safeCallbackUrl`; Home is left out. */
+export function withCallbackUrl(page: string, callbackUrl: string, more: Record<string, string> = {}) {
+    const query = new URLSearchParams(callbackUrl === "/" ? more : { callbackUrl, ...more }).toString();
+    return query ? `${page}?${query}` : page;
+}

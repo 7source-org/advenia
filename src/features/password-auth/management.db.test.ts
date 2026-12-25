@@ -38,6 +38,28 @@ it("requires a live session and the current password, then replaces the session"
     ).rejects.toMatchObject({ status: 401, code: "UNAUTHORIZED" });
 });
 
+it("refuses the current password as the new one on Better Auth's own route too, changing nothing", async () => {
+    const { login, headers } = await signedInLogin({ email: "same@example.com" });
+    headers.set("origin", "http://localhost:3000");
+    headers.set("content-type", "application/json");
+    const change = (currentPassword: string, newPassword: string) =>
+        auth.handler(
+            new Request("http://localhost:3000/api/auth/change-password", {
+                method: "POST",
+                headers,
+                body: JSON.stringify({ currentPassword, newPassword, revokeOtherSessions: true }),
+            }),
+        );
+    const refused = await change("a-long-password", "a-long-password");
+    expect(refused.status).toBe(400);
+    expect(await refused.json()).toMatchObject({ code: "PASSWORD_REUSED" });
+    // The same answer whether or not that is the password: it compares only what was sent
+    expect(await (await change("not-the-password", "not-the-password")).json()).toMatchObject({ code: "PASSWORD_REUSED" });
+    expect((await auth.api.getSession({ headers }))?.user.id).toBe(login.id);
+
+    expect((await change("a-long-password", "another-long-password")).status).toBe(200);
+});
+
 it("adds a first password to a provider login on a closed Instance without replacing its Person or Links", async () => {
     const { login, headers: old } = await providerOnlyLogin("provider@example.com");
     const credentials = { email: login.email, password: "new-password" };

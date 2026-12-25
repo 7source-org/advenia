@@ -372,7 +372,8 @@
         "INVALID_BACKUP_CODE": "This backup code is wrong or was already used. Try another one.",
         "INVALID_TWO_FACTOR_COOKIE": "The sign-in expired. Sign in again.",
         "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE": "Too many wrong codes. Sign in again.",
-        "ACCOUNT_TEMPORARILY_LOCKED": "Too many wrong codes. Wait a few minutes and try again."
+        "ACCOUNT_TEMPORARILY_LOCKED": "Too many wrong codes. Wait {minutes, plural, one {# minute} other {# minutes}} and try again.",
+        "TOO_MANY_REQUESTS": "Too many attempts. Try again in {seconds, plural, one {# second} other {# seconds}}."
     },
     "SignIn": {
         "metaTitle": "Sign in",
@@ -390,7 +391,9 @@
         "continueWithMicrosoft": "Continue with Microsoft",
         "continueWithGithub": "Continue with GitHub",
         "socialFailed": "Could not sign in with that account. Try again.",
-        "socialNoAccount": "There is no account for this e-mail. Ask an administrator for an invitation."
+        "socialNoAccount": "There is no account for this e-mail. Ask an administrator for an invitation.",
+        "confirmationExpired": "This confirmation link has expired. Sign in with your email and password and we'll send you a new one.",
+        "confirmationInvalid": "This confirmation link isn't valid. Sign in with your email and password: if your e-mail still has to be confirmed, we'll send you a new link."
     },
     "SignUp": {
         "metaTitle": "Create account",
@@ -404,7 +407,8 @@
         "hasAccount": "Already have an account?",
         "signInLink": "Sign in",
         "success": "Account created successfully",
-        "checkInbox": "Account created! Check your inbox to confirm your e-mail."
+        "checkInbox": "Account created! Check your inbox to confirm your e-mail.",
+        "signInInstead": "Sign in with that email"
     },
     "Nav": {
         "home": "Home",
@@ -1150,7 +1154,8 @@
         "verifying": "Verifying...",
         "useBackupCode": "Use a backup code instead",
         "useApp": "Use the authenticator app instead",
-        "backToSignIn": "Back to sign in"
+        "backToSignIn": "Back to sign in",
+        "codeRequired": "Enter the code"
     },
     "FileUpload": {
         "choose": "Choose file",

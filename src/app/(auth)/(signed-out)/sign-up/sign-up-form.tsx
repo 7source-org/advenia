@@ -5,28 +5,28 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useTransition } from "react";
-import { Controller, FormProvider, useForm } from "react-hook-form";
+import { FormProvider, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
-import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldDescription, FieldGroup } from "@/components/ui/field";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { signUp } from "@/lib/auth/client";
+import { withCallbackUrl } from "@/lib/auth/redirect";
 import { type SignUpInput, signUpSchema } from "@/lib/auth/schemas";
+import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard } from "../../access-card";
+import { AccessField } from "../../access-field";
 import { NewPasswordFields } from "../../new-password-fields";
-
-const fields = [
-    { name: "name", type: "text", autoComplete: "name" },
-    { name: "email", type: "email", autoComplete: "email" },
-] as const;
+import { useCallbackUrl } from "../../use-callback-url";
 
 export function SignUpForm({ requireVerification }: { requireVerification: boolean }) {
     const t = useTranslations("SignUp");
     const authRefusal = useAuthRefusal();
     const tValidation = useTranslations("Validation");
     const router = useRouter();
+    const callbackUrl = useCallbackUrl();
+    const signInPage = withCallbackUrl("/sign-in", callbackUrl);
     const schema = useMemo(() => signUpSchema(tValidation), [tValidation]);
     const form = useForm<SignUpInput>({
         resolver: zodResolver(schema),
@@ -37,15 +37,15 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
     const [pending, start] = useTransition();
     async function submit({ name, email, password }: SignUpInput) {
         const { error } = await signUp.email({ name, email, password });
-        if (error) return toastFailure(authRefusal(error));
+        if (error) return applyRefusal(form, authRefusal(error), { USER_ALREADY_EXISTS: "email" });
         if (requireVerification) {
             // No session until the e-mail is confirmed: the link in the e-mail signs the user in
             toast.success(t("checkInbox"), { duration: 10_000 });
-            router.replace("/sign-in");
+            router.replace(signInPage);
             return;
         }
         toast.success(t("success"));
-        router.replace("/");
+        router.replace(callbackUrl);
         router.refresh();
     }
 
@@ -54,33 +54,23 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
             <FormProvider {...form}>
                 <form method="post" onSubmit={form.handleSubmit((values) => start(() => submit(values)))} noValidate>
                     <FieldGroup>
-                        {fields.map(({ name, type, autoComplete }) => (
-                            <Controller
-                                key={name}
-                                name={name}
-                                control={form.control}
-                                render={({ field, fieldState }) => (
-                                    <Field data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor={name}>{t(name)}</FieldLabel>
-                                        <Input
-                                            {...field}
-                                            id={name}
-                                            type={type}
-                                            autoComplete={autoComplete}
-                                            aria-invalid={fieldState.invalid}
-                                        />
-                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                    </Field>
-                                )}
-                            />
-                        ))}
+                        <AccessField control={form.control} name="name" label={t("name")} type="text" autoComplete="name" />
+                        <AccessField control={form.control} name="email" label={t("email")} type="email" autoComplete="username">
+                            {/* The only refusal about this field: the address has an account */}
+                            {form.formState.errors.email?.type === "refusal" && (
+                                <FieldDescription>
+                                    <Link href={signInPage}>{t("signInInstead")}</Link>
+                                </FieldDescription>
+                            )}
+                        </AccessField>
                         <NewPasswordFields label={t("password")} />
+                        <ActionFailure failure={failureOf(form)} />
                         <Field>
                             <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")}>
                                 {t("submit")}
                             </PendingButton>
                             <FieldDescription className="text-center">
-                                {t("hasAccount")} <Link href="/sign-in">{t("signInLink")}</Link>
+                                {t("hasAccount")} <Link href={signInPage}>{t("signInLink")}</Link>
                             </FieldDescription>
                         </Field>
                     </FieldGroup>

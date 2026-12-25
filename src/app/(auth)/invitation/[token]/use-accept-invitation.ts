@@ -2,7 +2,6 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
 import type { AcceptInvitationInput } from "@/features/persons/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { acceptInvitationAction } from "./actions";
@@ -19,18 +18,19 @@ export type Accepting = {
 };
 
 /**
- * Accepts the Invitation and opens the Church. `pending` until its page arrives. `noticeChanges`: how many times the Privacy
- * notice was found changed, each of which loaded the new one.
+ * Accepts the Invitation and opens the Church. `pending` until its page arrives; `failure` goes above the button.
+ * `noticeChanges`: how many times the Privacy notice was found changed, each of which loaded the new one.
  */
 export function useAcceptInvitation({ token, church, consent }: Omit<Accepting, "whatChanged">) {
     const t = useTranslations("Invitation");
     const router = useRouter();
     const call = useServerAction();
     const [pending, start] = useAnswer();
-
+    const [failure, setFailure] = useState<{ error: string; code?: string }>();
     const [noticeChanges, setNoticeChanges] = useState(0);
 
-    const accept = (password?: string) =>
+    const accept = (password?: string) => {
+        setFailure(undefined);
         start(async () => {
             const result = await call(acceptInvitationAction, token, { password, consent });
             if (result.ok) {
@@ -50,8 +50,9 @@ export function useAcceptInvitation({ token, church, consent }: Omit<Accepting, 
                     // eslint-disable-next-line advenia/refresh-with-reason -- a refused action revalidates nothing
                     router.refresh();
                 });
-            } else toastFailure(result);
+            } else setFailure(result);
         });
+    };
 
-    return { accept, pending, noticeChanges };
+    return { accept, pending, failure, noticeChanges };
 }

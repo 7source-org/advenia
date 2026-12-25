@@ -6,6 +6,8 @@ import { renderWithIntl } from "@test/helpers/render";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+const address = vi.hoisted(() => ({ query: "" }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(address.query) }));
 
 const sent = () => new Response(JSON.stringify({ status: true }), { headers: { "content-type": "application/json" } });
 const refused = (status: number, headers: Record<string, string> = {}) =>
@@ -38,9 +40,7 @@ describe("ForgotPasswordForm", () => {
         renderWithIntl(<ForgotPasswordForm />);
         await ask();
 
-        await vi.waitFor(() =>
-            expect(toast.error).toHaveBeenCalledWith("Too many requests, so no link was sent. Try again in 42 seconds."),
-        );
+        expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests, so no link was sent. Try again in 42 seconds.");
         expect(screen.queryByText(/on its way/)).not.toBeInTheDocument();
         expect(screen.getByLabelText("Email")).toHaveValue("maria@example.com");
     });
@@ -50,9 +50,7 @@ describe("ForgotPasswordForm", () => {
         renderWithIntl(<ForgotPasswordForm />);
         await ask();
 
-        await vi.waitFor(() =>
-            expect(toast.error).toHaveBeenCalledWith("Too many requests, so no link was sent. Try again in 60 seconds."),
-        );
+        expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests, so no link was sent. Try again in 60 seconds.");
     });
 
     it("says the link was not sent after a server error", async () => {
@@ -60,7 +58,7 @@ describe("ForgotPasswordForm", () => {
         renderWithIntl(<ForgotPasswordForm />);
         await ask();
 
-        await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not ask for the link. Try again."));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Could not ask for the link. Try again.");
         expect(screen.queryByText(/on its way/)).not.toBeInTheDocument();
     });
 
@@ -75,7 +73,7 @@ describe("ForgotPasswordForm", () => {
 
         network.mockResolvedValue(refused(429, { "x-retry-after": "1" }));
         await userEvent.click(screen.getByRole("button", { name: "Send again" }));
-        await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Too many requests, so no link was sent. Try again in 1 second."));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests, so no link was sent. Try again in 1 second.");
         expect(toast.success).toHaveBeenCalledTimes(1);
     });
 
@@ -92,5 +90,19 @@ describe("ForgotPasswordForm", () => {
         await ask("maria@example.com");
         expect(await screen.findByText(/If an account exists for maria@example.com/)).toBeInTheDocument();
         expect(requestedAddresses()).toEqual(["mari@example.com", "maria@example.com"]);
+    });
+
+    it("goes back to signing in with the destination, which never goes into the e-mail", async () => {
+        address.query = "callbackUrl=/invitation/a-token";
+        network.mockImplementation(async () => sent());
+        renderWithIntl(<ForgotPasswordForm />);
+        expect(screen.getByRole("link", { name: "Back to sign in" })).toHaveAttribute(
+            "href",
+            "/sign-in?callbackUrl=%2Finvitation%2Fa-token",
+        );
+        await ask();
+
+        expect(await screen.findByText(/on its way/)).toBeInTheDocument();
+        expect(JSON.stringify(network.mock.calls)).not.toContain("a-token");
     });
 });

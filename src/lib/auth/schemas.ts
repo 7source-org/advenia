@@ -9,6 +9,13 @@ export const PASSWORD_MIN_LENGTH = 8;
 /** Same limit as Better Auth's own (`maxPasswordLength`). */
 export const PASSWORD_MAX_LENGTH = 128;
 
+/** A password being chosen: the rules of every form that sets one, and of the services behind them. */
+export const newPassword = (t: ValidationT) =>
+    z
+        .string()
+        .min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH }))
+        .max(PASSWORD_MAX_LENGTH, t("passwordMax", { max: PASSWORD_MAX_LENGTH }));
+
 export const signInSchema = (t: ValidationT) =>
     z.object({
         email: z.email(t("emailInvalid")),
@@ -20,20 +27,13 @@ export const signUpSchema = (t: ValidationT) =>
         .object({
             name: z.string().trim().min(2, t("nameRequired")),
             email: z.email(t("emailInvalid")),
-            password: z.string().min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH })),
+            password: newPassword(t),
             confirmPassword: z.string(),
         })
         .refine((data) => data.password === data.confirmPassword, {
             message: t("passwordsMismatch"),
             path: ["confirmPassword"],
         });
-
-/** A password being chosen (sign-up aside): the rules of every form that sets one, and of the services behind them. */
-export const newPassword = (t: ValidationT) =>
-    z
-        .string()
-        .min(PASSWORD_MIN_LENGTH, t("passwordMin", { min: PASSWORD_MIN_LENGTH }))
-        .max(PASSWORD_MAX_LENGTH, t("passwordMax", { max: PASSWORD_MAX_LENGTH }));
 
 export const forgotPasswordSchema = (t: ValidationT) => z.object({ email: z.email(t("emailInvalid")) });
 

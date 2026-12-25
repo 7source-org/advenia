@@ -29,6 +29,7 @@ vi.mock("@/lib/auth/client", () => ({
 vi.mock("next/navigation", async (original) => ({
     ...(await original<typeof import("next/navigation")>()),
     useRouter: () => ({ replace: vi.fn() }),
+    useSearchParams: () => new URLSearchParams(),
 }));
 
 const type = (label: string, text: string) => userEvent.type(screen.getByLabelText(label), text);
