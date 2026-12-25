@@ -3,19 +3,20 @@
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, type FieldValues, type Path, type PathValue, type UseFormReturn, useWatch } from "react-hook-form";
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { ChurchSettingsInput } from "@/features/churches/schemas";
 import { localeNames, locales } from "@/i18n/config";
-import { type CountryOption, suggestTimeZone } from "@/i18n/countries";
+import { suggestTimeZone } from "@/i18n/countries";
+import { CountryListCombobox } from "./country-list-combobox";
+import { useCountries } from "./use-countries";
 
 const formatZone = (zone: string) => zone.replaceAll("_", " ");
 
 type ChurchSettingsFieldsProps<T extends FieldValues & Omit<ChurchSettingsInput, "name">> = {
     form: UseFormReturn<T>;
-    /** Every country, sorted by name in the reader's language, with its time zones */
-    countries: CountryOption[];
+    /** The Church's country, named in the reader's language: shown before the list of all of them is read */
+    current?: { code: string; name: string };
     /** The browser's time zone (preselected when it belongs to the chosen country) */
     detectedTimeZone: string | null;
     /** Prefix of the inputs' ids (unique on the page) */
@@ -24,11 +25,12 @@ type ChurchSettingsFieldsProps<T extends FieldValues & Omit<ChurchSettingsInput,
 
 /**
  * Country, time zone and default language of a Church — the same fields when the Instance administrator creates it and
- * when its Church administrators keep it. Picking a country suggests its time zone.
+ * when its Church administrators keep it. Picking a country suggests its time zone. The countries and their time zones are
+ * read when one of the two fields is reached.
  */
 export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettingsInput, "name">>({
     form,
-    countries,
+    current,
     detectedTimeZone,
     idPrefix,
 }: ChurchSettingsFieldsProps<T>) {
@@ -38,14 +40,16 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
     const timeZonePath = "timeZone" as Path<T>;
     const languagePath = "defaultLanguage" as Path<T>;
 
-    const countryByCode = useMemo(() => new Map(countries.map((country) => [country.code, country])), [countries]);
+    const { countries, ...list } = useCountries();
+    const countryByCode = useMemo(() => new Map(countries?.map((country) => [country.code, country])), [countries]);
     const country = useWatch({ control: form.control, name: countryPath }) as string;
-    const timeZones = countryByCode.get(country)?.timeZones ?? [];
+    const zonesOf = (code: string) => countryByCode.get(code)?.timeZones ?? [];
+    const nameOf = (code: string) => countryByCode.get(code)?.name ?? (code === current?.code ? current.name : code);
 
-    function chooseCountry(code: string | null) {
+    function chooseCountry(code: string) {
         const shouldValidate = form.formState.isSubmitted;
-        form.setValue(countryPath, (code ?? "") as PathValue<T, Path<T>>, { shouldValidate, shouldDirty: true });
-        const suggested = code ? suggestTimeZone(code, detectedTimeZone) : undefined;
+        form.setValue(countryPath, code as PathValue<T, Path<T>>, { shouldValidate, shouldDirty: true });
+        const suggested = suggestTimeZone(zonesOf(code), detectedTimeZone);
         form.setValue(timeZonePath, (suggested ?? "") as PathValue<T, Path<T>>, { shouldValidate, shouldDirty: true });
     }
 
@@ -57,29 +61,18 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                 render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor={`${idPrefix}-country`}>{t("country")}</FieldLabel>
-                        <Combobox
-                            items={countries.map(({ code }) => code)}
-                            value={(field.value as string) || null}
-                            onValueChange={(value) => chooseCountry(value ?? null)}
-                            itemToStringLabel={(code: string) => countryByCode.get(code)?.name ?? code}>
-                            <ComboboxInput
-                                id={`${idPrefix}-country`}
-                                ref={field.ref}
-                                placeholder={t("countryPlaceholder")}
-                                aria-invalid={fieldState.invalid}
-                                className="w-full"
-                            />
-                            <ComboboxContent>
-                                <ComboboxEmpty>{t("noCountry")}</ComboboxEmpty>
-                                <ComboboxList>
-                                    {(code: string) => (
-                                        <ComboboxItem key={code} value={code}>
-                                            {countryByCode.get(code)?.name ?? code}
-                                        </ComboboxItem>
-                                    )}
-                                </ComboboxList>
-                            </ComboboxContent>
-                        </Combobox>
+                        <CountryListCombobox
+                            id={`${idPrefix}-country`}
+                            ref={field.ref}
+                            items={countries?.map(({ code }) => code)}
+                            {...list}
+                            value={field.value as string}
+                            onChoose={chooseCountry}
+                            labelOf={nameOf}
+                            placeholder={t("countryPlaceholder")}
+                            emptyMessage={t("noCountry")}
+                            aria-invalid={fieldState.invalid}
+                        />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                     </Field>
                 )}
@@ -90,30 +83,19 @@ export function ChurchSettingsFields<T extends FieldValues & Omit<ChurchSettings
                 render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor={`${idPrefix}-time-zone`}>{t("timeZone")}</FieldLabel>
-                        <Combobox
-                            items={timeZones}
-                            value={(field.value as string) || null}
-                            onValueChange={(value) => field.onChange(value ?? "")}
-                            itemToStringLabel={formatZone}
-                            disabled={timeZones.length === 0}>
-                            <ComboboxInput
-                                id={`${idPrefix}-time-zone`}
-                                ref={field.ref}
-                                placeholder={t("timeZonePlaceholder")}
-                                aria-invalid={fieldState.invalid}
-                                className="w-full"
-                            />
-                            <ComboboxContent>
-                                <ComboboxEmpty>{t("noTimeZone")}</ComboboxEmpty>
-                                <ComboboxList>
-                                    {(zone: string) => (
-                                        <ComboboxItem key={zone} value={zone}>
-                                            {formatZone(zone)}
-                                        </ComboboxItem>
-                                    )}
-                                </ComboboxList>
-                            </ComboboxContent>
-                        </Combobox>
+                        <CountryListCombobox
+                            id={`${idPrefix}-time-zone`}
+                            ref={field.ref}
+                            items={countries && zonesOf(country)}
+                            {...list}
+                            value={field.value as string}
+                            onChoose={field.onChange}
+                            labelOf={formatZone}
+                            placeholder={t("timeZonePlaceholder")}
+                            emptyMessage={t("noTimeZone")}
+                            aria-invalid={fieldState.invalid}
+                            disabled={countries ? zonesOf(country).length === 0 : !country}
+                        />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                     </Field>
                 )}

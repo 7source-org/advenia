@@ -25,11 +25,11 @@ const church: ChurchListItem = {
 };
 
 test("a row of the Church list has only what its table and its actions use", () => {
-    expect(toChurchRow(church)).toStrictEqual({
+    expect(toChurchRow(church, "pt-BR")).toStrictEqual({
         id: "church-1",
         name: "Nairobi Central",
         slug: "nairobi-central",
-        country: "KE",
+        countryName: "Quênia",
         active: true,
         createdAt: new Date("2026-01-02T03:04:05Z"),
         updatedAt: "2026-02-03T04:05:06.000Z",

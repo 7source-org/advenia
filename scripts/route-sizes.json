@@ -8,8 +8,7 @@
             "size": 290072
         },
         "/[church]": {
-            "size": 406113,
-            "reason": "Home told section by section, each with its own error boundary (about 3 KB), and 'Load more' on the shared SWR pages, which read again what was added so that a late answer undoes nothing (about 2 KB)"
+            "size": 309215
         },
         "/[church]/[...missing]": {
             "size": 290432
@@ -52,8 +51,7 @@
             "size": 249947
         },
         "/[church]/privacy-notice": {
-            "size": 523885,
-            "reason": "5.2 to 5.3 KB since the last record: incremental frontend changes, up to the chat's announcements in the shell"
+            "size": 317262
         },
         "/[church]/reports": {
             "size": 291141
@@ -130,13 +128,13 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/consent-management/[token]": {
-            "size": 297299
+            "size": 270123
         },
         "/consent-management/[token]/data": {
             "size": 250232
         },
         "/consent/[token]": {
-            "size": 291874
+            "size": 263857
         },
         "/forgot-password": {
             "size": 322736
@@ -151,11 +149,10 @@
             "size": 322857
         },
         "/respond/[token]": {
-            "size": 303569
+            "size": 259485
         },
         "/settings": {
-            "size": 460815,
-            "reason": "5.2 to 5.3 KB since the last record: incremental frontend changes, up to the chat's announcements in the shell"
+            "size": 455432
         },
         "/settings/assistant": {
             "size": 387310,

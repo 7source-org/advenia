@@ -35,15 +35,15 @@ describe("countryTimeZones", () => {
 
 describe("suggestTimeZone", () => {
     it("takes the only zone of a single-zone country", () => {
-        expect(suggestTimeZone("KE")).toBe("Africa/Nairobi");
+        expect(suggestTimeZone(countryTimeZones("KE"))).toBe("Africa/Nairobi");
     });
 
     it("prefers the browser's zone when it belongs to the country", () => {
-        expect(suggestTimeZone("BR", "America/Sao_Paulo")).toBe("America/Sao_Paulo");
+        expect(suggestTimeZone(countryTimeZones("BR"), "America/Sao_Paulo")).toBe("America/Sao_Paulo");
     });
 
     it("suggests nothing for a multi-zone country without a matching browser zone", () => {
-        expect(suggestTimeZone("BR", "Europe/Lisbon")).toBeUndefined();
-        expect(suggestTimeZone("BR")).toBeUndefined();
+        expect(suggestTimeZone(countryTimeZones("BR"), "Europe/Lisbon")).toBeUndefined();
+        expect(suggestTimeZone(countryTimeZones("BR"))).toBeUndefined();
     });
 });

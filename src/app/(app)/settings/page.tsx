@@ -8,7 +8,7 @@ import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { listSessions } from "@/features/sessions/service";
 import { churchesWhereMineHold, listMyUnavailabilities } from "@/features/unavailability/service";
-import { TIME_ZONE_COOKIE, isTimeZone, listTimeZones } from "@/i18n/time-zone";
+import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { getSession, requireActor } from "@/lib/auth";
 import { AccountData } from "./account-data";
 import { ChangePasswordForm } from "./change-password-form";
@@ -54,11 +54,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
                     <TabsTrigger value="channels">{tWhatsApp("channels")}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="general" keepMounted>
-                    <PreferencesForm
-                        preferences={preferences}
-                        timeZones={listTimeZones()}
-                        detectedTimeZone={isTimeZone(detected) ? detected : null}
-                    />
+                    <PreferencesForm preferences={preferences} detectedTimeZone={isTimeZone(detected) ? detected : null} />
                 </TabsContent>
                 <TabsContent value="channels" keepMounted>
                     <NotificationChannelsForm

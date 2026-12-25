@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
 import {
     type CreateChurchInput,
     type DeleteChurchInput,
@@ -13,8 +13,17 @@ import { startChurchImport } from "@/features/church-transfer/church-import";
 import { type StartChurchImportInput, startChurchImportSchema } from "@/features/church-transfer/schemas";
 import { createChurch, deleteChurch, updateChurch } from "@/features/churches/service";
 import { refreshGuides } from "@/features/assistant/service";
+import { countryOptions } from "@/i18n/countries";
 import { runAction } from "@/lib/action";
 import { requireActor } from "@/lib/auth";
+
+/** Every country with its time zones, for the fields that choose them: too long to come with the pages that have one. */
+export async function listCountriesAction() {
+    return runAction(async () => {
+        await requireActor();
+        return countryOptions(await getLocale());
+    });
+}
 
 export async function createChurchAction(input: CreateChurchInput) {
     return runAction(async () => {

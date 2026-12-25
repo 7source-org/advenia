@@ -52,8 +52,7 @@ describe("April 3, 2026 in a table", () => {
             <ChurchesTable
                 key="c"
                 {...propsOf<ComponentProps<typeof ChurchesTable>>({
-                    ...page({ slug: "row", country: "BR", active: true }),
-                    countryNames: { BR: "Brazil" },
+                    ...page({ slug: "row", countryName: "Brazil", active: true }),
                     sort: "name:asc",
                 })}
             />,

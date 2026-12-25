@@ -34,17 +34,21 @@ export function listCountries(): string[] {
 }
 
 /**
- * Time zone to preselect for a country: the browser's when it is one of the country's, else the country's only one;
+ * Time zone to preselect for a country with these `zones`: the browser's when it is one of them, else the only one;
  * none for a country with several (the person picks).
  */
-export function suggestTimeZone(country: string, browserTimeZone?: string | null): string | undefined {
-    const zones = countryTimeZones(country);
+export function suggestTimeZone(zones: readonly string[], browserTimeZone?: string | null): string | undefined {
     if (browserTimeZone && zones.includes(browserTimeZone)) return browserTimeZone;
     return zones.length === 1 ? zones[0] : undefined;
 }
 
 /** A country as the Church forms offer it: its name in the reader's language and its time zones. */
 export type CountryOption = { code: string; name: string; timeZones: string[] };
+
+/** A country's name in `locale`. */
+export function countryName(code: string, locale: string): string {
+    return new Intl.DisplayNames([locale], { type: "region" }).of(code) ?? code;
+}
 
 /** Every country, sorted by name in `locale`, with its time zones. */
 export function countryOptions(locale: string): CountryOption[] {

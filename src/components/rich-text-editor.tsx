@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { EDITOR_BOX, EDITOR_TEXT, EDITOR_TOOLBAR } from "./rich-text-editor-skeleton";
 
 const LINK_PROTOCOLS = /^(https?:|mailto:)/i;
 
@@ -57,6 +58,8 @@ type RichTextEditorProps = {
 /**
  * A minimal WYSIWYG editor for rich text (the Privacy notice, first): headings, bold, italic, bullet and numbered lists
  * and links; nothing else, pasted formatting included. Its HTML is sanitised again on the server.
+ *
+ * Load it with `OnDemand`, behind `RichTextEditorSkeleton`: it is heavy, and it needs the browser to render at all.
  */
 export function RichTextEditor({ value, onChange, original, ref, labelledBy, disabled = false, className }: RichTextEditorProps) {
     /** The text here, as `value` last had it or `onChange` last gave it */
@@ -64,8 +67,8 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
     // This editor, for its paste handler (set before any paste can happen)
     const editorRef = useRef<Editor | null>(null);
     const editor = useEditor({
-        // Rendered on the client only: the server has no DOM to measure it against (no hydration mismatch)
-        immediatelyRender: false,
+        // There from the first render, so it takes the skeleton's place at the same height
+        immediatelyRender: true,
         editable: !disabled,
         extensions: [
             StarterKit.configure({
@@ -91,7 +94,7 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
                 role: "textbox",
                 "aria-multiline": "true",
                 "aria-labelledby": labelledBy,
-                class: "rich-text min-h-64 px-3 py-2 outline-none",
+                class: cn(EDITOR_TEXT, "outline-none"),
             },
             handlePaste: (_view, event) => {
                 const text = event.clipboardData?.getData("text/plain");
@@ -112,7 +115,7 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
         editorRef.current = editor;
     }, [editor]);
     useEffect(() => {
-        if (!editor || value === shown.current) return;
+        if (value === shown.current) return;
         shown.current = value;
         // A save gives the same text back, cleaned: the caret stays
         if (asWritten(editor, value) === editor.getHTML()) return;
@@ -122,9 +125,8 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
     useImperativeHandle(
         ref,
         () => ({
-            focus: () => void editor?.commands.focus(),
+            focus: () => void editor.commands.focus(),
             copy: async () => {
-                if (!editor) return false;
                 try {
                     const formats = { "text/html": editor.getHTML(), "text/plain": editor.getText({ blockSeparator: "\n\n" }) };
                     const blobs = Object.entries(formats).map(([type, text]) => [type, new Blob([text], { type })]);
@@ -143,11 +145,12 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
     return (
         <div
             className={cn(
-                "rounded-lg border bg-background focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
+                EDITOR_BOX,
+                "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50",
                 disabled && "opacity-60",
                 className,
             )}>
-            {editor && <Toolbar editor={editor} disabled={disabled} />}
+            <Toolbar editor={editor} disabled={disabled} />
             <EditorContent editor={editor} />
         </div>
     );
@@ -190,7 +193,7 @@ function Toolbar({ editor, disabled }: { editor: Editor; disabled: boolean }) {
     });
 
     return (
-        <div role="toolbar" aria-label={t("toolbar")} className="flex flex-wrap gap-1 border-b p-1">
+        <div role="toolbar" aria-label={t("toolbar")} className={EDITOR_TOOLBAR}>
             {BUTTONS.map(({ key, icon: Icon }) => (
                 <Button
                     key={key}

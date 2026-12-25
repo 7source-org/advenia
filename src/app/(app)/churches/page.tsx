@@ -10,7 +10,6 @@ import { listChurchesQuery } from "@/features/churches/schemas";
 import { listChurches } from "@/features/churches/service";
 import { ministryCatalogIn } from "@/features/ministries/service";
 import { type Locale, locales } from "@/i18n/config";
-import { countryOptions } from "@/i18n/countries";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
@@ -41,8 +40,6 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
     // No Church at all (not just none matching a search): the page invites the first one
     const isEmpty = churches.pagination.total === 0 && !query.search;
 
-    const countries = countryOptions(locale);
-    const countryNames = Object.fromEntries(countries.map(({ code, name }) => [code, name]));
     const detected = (await cookies()).get(TIME_ZONE_COOKIE)?.value;
     // In every language: the checklist follows the default language chosen for the new Church
     const ministryCatalog = Object.fromEntries(
@@ -51,7 +48,6 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
 
     const dialog = (
         <CreateChurchDialog
-            countries={countries}
             detectedTimeZone={isTimeZone(detected) ? detected : null}
             appUrl={env.NEXT_PUBLIC_APP_URL}
             ministryCatalog={ministryCatalog}
@@ -90,10 +86,9 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
                         </Button>
                     </form>
                     <ChurchesTable
-                        data={churches.data.map(toChurchRow)}
+                        data={churches.data.map((church) => toChurchRow(church, locale))}
                         pagination={churches.pagination}
                         sort={query.sort}
-                        countryNames={countryNames}
                         emptyMessage={t("noResults")}
                     />
                 </>

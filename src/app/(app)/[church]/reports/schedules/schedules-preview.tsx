@@ -1,49 +1,60 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useCallback, useEffect, useState } from "react";
-import { PdfViewer } from "./pdf-viewer";
-import { Skeleton } from "@/components/ui/skeleton";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LoadFailed } from "@/components/empty-state";
 import { useFileRequest } from "@/hooks/use-file-request";
-import { ReportError } from "../report-error";
+import { PdfViewer } from "./pdf-viewer";
 
 /**
  * Schedules per period on screen: its PDF, asked of the Report's `/api/v1` route (`path` carries the filters) once per
- * address, as a download is. Keyed by its path, so other filters start over.
+ * address, as a download is, and again by "Try again". Keyed by its path, so other filters start over.
  */
 export function SchedulesPreview({ path }: { path: string }) {
     const t = useTranslations("Reports.preview");
     const requestFile = useFileRequest();
-    const [file, setFile] = useState<Uint8Array | null>(null);
+    const place = useRef<HTMLDivElement>(null);
+    const [attempt, setAttempt] = useState(0);
+    const [file, setFile] = useState<Promise<Uint8Array> | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const failed = useCallback(() => setError(t("failed")), [t]);
+    // The first reason stays: a refused request also leaves the viewer without its file
+    const fail = useCallback((reason: string) => setError((current) => current ?? reason), []);
+    const failed = useCallback(() => fail(t("failed")), [fail, t]);
 
     useEffect(() => {
         const request = new AbortController();
         async function load() {
             const { response, error: refusal } = await requestFile(path, "pdf", request.signal);
             if (!response) {
-                setError(refusal ?? t("failed"));
-                return;
+                if (refusal) fail(refusal);
+                throw new Error("The Report was refused");
             }
-            setFile(new Uint8Array(await response.arrayBuffer()));
+            return new Uint8Array(await response.arrayBuffer());
         }
-        load().catch(() => {
+        const asked = load();
+        asked.catch(() => {
             if (!request.signal.aborted) failed();
         });
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the request starts here, and the viewer loads beside it
+        setFile(asked);
         return () => request.abort();
-    }, [path, requestFile, failed, t]);
+    }, [path, attempt, requestFile, fail, failed]);
 
-    if (error !== null) return <ReportError message={error} />;
-    if (!file) {
-        return (
-            <div aria-busy="true">
-                <p role="status" className="sr-only">
-                    {t("loading")}
-                </p>
-                <Skeleton className="h-[75vh] w-full rounded-xl" />
-            </div>
-        );
+    function retry() {
+        // The button goes away
+        place.current?.focus();
+        setFile(null);
+        setError(null);
+        setAttempt((count) => count + 1);
     }
-    return <PdfViewer file={file} label={t("pages")} onError={failed} />;
+
+    return (
+        <div ref={place} tabIndex={-1} className="outline-none">
+            {error === null ? (
+                <PdfViewer file={file} label={t("pages")} onError={failed} />
+            ) : (
+                <LoadFailed failure={{ error }} onRetry={retry} />
+            )}
+        </div>
+    );
 }

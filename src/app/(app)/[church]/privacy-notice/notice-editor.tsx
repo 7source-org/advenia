@@ -7,7 +7,9 @@ import { useId, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { RichTextEditor, type RichTextEditorHandle } from "@/components/rich-text-editor";
+import { OnDemand } from "@/components/on-demand";
+import type { RichTextEditorHandle } from "@/components/rich-text-editor";
+import { RichTextEditorSkeleton } from "@/components/rich-text-editor-skeleton";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,13 +17,16 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { NOTICE_SUMMARY_MAX_LENGTH, type NoticeTexts } from "@/features/privacy/schemas";
+import { NOTICE_SUMMARY_MAX_LENGTH } from "@/features/privacy/constants";
+import type { NoticeTexts } from "@/features/privacy/schemas";
 import type { Refusal } from "@/hooks/use-confirm";
 import { usePageRecord } from "@/hooks/use-page-record";
 import { useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { type Locale, localeNames, locales } from "@/i18n/config";
 import { pullNoticeReadyTextAction, publishNoticeAction, saveNoticeDraftAction } from "./actions";
+
+const loadEditor = () => import("@/components/rich-text-editor");
 
 type NoticeEditorProps = {
     churchId: string;
@@ -200,15 +205,19 @@ export function NoticeEditor({
                         ? t("defaultLanguageHint")
                         : t("translationHint", { language: localeNames[defaultLanguage] })}
                 </p>
-                <RichTextEditor
-                    key={language}
-                    ref={editor}
-                    value={texts[language]}
-                    original={saved[language]}
-                    onChange={(html) => write(language, html)}
-                    labelledBy={labelId}
-                    disabled={pending}
-                />
+                <OnDemand load={loadEditor} fallback={<RichTextEditorSkeleton html={saved[language]} />}>
+                    {({ RichTextEditor }) => (
+                        <RichTextEditor
+                            key={language}
+                            ref={editor}
+                            value={texts[language]}
+                            original={saved[language]}
+                            onChange={(html) => write(language, html)}
+                            labelledBy={labelId}
+                            disabled={pending}
+                        />
+                    )}
+                </OnDemand>
                 {blockedByContact && (
                     <p className="text-sm" role="note">
                         {t("contactRequired")}{" "}

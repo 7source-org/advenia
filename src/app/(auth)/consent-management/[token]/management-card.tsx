@@ -1,9 +1,8 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
@@ -15,10 +14,15 @@ import { WhatsAppDestinationsForm } from "./whatsapp-destinations-form";
 export function ManagementCard({
     token,
     data,
+    consentedNotice,
+    currentNotice,
     authorization,
 }: {
     token: string;
-    data: ConsentManagement;
+    data: Pick<ConsentManagement, "person" | "consent" | "whatsAppDestinations"> & { church: string };
+    /** The Privacy notices, rendered by the page: here they would bring the phone library */
+    consentedNotice: ReactNode;
+    currentNotice: ReactNode;
     authorization: WhatsAppAuthorization;
 }) {
     const t = useTranslations("ConsentManagement");
@@ -27,7 +31,7 @@ export function ManagementCard({
     const call = useServerAction();
     const [dialog, setDialog] = useState<"revoke" | "remove" | null>(null);
     const [done, setDone] = useState<"revoked" | "removed" | null>(null);
-    const church = data.notice.church.name;
+    const { church } = data;
     return (
         <AccessCard title={t("title")} description={done ? undefined : t("description", { name: data.person.name, church })}>
             {done ? (
@@ -37,11 +41,11 @@ export function ManagementCard({
                     <p>{consent(`states.${data.consent.state}`)}</p>
                     <section className="space-y-3">
                         <h2 className="text-lg font-semibold">{t("consentedNotice")}</h2>
-                        <PrivacyNoticeView notice={data.consentedNotice} />
+                        {consentedNotice}
                     </section>
                     <section className="space-y-3">
                         <h2 className="text-lg font-semibold">{t("currentNotice")}</h2>
-                        <PrivacyNoticeView notice={data.notice} />
+                        {currentNotice}
                     </section>
                     {showsWhatsAppAuthorization(authorization) && (
                         <WhatsAppAuthorizationForm

@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormatter, useNow, useTranslations } from "next-intl";
+import { useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { ActionFailure } from "@/components/action-failure";
@@ -14,6 +15,7 @@ import type { Preferences } from "@/features/preferences/schemas";
 import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
 import { type Locale, localeNames, locales } from "@/i18n/config";
+import { listTimeZones } from "@/i18n/time-zone";
 import { failureOf } from "@/lib/form-refusal";
 import { savePreferencesAction } from "./actions";
 
@@ -24,7 +26,6 @@ const formatZone = (zone: string) => zone.replaceAll("_", " ");
 
 type PreferencesFormProps = {
     preferences: Preferences;
-    timeZones: string[];
     detectedTimeZone: string | null;
 };
 
@@ -32,7 +33,7 @@ type FormValues = Pick<Preferences, "locale" | "timeZone" | "receiveReminders">;
 
 const valuesOf = ({ locale, timeZone, receiveReminders }: Preferences): FormValues => ({ locale, timeZone, receiveReminders });
 
-export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: PreferencesFormProps) {
+export function PreferencesForm({ preferences, detectedTimeZone }: PreferencesFormProps) {
     const t = useTranslations("Settings");
     const call = useServerAction();
     const format = useFormatter();
@@ -41,6 +42,10 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
     const timeZone = useWatch({ control: form.control, name: "timeZone" });
     // Request time shared by server and client render (set in src/i18n/request.ts), refreshed every minute
     const now = useNow({ updateInterval: 60_000 });
+
+    // The browser's own list, made when the field is reached
+    const [timeZones, setTimeZones] = useState<string[]>([]);
+    const offerTimeZones = () => setTimeZones((offered) => (offered.length > 0 ? offered : listTimeZones(preferences.timeZone)));
 
     const defaultTimeZone = detectedTimeZone ?? preferences.defaults.timeZone;
     const effectiveTimeZone = timeZone ?? defaultTimeZone;
@@ -104,10 +109,12 @@ export function PreferencesForm({ preferences, timeZones, detectedTimeZone }: Pr
                                         items={timeZones}
                                         value={field.value}
                                         onValueChange={(value) => field.onChange(value ?? null)}
+                                        onOpenChange={(open) => open && offerTimeZones()}
                                         itemToStringLabel={formatZone}>
                                         <ComboboxInput
                                             ref={field.ref}
                                             id="settings-time-zone"
+                                            onFocus={offerTimeZones}
                                             placeholder={`${t("systemDefault")} (${formatZone(defaultTimeZone)})`}
                                             showClear
                                             className="w-full"

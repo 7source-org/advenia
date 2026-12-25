@@ -1,10 +1,9 @@
 "use client";
-import { useState, useTransition } from "react";
+import { type ReactNode, useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
-import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -18,10 +17,12 @@ type ConsentCardProps = {
     token: string;
     /** The Instance's public address, for the link the person keeps */
     appUrl: string;
-    data: ConsentPage;
+    data: Pick<ConsentPage, "person" | "minor"> & { notice: Pick<ConsentPage["notice"], "church" | "language" | "version"> };
+    /** The Privacy notice, rendered by the page: here it would bring the phone library */
+    notice: ReactNode;
     authorization: WhatsAppAuthorization;
 };
-export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardProps) {
+export function ConsentCard({ token, appUrl, data, notice, authorization }: ConsentCardProps) {
     const t = useTranslations("Consent");
     const call = useServerAction();
     const [guardianConfirmed, setGuardianConfirmed] = useState(false);
@@ -59,7 +60,7 @@ export function ConsentCard({ token, appUrl, data, authorization }: ConsentCardP
             description={t(data.minor ? "forMinor" : "forPerson", { church: data.notice.church.name, name: data.person.name })}>
             {answer === undefined ? (
                 <>
-                    <PrivacyNoticeView notice={data.notice} />
+                    {notice}
                     {data.minor && (
                         <Field orientation="horizontal">
                             <Checkbox

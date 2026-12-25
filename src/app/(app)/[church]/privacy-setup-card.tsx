@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { FormSkeleton } from "@/components/form-skeleton";
+import { OnDemand, preloadOnApproach } from "@/components/on-demand";
 import { type SetupStep, SetupSteps } from "@/components/setup-steps";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { DataProtectionContact } from "@/features/privacy/schemas";
-import { DataProtectionContactForm } from "./data-protection-contact-form";
+
+const loadContactForm = () => import("./data-protection-contact-form");
 
 type PrivacySetupCardProps = {
     church: { id: string; name: string; country: string; version: string };
@@ -40,7 +43,7 @@ export function PrivacySetupCard({ church, contact, noticeHref, administrator }:
             status: contactStep.status,
             statusLabel: contactStep.label,
             action: (
-                <Button variant={contactStep.variant} size="sm" onClick={() => setOpen(true)}>
+                <Button variant={contactStep.variant} size="sm" {...preloadOnApproach(loadContactForm)} onClick={() => setOpen(true)}>
                     {contactStep.action}
                 </Button>
             ),
@@ -77,19 +80,23 @@ export function PrivacySetupCard({ church, contact, noticeHref, administrator }:
                         <DialogTitle>{t("contactTitle")}</DialogTitle>
                         <DialogDescription>{contact ? t("contactDescription") : t("contactPrefilled")}</DialogDescription>
                     </DialogHeader>
-                    <DataProtectionContactForm
-                        churchId={church.id}
-                        country={church.country}
-                        version={church.version}
-                        initial={contact ?? { ...administrator, phone: null }}
-                        idPrefix="setup-contact"
-                        onSaved={() => setOpen(false)}
-                        secondaryAction={
-                            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-                                {tCommon("cancel")}
-                            </Button>
-                        }
-                    />
+                    <OnDemand load={loadContactForm} fallback={<FormSkeleton fields={3} />} takesFocus>
+                        {({ DataProtectionContactForm }) => (
+                            <DataProtectionContactForm
+                                churchId={church.id}
+                                country={church.country}
+                                version={church.version}
+                                initial={contact ?? { ...administrator, phone: null }}
+                                idPrefix="setup-contact"
+                                onSaved={() => setOpen(false)}
+                                secondaryAction={
+                                    <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                                        {tCommon("cancel")}
+                                    </Button>
+                                }
+                            />
+                        )}
+                    </OnDemand>
                 </DialogContent>
             </Dialog>
         </Card>

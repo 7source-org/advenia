@@ -14,7 +14,6 @@ import { type ChurchSettingsInput, churchSettingsSchema } from "@/features/churc
 import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
 import { localeNames } from "@/i18n/config";
-import type { CountryOption } from "@/i18n/countries";
 import { failureOf } from "@/lib/form-refusal";
 import { ChurchSettingsFields } from "../../churches/church-settings-fields";
 import { updateChurchSettingsAction } from "./actions";
@@ -22,30 +21,31 @@ import { updateChurchSettingsAction } from "./actions";
 export type ChurchSettingsData = ChurchSettingsInput & {
     id: string;
     slug: string;
+    /** In the reader's language */
+    countryName: string;
     /** updatedAt (ISO) when the page loaded — sent back for optimistic concurrency */
     version: string;
 };
 
 type ChurchSettingsFormProps = {
     church: ChurchSettingsData;
-    countries: CountryOption[];
     detectedTimeZone: string | null;
     /** false: shown read-only (an Instance administrator who isn't one of the Church's administrators) */
     canEdit: boolean;
 };
 
-export function ChurchSettingsForm({ church, countries, detectedTimeZone, canEdit }: ChurchSettingsFormProps) {
+export function ChurchSettingsForm({ church, detectedTimeZone, canEdit }: ChurchSettingsFormProps) {
     // Read-only, the settings are text: a disabled form would only be harder to read
-    if (!canEdit) return <ChurchSettingsSummary church={church} countries={countries} />;
-    return <EditableChurchSettings church={church} countries={countries} detectedTimeZone={detectedTimeZone} />;
+    if (!canEdit) return <ChurchSettingsSummary church={church} />;
+    return <EditableChurchSettings church={church} detectedTimeZone={detectedTimeZone} />;
 }
 
-function ChurchSettingsSummary({ church, countries }: Pick<ChurchSettingsFormProps, "church" | "countries">) {
+function ChurchSettingsSummary({ church }: Pick<ChurchSettingsFormProps, "church">) {
     const t = useTranslations("ChurchSettings");
     const tChurches = useTranslations("Churches");
     const rows = [
         [tChurches("name"), church.name],
-        [tChurches("country"), countries.find((country) => country.code === church.country)?.name ?? church.country],
+        [tChurches("country"), church.countryName],
         [tChurches("timeZone"), church.timeZone.replaceAll("_", " ")],
         [tChurches("defaultLanguage"), localeNames[church.defaultLanguage]],
     ];
@@ -77,7 +77,7 @@ const valuesOf = ({ name, country, timeZone, defaultLanguage }: ChurchSettingsDa
     defaultLanguage,
 });
 
-function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<ChurchSettingsFormProps, "canEdit">) {
+function EditableChurchSettings({ church, detectedTimeZone }: Omit<ChurchSettingsFormProps, "canEdit">) {
     const t = useTranslations("ChurchSettings");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
@@ -119,7 +119,7 @@ function EditableChurchSettings({ church, countries, detectedTimeZone }: Omit<Ch
                         />
                         <ChurchSettingsFields
                             form={form}
-                            countries={countries}
+                            current={{ code: church.country, name: church.countryName }}
                             detectedTimeZone={detectedTimeZone}
                             idPrefix="church-settings"
                         />

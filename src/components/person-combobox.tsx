@@ -1,8 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { type ComponentProps, type ReactNode, useRef } from "react";
-import { Button } from "@/components/ui/button";
+import type { ComponentProps, ReactNode } from "react";
+import { RetryInList, useRetryInList } from "@/components/retry-in-list";
 import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from "@/components/ui/combobox";
 import { usePersonSearch } from "@/hooks/use-person-search";
 import type { ActionResult } from "@/lib/action";
@@ -35,8 +35,7 @@ export function PersonCombobox<T extends Named>({
 }: PersonComboboxProps<T>) {
     const t = useTranslations("Common");
     const { state, error, retry, rootProps } = usePersonSearch(search);
-    const field = useRef<HTMLInputElement>(null);
-    const tryAgain = useRef<HTMLButtonElement>(null);
+    const { fieldProps, buttonProps } = useRetryInList(ref);
     const messages = { searching: t("searching"), answered: emptyMessage, failed: error };
     return (
         <Combobox<T>
@@ -45,38 +44,10 @@ export function PersonCombobox<T extends Named>({
             onValueChange={onChoose}
             itemToStringLabel={(person) => person.name}
             isItemEqualToValue={(a, b) => a.id === b.id}>
-            <ComboboxInput
-                {...input}
-                ref={(element) => {
-                    field.current = element;
-                    ref?.(element);
-                }}
-                onKeyDown={(event) => {
-                    if (event.key !== "Tab" || event.shiftKey || !tryAgain.current) return;
-                    // Tab closes the list and moves on; while the search failed, it goes to the button in the list instead
-                    event.preventDefault();
-                    event.preventBaseUIHandler();
-                    tryAgain.current.focus();
-                }}
-            />
+            <ComboboxInput {...input} {...fieldProps} />
             <ComboboxContent aria-busy={state === "searching"}>
                 <ComboboxEmpty className="px-3">{messages[state]}</ComboboxEmpty>
-                {state === "failed" && (
-                    <div className="flex justify-center pb-2">
-                        <Button
-                            ref={tryAgain}
-                            type="button"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => {
-                                // The button goes away with the error: the focus returns to the field, where typing goes on
-                                field.current?.focus();
-                                retry();
-                            }}>
-                            {t("tryAgain")}
-                        </Button>
-                    </div>
-                )}
+                {state === "failed" && <RetryInList {...buttonProps(retry)} />}
                 <ComboboxList>
                     {(person: T) => (
                         <ComboboxItem key={person.id} value={person}>

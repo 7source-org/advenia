@@ -18,15 +18,12 @@ import { suggestSlug } from "@/features/churches/slug";
 import { MINISTRY_CATALOG_KEYS } from "@/features/ministries/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { type Locale, isLocale } from "@/i18n/config";
-import type { CountryOption } from "@/i18n/countries";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { ImportChurchForm } from "./import-church-form";
 import { createChurchAction } from "./actions";
 import { ChurchSettingsFields } from "./church-settings-fields";
 
 type CreateChurchDialogProps = {
-    /** Every country, sorted by name in the reader's language, with its time zones */
-    countries: CountryOption[];
     /** The browser's time zone (preselected when it belongs to the chosen country) */
     detectedTimeZone: string | null;
     /** Base URL shown in the slug hint */
@@ -72,7 +69,7 @@ export function CreateChurchDialog({ label, importMaxSizeMb, ...form }: CreateCh
 
 type CreateChurchFormProps = Omit<CreateChurchDialogProps, "label" | "importMaxSizeMb"> & { onCreated: () => void };
 
-function CreateChurchForm({ countries, detectedTimeZone, appUrl, ministryCatalog, onCreated }: CreateChurchFormProps) {
+function CreateChurchForm({ detectedTimeZone, appUrl, ministryCatalog, onCreated }: CreateChurchFormProps) {
     const t = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
@@ -149,7 +146,7 @@ function CreateChurchForm({ countries, detectedTimeZone, appUrl, ministryCatalog
                         </Field>
                     )}
                 />
-                <ChurchSettingsFields form={form} countries={countries} detectedTimeZone={detectedTimeZone} idPrefix="church" />
+                <ChurchSettingsFields form={form} detectedTimeZone={detectedTimeZone} idPrefix="church" />
             </FieldGroup>
             <FieldSet>
                 <FieldLegend>{t("firstAdministrator")}</FieldLegend>

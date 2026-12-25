@@ -84,10 +84,34 @@ describe("Weight of the first load", () => {
         "src/app/(app)/[church]/people/people-list.tsx",
         "src/app/(app)/[church]/people/person-dialog.tsx",
         "src/app/(app)/[church]/people/person-form-dialog.tsx",
+        "src/app/(app)/[church]/privacy-setup-card.tsx",
+        "src/app/(app)/[church]/privacy-notice/notice-editor.tsx",
     ])("%s brings no Zod, authentication client or chat: import helpers from a module without schemas, or load on demand", (entry) => {
         const heavy =
             /^(zod|@hookform\/|better-auth)|\/schemas\.ts$|assistant\/(chat-on-demand|chat-session|chat-api|assistant-workspace|use-assistant-chat)\.tsx?$/;
         expect([...loadedWith(entry)].filter((name) => heavy.test(name))).toEqual([]);
+    });
+
+    it("a page opened from a link brings neither the phone library nor the schemas: the page formats on the server", () => {
+        // The one form there is, loaded on demand
+        const form = "src/app/(auth)/invitation/[token]/accept-with-password-form.tsx";
+        const cards = filesUnder("src/app/(auth)", /\.tsx$/).filter(
+            (file) => file.includes("/[token]/") && !file.endsWith(".test.tsx") && file !== form && /^"use client"/.test(read(file)),
+        );
+        expect(cards).toContain("src/app/(auth)/consent/[token]/consent-card.tsx");
+        const heavy = /^(zod|@hookform\/|libphonenumber-js)|\/schemas\.ts$/;
+        expect(cards.flatMap((card) => [...loadedWith(card)].filter((name) => heavy.test(name)).map((name) => `${card}: ${name}`))).toEqual(
+            [],
+        );
+    });
+
+    it.each([
+        ["src/app/(app)/[church]/privacy-notice/notice-editor.tsx", /^@tiptap\/|libphonenumber-js/],
+        ["src/app/(app)/[church]/reports/schedules/schedules-preview.tsx", /^pdfjs-dist/],
+        ["src/app/(app)/settings/two-factor-card.tsx", /^react-qr-code/],
+        ["src/app/(app)/[church]/privacy-setup-card.tsx", /^libphonenumber-js/],
+    ])("%s loads its heavy library on demand", (entry, library) => {
+        expect([...loadedWith(entry)].filter((name) => library.test(name))).toEqual([]);
     });
 
     it.each(["accept-as-invitee", "switch-account", "invitation-frame", "accept-with-password"])(

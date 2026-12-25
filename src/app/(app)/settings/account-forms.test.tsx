@@ -126,6 +126,14 @@ describe("turning two-factor authentication on", () => {
         expect(await screen.findByRole("alert")).toHaveTextContent("Internal error, please try again later");
     });
 
+    it("draws the QR code once the password is accepted", async () => {
+        answer(200, { totpURI: "otpauth://totp/Advenia:a?secret=ABC", backupCodes: ["aaaaa-bbbbb"] });
+        await sendPassword("en");
+        // The key can be typed by hand meanwhile
+        expect(await screen.findByLabelText("Can't scan? Enter this key")).toHaveValue("ABC");
+        expect(await screen.findByLabelText("QR code to set up the authenticator app")).toBeInTheDocument();
+    });
+
     it.each([
         ["en", "Invalid code. Check the time of your phone and try again."],
         ["pt-BR", "Código inválido. Confira a hora do celular e tente de novo."],

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo } from "react";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import type { Paginated } from "@/lib/api/pagination";
@@ -14,12 +13,8 @@ type ChurchesTableProps = {
     pagination: Paginated<ChurchRow>["pagination"];
     /** Current `sort` of the list query */
     sort: string;
-    /** Country names in the reader's language, by code */
-    countryNames: Record<string, string>;
     emptyMessage: string;
 };
-
-type Row = ChurchRow & { countryName: string };
 
 const pathOf = (slug: string) => `/${slug}`;
 
@@ -76,7 +71,7 @@ function WhatsAppStatus({ summary }: { summary: ChurchRow["whatsApp"] }) {
     );
 }
 
-const columns: DataTableColumn<Row>[] = [
+const columns: DataTableColumn<ChurchRow>[] = [
     {
         accessorKey: "name",
         header: () => <Header column="name" />,
@@ -108,9 +103,9 @@ const columns: DataTableColumn<Row>[] = [
         cell: ({ row }) => <WhatsAppStatus summary={row.original.whatsApp} />,
     },
     {
-        accessorKey: "country",
+        id: "country",
+        accessorKey: "countryName",
         header: () => <Header column="country" />,
-        cell: ({ row }) => row.original.countryName,
     },
     {
         accessorKey: "slug",
@@ -125,16 +120,11 @@ const columns: DataTableColumn<Row>[] = [
     { id: "actions", header: () => <Header column="actions" />, cell: ({ row }) => <ChurchActions church={row.original} /> },
 ];
 
-export function ChurchesTable({ data, pagination, sort, countryNames, emptyMessage }: ChurchesTableProps) {
-    // In the data, not in the columns: the page sends a new `countryNames` on every refresh
-    const rows = useMemo(
-        () => data.map((church): Row => ({ ...church, countryName: countryNames[church.country] ?? church.country })),
-        [data, countryNames],
-    );
+export function ChurchesTable({ data, pagination, sort, emptyMessage }: ChurchesTableProps) {
     return (
         <AddressDataTable
             columns={columns}
-            data={rows}
+            data={data}
             emptyMessage={emptyMessage}
             pagination={pagination}
             sort={{ value: sort, fields: ["name", "slug", "country", "createdAt"] }}

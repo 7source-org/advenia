@@ -8,7 +8,6 @@ import { ConsentCard } from "./consent-card";
 
 const answerConsentAction = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ answerConsentAction, authorizeRequestedWhatsAppAction: vi.fn() }));
-vi.mock("@/components/privacy-notice-view", () => ({ PrivacyNoticeView: () => null }));
 vi.mock("@/components/privacy/whatsapp-authorization-form", () => ({
     WhatsAppAuthorizationForm: () => null,
     showsWhatsAppAuthorization: () => false,
@@ -20,7 +19,6 @@ const props = {
     data: {
         minor: false,
         person: { name: "Maria" },
-        state: "pending",
         notice: { language: "en", version: 1, church: { name: "Central" } },
     },
     authorization: {},

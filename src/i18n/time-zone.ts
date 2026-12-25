@@ -15,7 +15,10 @@ export function isTimeZone(value: unknown): value is string {
     }
 }
 
-/** Every IANA time zone supported by the runtime, sorted, including "UTC". */
-export function listTimeZones(): string[] {
-    return [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone")])].sort();
+/**
+ * Every IANA time zone supported by the runtime, sorted, including "UTC" and the one already `chosen`, which another runtime
+ * may list under its other name ("Asia/Calcutta", "Asia/Kolkata").
+ */
+export function listTimeZones(chosen?: string | null): string[] {
+    return [...new Set(["UTC", ...Intl.supportedValuesOf("timeZone"), ...(chosen ? [chosen] : [])])].sort();
 }

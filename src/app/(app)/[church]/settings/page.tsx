@@ -10,7 +10,7 @@ import { ChurchWhatsAppSettings } from "./church-whatsapp-settings";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { countryOptions } from "@/i18n/countries";
+import { countryName } from "@/i18n/countries";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
@@ -74,6 +74,7 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
         name: church.name,
         slug: church.slug,
         country: church.country,
+        countryName: countryName(church.country, await getLocale()),
         timeZone: church.timeZone,
         defaultLanguage: church.defaultLanguage,
         version: church.updatedAt.toISOString(),
@@ -81,12 +82,7 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
 
     const general = (
         <div className="space-y-4">
-            <ChurchSettingsForm
-                church={settings}
-                countries={countryOptions(await getLocale())}
-                detectedTimeZone={isTimeZone(detected) ? detected : null}
-                canEdit={canEdit}
-            />
+            <ChurchSettingsForm church={settings} detectedTimeZone={isTimeZone(detected) ? detected : null} canEdit={canEdit} />
             <ChurchConfirmationDeadlineSettings
                 churchId={church.id}
                 version={settings.version}

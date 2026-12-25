@@ -6,7 +6,7 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { assignmentRole } from "@/features/notifications/schemas";
+import { assignmentRole } from "@/features/notifications/kinds";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { AssignmentResponse } from "@/features/schedules/schemas";
 import { useServerAction } from "@/hooks/use-server-action";

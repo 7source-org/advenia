@@ -234,9 +234,14 @@ paths:
   the failure told in its place. `OnDemand` (`src/components/on-demand.tsx`) does it, with `preloadOnApproach(load)` on the button.
   A dialog's title, button and record stay with the page, and its form arrives (`person-form-dialog.tsx`): keep the record in state
   outside `OnDemand`, so it is the one of the opening. The skeleton is `FormSkeleton` (`src/components/form-skeleton.tsx`). A component test imports the form too, so it does not wait for it to compile.
-  Others: `loadChat` (`src/components/assistant/load-chat.ts`); the authentication client in `user-menu.tsx`. A helper or constant a client component needs lives in a module without Zod
+  Others: `loadChat` (`src/components/assistant/load-chat.ts`); the authentication client in `user-menu.tsx`; PDF.js, with the
+  PDF's request (`reports/schedules/pdf-viewer.tsx`). On a page the skeleton has the height of what arrives and shows its text when the page
+  already has it (`rich-text-editor-skeleton.tsx`). A long list arrives when its field is reached: made in the browser (`listTimeZones`), or
+  read by a Server Action (`useCountries`), with `RetryInList` (`src/components/retry-in-list.tsx`) in the list for a failure.
+  What only formats, such as a phone in the Privacy notice, is rendered by the page and given to the client component as a prop. A helper or constant a client component needs lives in a module without Zod
   (`features/<feature>/constants.ts`, `notifications/kinds.ts`), which `schemas.ts` re-exports; types come with `import type`.
-  The architecture test keeps the shell free of schemas, the authentication client and the chat.
+  The architecture test keeps the shell free of schemas, the authentication client and the chat, and the pages opened from a link
+  free of schemas and the phone library.
 - First data comes from the page. What the browser must read again (a poll, or what waits until the person asks) goes through
   `usePrivateRead(scope, path, { enabled, every })` (`src/hooks/use-private-read.tsx`), the only module that imports `swr`, with
   `use-private-pages.ts` beside it (lint and architecture test). It reads the existing `GET` of `/api/v1`. The cache belongs to the signed-in person (`PrivateReads`, in

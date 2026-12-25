@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
-import QRCode from "react-qr-code";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionFailure } from "@/components/action-failure";
+import { OnDemand, preloadOnApproach } from "@/components/on-demand";
 import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { authClient } from "@/lib/auth/client";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
@@ -30,6 +31,8 @@ type Step =
     | { name: "password"; purpose: Purpose }
     | { name: "scan"; totpURI: string; backupCodes: string[] }
     | { name: "backup-codes"; backupCodes: string[] };
+
+const loadQrCode = () => import("react-qr-code");
 
 /** The key to type by hand when the QR code can't be scanned */
 const secretOf = (totpURI: string) => new URL(totpURI).searchParams.get("secret") ?? "";
@@ -72,7 +75,9 @@ export function TwoFactorCard({ enabled }: { enabled: boolean }) {
                         </Button>
                     </>
                 ) : (
-                    <Button onClick={() => setStep({ name: "password", purpose: "enable" })}>{t("enableTwoFactor")}</Button>
+                    <Button {...preloadOnApproach(loadQrCode)} onClick={() => setStep({ name: "password", purpose: "enable" })}>
+                        {t("enableTwoFactor")}
+                    </Button>
                 )}
             </CardContent>
 
@@ -206,11 +211,15 @@ function CodeStep({ totpURI, onPending, onAccepted }: StepProps<void> & { totpUR
                 <DialogTitle>{t("scanTitle")}</DialogTitle>
                 <DialogDescription>{t("scanDescription")}</DialogDescription>
             </DialogHeader>
-            {/* Scanners need dark modules on a light quiet zone, also in dark mode: a fixed white is intentional */}
-            {/* eslint-disable-next-line no-restricted-syntax -- QR codes need a white background to scan */}
-            <div className="mx-auto rounded-md bg-white p-3">
-                <QRCode value={totpURI} size={176} aria-label={t("qrCodeLabel")} />
-            </div>
+            <OnDemand load={loadQrCode} fallback={<Skeleton className="mx-auto size-50 rounded-md" />}>
+                {({ default: QRCode }) => (
+                    // Scanners need dark modules on a light quiet zone, also in dark mode: a fixed white is intentional
+                    // eslint-disable-next-line no-restricted-syntax -- QR codes need a white background to scan
+                    <div className="mx-auto w-fit rounded-md bg-white p-3">
+                        <QRCode value={totpURI} size={176} aria-label={t("qrCodeLabel")} />
+                    </div>
+                )}
+            </OnDemand>
             <FieldGroup>
                 <Field>
                     <FieldLabel htmlFor="two-factor-secret">{t("manualKey")}</FieldLabel>

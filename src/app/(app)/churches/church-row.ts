@@ -1,4 +1,5 @@
 import type { ChurchListItem } from "@/features/churches/schemas";
+import { countryName } from "@/i18n/countries";
 
 /** A row of the Church list: only what its table and its actions use, with its version (updatedAt) as ISO. */
 export type ChurchRow = Pick<
@@ -6,7 +7,6 @@ export type ChurchRow = Pick<
     | "id"
     | "name"
     | "slug"
-    | "country"
     | "active"
     | "createdAt"
     | "activePersonCount"
@@ -14,14 +14,14 @@ export type ChurchRow = Pick<
     | "importedAt"
     | "importActivatedAt"
     | "whatsApp"
-> & { updatedAt: string };
+> & { updatedAt: string; countryName: string };
 
 /** Names every field it sends: spreading the Church would carry its data protection contact along. */
-export const toChurchRow = (church: ChurchListItem): ChurchRow => ({
+export const toChurchRow = (church: ChurchListItem, locale: string): ChurchRow => ({
     id: church.id,
     name: church.name,
     slug: church.slug,
-    country: church.country,
+    countryName: countryName(church.country, locale),
     active: church.active,
     createdAt: church.createdAt,
     updatedAt: church.updatedAt.toISOString(),

@@ -5,6 +5,9 @@ import { z } from "zod";
 import { unavailabilityRecordSchema } from "@/features/unavailability/schemas";
 import { locales } from "@/i18n/config";
 import { paginationQuery } from "@/lib/api/pagination";
+import { NOTICE_SUMMARY_MAX_LENGTH } from "./constants";
+
+export * from "./constants";
 
 // Contract of the privacy feature: what a Church does with the personal data it keeps (removal, the Data protection
 // contact and the Privacy notice, in this slice). Used by
@@ -85,8 +88,6 @@ export type DataProtectionContactInput = z.infer<ReturnType<typeof dataProtectio
 export const NOTICE_TEXT_MAX_LENGTH = 20_000;
 /** What a save may send per language before sanitising (markup included): a bound on the request, not the rule. */
 const NOTICE_HTML_MAX_LENGTH = 200_000;
-/** "What changed", from version 2. */
-export const NOTICE_SUMMARY_MAX_LENGTH = 300;
 /** Initial retention period for a new Church, shared with the demo seed. */
 export const DEFAULT_RETENTION_MONTHS = 24;
 /** The notice's text per language, as sanitised HTML: the Church's default language and optional translations. */

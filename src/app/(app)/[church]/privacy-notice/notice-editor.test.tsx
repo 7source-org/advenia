@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
+// Loaded on demand: compiled before the tests, so they don't wait for it
+import "@/components/rich-text-editor";
 import type { NoticeTexts } from "@/features/privacy/schemas";
 import { publishNoticeAction, saveNoticeDraftAction } from "./actions";
 import { NoticeEditor } from "./notice-editor";
@@ -57,6 +59,14 @@ beforeEach(() => {
     Range.prototype.getBoundingClientRect = () => new DOMRect();
     vi.resetAllMocks();
     save.mockResolvedValue({ ok: false, code: "STALE_RESOURCE", error: "Changed by someone else" });
+});
+
+it("shows the text to read while the editor arrives", async () => {
+    renderWithIntl(notice({ en: english }, V1));
+    expect(screen.queryByRole("textbox", { name: "Draft" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Our data" })).toBeInTheDocument();
+    expect(await editor()).toHaveTextContent("Our data");
+    expect(screen.getAllByRole("heading", { name: "Our data" })).toHaveLength(1);
 });
 
 it("keeps the text when someone else saved first, and loads their version only after asking", async () => {

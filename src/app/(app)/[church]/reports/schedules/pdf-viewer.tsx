@@ -2,7 +2,7 @@
 
 import { ChevronLeftIcon, ChevronRightIcon, ZoomInIcon, ZoomOutIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { PDFDocumentProxy } from "pdfjs-dist";
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFWorker } from "pdfjs-dist";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 
@@ -11,7 +11,7 @@ const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3];
 /** The largest canvas every browser draws (iOS Safari: 16,777,216 pixels) */
 const MAX_CANVAS_PIXELS = 16_000_000;
 
-/** PDF.js, loaded with the first PDF shown: its legacy build, for phones a few years old. Its worker is this app's own file. */
+/** PDF.js, loaded with the first PDF asked for: its legacy build, for phones a few years old. Its worker is this app's own file. */
 async function loadPdfJs() {
     const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
     pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/legacy/build/pdf.worker.min.mjs", import.meta.url).toString();
@@ -20,9 +20,10 @@ async function loadPdfJs() {
 
 /**
  * A PDF in the page, one page at a time with page and zoom controls: the same on a phone, whose browser may not show
- * PDFs. The pages are drawn as pictures, so each one's text is also there for screen readers. `label` names it.
+ * PDFs. The pages are drawn as pictures, so each one's text is also there for screen readers. `label` names it. PDF.js and
+ * its worker load while the `file` is on its way; `null` when it was not asked for yet.
  */
-export function PdfViewer({ file, label, onError }: { file: Uint8Array; label: string; onError: () => void }) {
+export function PdfViewer({ file, label, onError }: { file: Promise<Uint8Array> | null; label: string; onError: () => void }) {
     const t = useTranslations("Reports.preview");
     const tFile = useTranslations("Reports.file");
     const format = useFormatter();
@@ -36,23 +37,33 @@ export function PdfViewer({ file, label, onError }: { file: Uint8Array; label: s
     const [drawn, setDrawn] = useState<{ page: number; text: string } | null>(null);
 
     useEffect(() => {
+        if (!file) return;
         let closed = false;
-        let close: (() => Promise<void>) | undefined;
-        async function open() {
+        let worker: PDFWorker | undefined;
+        let task: PDFDocumentLoadingTask | undefined;
+        async function open(asked: Promise<Uint8Array>) {
             const pdfjs = await loadPdfJs();
             if (closed) return;
+            // Made here, and not by `getDocument`, so that its file loads before the PDF arrives
+            worker = new pdfjs.PDFWorker();
+            const data = await asked;
+            if (closed) return;
             // PDF.js hands the bytes over to its worker: it gets a copy
-            const task = pdfjs.getDocument({ data: file.slice() });
-            close = () => task.destroy();
+            task = pdfjs.getDocument({ data: data.slice(), worker });
             const opened = await task.promise;
             if (!closed) setPdf(opened);
         }
-        open().catch(() => {
+        async function close() {
+            // The task says goodbye to the worker: it goes first
+            await task?.destroy().catch(() => undefined);
+            worker?.destroy();
+        }
+        open(file).catch(() => {
             if (!closed) onError();
         });
         return () => {
             closed = true;
-            void close?.();
+            void close();
         };
     }, [file, onError]);
 

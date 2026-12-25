@@ -4,6 +4,7 @@ import { LOCALE_COOKIE, isLocale } from "@/i18n/config";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
+import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { getConsentPage, getRequestedWhatsAppAuthorization } from "@/features/privacy/service";
 import { env } from "@/lib/env";
 import { LinkUnavailable } from "../../access-card";
@@ -34,10 +35,21 @@ export default async function ConsentPage({ params }: { params: Promise<{ token:
             </AccessFrame>
         );
     }
+    const { data, authorization } = opened;
     return (
         <AccessFrame>
             <DatesInReaderTimeZone />
-            <ConsentCard token={token} appUrl={env.NEXT_PUBLIC_APP_URL} {...opened} />
+            <ConsentCard
+                token={token}
+                appUrl={env.NEXT_PUBLIC_APP_URL}
+                data={{
+                    person: data.person,
+                    minor: data.minor,
+                    notice: { church: data.notice.church, language: data.notice.language, version: data.notice.version },
+                }}
+                notice={<PrivacyNoticeView notice={data.notice} />}
+                authorization={authorization}
+            />
         </AccessFrame>
     );
 }

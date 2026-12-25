@@ -12,6 +12,7 @@ vi.mock("next/navigation", async (original) => ({
     ...(await original<object>()),
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
 }));
+vi.mock("../../churches/actions", () => ({ listCountriesAction: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 /** The Church as the server keeps it: a save over another version than its own is refused. */
@@ -66,7 +67,11 @@ function SettingsPage() {
     const card = { churchId: "c1", version, canEdit: true };
     return (
         <>
-            <ChurchSettingsForm church={{ ...church, id: "c1", slug: "central", version }} countries={[]} detectedTimeZone={null} canEdit />
+            <ChurchSettingsForm
+                church={{ ...church, id: "c1", slug: "central", countryName: "Kenya", version }}
+                detectedTimeZone={null}
+                canEdit
+            />
             <ChurchConfirmationDeadlineSettings {...card} initial={church.confirmationDeadlineDays} />
             <ChurchReminderSettings {...card} initial={church.reminderDays} />
             <ChurchPrivacySettings
