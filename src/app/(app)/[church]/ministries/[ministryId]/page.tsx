@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { WelcomePhrase } from "@/components/welcome-phrase";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { AskAssistant } from "../../ask-assistant";
 import { MinistryTile } from "../ministry-appearance";
@@ -30,7 +31,7 @@ export async function generateMetadata({ params }: MinistryPageProps): Promise<M
  * A Ministry, its leaders and who serves in it, seen by everyone linked to the Church. Once the viewer is known to see it,
  * each section reads its own data, all at the same time.
  */
-export default async function MinistryPage({ params, searchParams }: MinistryPageProps) {
+async function MinistryPage({ params, searchParams }: MinistryPageProps) {
     const { church: slug, ministryId } = await params;
     const context = await currentMinistry(slug, ministryId);
     const { church, ministry } = context;
@@ -79,3 +80,5 @@ export default async function MinistryPage({ params, searchParams }: MinistryPag
         </>
     );
 }
+
+export default withMessages("(app)/[church]/ministries/[ministryId]/page", MinistryPage);

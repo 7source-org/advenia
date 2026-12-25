@@ -6,6 +6,7 @@ import { WelcomePhrase } from "@/components/welcome-phrase";
 import { knowledgeEditor } from "@/features/assistant/service";
 import type { ChurchContext } from "@/features/churches/service";
 import { listMinistries } from "@/features/ministries/service";
+import { withMessages } from "@/i18n/area-messages";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -25,7 +26,7 @@ async function ministryChoices(context: ChurchContext) {
  * The Church's knowledge for a Person categories are delegated to: only those categories' sources. A Church administrator
  * who comes here has the same screen as in the Church assistant.
  */
-export default async function Page({ params, searchParams }: { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> }) {
+async function Page({ params, searchParams }: { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> }) {
     const context = await currentChurch((await params).church);
     const editor = await knowledgeEditor(context).catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 403) notFound();
@@ -80,3 +81,5 @@ async function DelegatedKnowledge({
         />
     );
 }
+
+export default withMessages("(app)/[church]/knowledge/page", Page);

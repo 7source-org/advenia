@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { NextIntlClientProvider } from "next-intl";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { announcedHour } from "@/components/format-service-hours";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { Locale } from "@/i18n/config";
-import { messagesFor } from "@/i18n/messages";
+import { MessagesInLanguage } from "@/i18n/area-messages";
 import { assignmentWhen } from "@/lib/email/templates";
 import { getResponseLink } from "@/features/response-links/service";
 import { LinkUnavailable } from "../../access-card";
@@ -60,10 +59,9 @@ export default async function RespondPage({ params }: { params: Promise<{ token:
         );
     }
     const locale = view.language;
-    const messages = await messagesFor(locale);
     return (
         <AccessFrame>
-            <NextIntlClientProvider locale={locale} messages={messages}>
+            <MessagesInLanguage area="(auth)/respond/[token]/page" locale={locale}>
                 <div lang={locale}>
                     <ResponseCard
                         token={token}
@@ -73,7 +71,7 @@ export default async function RespondPage({ params }: { params: Promise<{ token:
                         welcome={<WelcomePhrase subject="schedules" language={locale} className="pt-2" />}
                     />
                 </div>
-            </NextIntlClientProvider>
+            </MessagesInLanguage>
         </AccessFrame>
     );
 }

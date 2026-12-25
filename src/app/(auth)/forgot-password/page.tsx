@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
+import { withMessages } from "@/i18n/area-messages";
 import { AccessFrame } from "../access-frame";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
@@ -9,7 +10,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-export default function ForgotPasswordPage() {
+function ForgotPasswordPage() {
     return (
         <AccessFrame>
             <ForgotPasswordForm />
@@ -17,3 +18,5 @@ export default function ForgotPasswordPage() {
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/forgot-password/page", ForgotPasswordPage);

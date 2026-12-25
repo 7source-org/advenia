@@ -6,6 +6,7 @@ import { AddressPager } from "@/components/pager";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { getMinistryCatalog, listMinistries, suggestedMinistryColor } from "@/features/ministries/service";
+import { withMessages } from "@/i18n/area-messages";
 import { MAX_PAGE_SIZE, pageOrLast } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -26,7 +27,7 @@ type MinistriesPageProps = {
 };
 
 /** The Church's Ministries as cards, alphabetical: seen by everyone linked to it, created, edited and deleted by its administrators. */
-export default async function MinistriesPage({ params, searchParams }: MinistriesPageProps) {
+async function MinistriesPage({ params, searchParams }: MinistriesPageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:ministries")) notFound();
     const canManage = can(context, "church:manage-ministries");
@@ -105,3 +106,5 @@ export default async function MinistriesPage({ params, searchParams }: Ministrie
         </>
     );
 }
+
+export default withMessages("(app)/[church]/ministries/page", MinistriesPage);

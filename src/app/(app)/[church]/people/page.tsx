@@ -6,6 +6,7 @@ import { listPersonsQuery } from "@/features/persons/schemas";
 import { countUnsentInvitations } from "@/features/persons/unsent-invitations";
 import { listMinistriesQuery } from "@/features/ministries/schemas";
 import { listMinistries } from "@/features/ministries/service";
+import { withMessages } from "@/i18n/area-messages";
 import { MAX_PAGE_SIZE } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -37,7 +38,7 @@ const single = (value: string | string[] | undefined) => (Array.isArray(value) ?
  * administrator reads them. Filters and the open Person (`?person=&tab=`) live in the URL, mirroring the query of
  * `GET /api/v1/churches/{id}/persons`; the search stays out of it (`PeopleList`), and the tab is read by the dialog alone.
  */
-export default async function PeoplePage({ params, searchParams }: PeoplePageProps) {
+async function PeoplePage({ params, searchParams }: PeoplePageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:people")) notFound();
 
@@ -96,3 +97,5 @@ export default async function PeoplePage({ params, searchParams }: PeoplePagePro
         </>
     );
 }
+
+export default withMessages("(app)/[church]/people/page", PeoplePage);

@@ -2,9 +2,10 @@ import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gzipSync } from "node:zlib";
+import { areaNamespaces, namespacesAround } from "../src/i18n/areas";
 
 // Compares the first JavaScript of each route, after gzip, with the size recorded in scripts/route-sizes.json, and the
-// messages, which travel in the HTML, with a limit of their own. Reads the last production build:
+// messages of the page with the most, which travel in the HTML, with a limit of their own. Reads the last production build:
 //   npm run check:sizes                          → fails when a route grew by more than 5 KB, is new or is gone
 //   npm run check:sizes -- --record "<reason>"   → records what the check reports, and every route that got lighter
 
@@ -42,17 +43,19 @@ function measureRoutes(root: string): Map<string, number> {
     );
 }
 
-/** The root layout sends every message of the person's language to the browser. */
-function measureMessages(root: string): Map<string, number> {
+/** For each language, the page that receives the most messages (src/i18n/areas.ts), with their size. */
+function heaviestMessages(root: string): { locale: string; area: string; size: number }[] {
     const directory = path.join(root, "messages");
-    return new Map(
-        readdirSync(directory)
-            .filter((file) => file.endsWith(".json"))
-            .map((file) => {
-                const messages: unknown = JSON.parse(readFileSync(path.join(directory, file), "utf8"));
-                return [path.basename(file, ".json"), gzipSize(JSON.stringify(messages))];
-            }),
-    );
+    return readdirSync(directory)
+        .filter((file) => file.endsWith(".json"))
+        .map((file) => {
+            const catalog: Record<string, unknown> = JSON.parse(readFileSync(path.join(directory, file), "utf8"));
+            const sizes = Object.keys(areaNamespaces).map((area) => {
+                const sent = Object.fromEntries(namespacesAround(area).map((namespace) => [namespace, catalog[namespace]]));
+                return { locale: path.basename(file, ".json"), area, size: gzipSize(JSON.stringify(sent)) };
+            });
+            return sizes.reduce((heaviest, current) => (current.size > heaviest.size ? current : heaviest));
+        });
 }
 
 /** What is wrong with the sizes of the build in `root`, each with what to do about it. Empty: nothing. */
@@ -84,11 +87,11 @@ export function checkSizes(root: string): string[] {
             );
         }
     }
-    for (const [locale, size] of measureMessages(root)) {
+    for (const { locale, area, size } of heaviestMessages(root)) {
         if (size > record.messages.limit) {
             problems.push(
-                `The messages in ${locale} are ${inKb(size)}, above their limit of ${inKb(record.messages.limit)}. Send fewer ` +
-                    `to the browser or, if the weight is worth it, raise messages.limit in ${RECORD_FILE} with the reason.`,
+                `The messages in ${locale} of ${area} are ${inKb(size)}, above the limit of ${inKb(record.messages.limit)}. Send fewer ` +
+                    `to the browser (src/i18n/areas.ts) or, if the weight is worth it, raise messages.limit in ${RECORD_FILE} with the reason.`,
             );
         }
     }

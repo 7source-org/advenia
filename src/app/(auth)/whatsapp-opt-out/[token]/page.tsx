@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
-import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { cache } from "react";
 import { getWhatsAppOptOut } from "@/features/whatsapp/service";
-import { messagesFor } from "@/i18n/messages";
+import { MessagesInLanguage } from "@/i18n/area-messages";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
@@ -34,11 +33,11 @@ export default async function WhatsAppOptOutPage({ params }: PageProps) {
     }
     return (
         <AccessFrame>
-            <NextIntlClientProvider locale={view.language} messages={await messagesFor(view.language)}>
+            <MessagesInLanguage area="(auth)/whatsapp-opt-out/[token]/page" locale={view.language}>
                 <div lang={view.language}>
                     <WhatsAppOptOutCard token={token} initial={view} />
                 </div>
-            </NextIntlClientProvider>
+            </MessagesInLanguage>
         </AccessFrame>
     );
 }

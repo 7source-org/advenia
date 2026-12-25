@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { ChurchContext } from "@/features/churches/service";
 import { homeSectionsOf } from "@/features/home/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireSession } from "@/lib/auth";
 import { currentChurch } from "./current-church";
 import { HomeSectionBoundary } from "./home-section-boundary";
@@ -36,7 +37,7 @@ async function PhraseWithoutQuestion({ context }: { context: ChurchContext }) {
  * own part, then the rest, each as it is ready (`home-sections.tsx`); a part that fails leaves the others in place. An unknown
  * Church is decided before any of it, so it still answers 404.
  */
-export default async function ChurchHomePage({ params }: ChurchPageProps) {
+async function ChurchHomePage({ params }: ChurchPageProps) {
     const context = await currentChurch((await params).church);
     const [t, { user }] = await Promise.all([getTranslations("ChurchHome"), requireSession()]);
     const { church } = context;
@@ -87,3 +88,5 @@ export default async function ChurchHomePage({ params }: ChurchPageProps) {
         </>
     );
 }
+
+export default withMessages("(app)/[church]/page", ChurchHomePage);

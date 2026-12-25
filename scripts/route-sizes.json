@@ -1,7 +1,7 @@
 {
     "messages": {
-        "limit": 59392,
-        "reason": "58 KB: the largest language, es-419, had 53.3 KB on 2026-12-23, plus about the 5 KB a route may grow."
+        "limit": 31744,
+        "reason": "31 KB: the page with the most messages, People in es-419, has 25.3 KB since each area sends only its own (previously every page sent 55.6 KB), plus about the 5 KB a route may grow."
     },
     "routes": {
         "/": {

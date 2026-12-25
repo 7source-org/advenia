@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { Suspense } from "react";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getInstance } from "@/features/instance/service";
+import { withMessages } from "@/i18n/area-messages";
 import { getSession } from "@/lib/auth";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
 import { AccessFrame } from "../access-frame";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type SignInPageProps = { searchParams: Promise<{ callbackUrl?: string | string[] }> };
 
-export default async function SignInPage({ searchParams }: SignInPageProps) {
+async function SignInPage({ searchParams }: SignInPageProps) {
     const [session, { callbackUrl }] = await Promise.all([getSession(), searchParams]);
     // Already signed in: straight to where the link was going, when that is a page of this app
     if (session) redirect(safeCallbackUrl(callbackUrl));
@@ -32,3 +33,5 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/sign-in/page", SignInPage);

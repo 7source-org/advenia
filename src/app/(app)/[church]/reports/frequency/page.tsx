@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { frequencyQuery } from "@/features/reports/schemas";
 import { frequencyReport } from "@/features/reports/service";
+import { withMessages } from "@/i18n/area-messages";
 import { currentChurch } from "../../current-church";
 import { ReportFilters } from "../report-filters";
 import { ReportError } from "../report-error";
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Frequency per Ministry: the same service as `GET /api/v1/churches/{id}/reports/frequency` (the layout checks access). */
-export default async function FrequencyPage({ params, searchParams }: FrequencyPageProps) {
+async function FrequencyPage({ params, searchParams }: FrequencyPageProps) {
     const context = await currentChurch((await params).church);
     const t = await getTranslations("Reports");
     const format = await getFormatter();
@@ -60,3 +61,5 @@ export default async function FrequencyPage({ params, searchParams }: FrequencyP
         </>
     );
 }
+
+export default withMessages("(app)/[church]/reports/frequency/page", FrequencyPage);

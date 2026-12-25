@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
+import { withMessages } from "@/i18n/area-messages";
 import { getSession } from "@/lib/auth";
 import { AccessFrame } from "../access-frame";
 import { linkMetadata } from "../link-page";
@@ -13,7 +14,7 @@ export async function generateMetadata(): Promise<Metadata> {
 type ResetPasswordPageProps = { searchParams: Promise<{ token?: string; invite?: string; error?: string }> };
 
 /** Reached from the "forgot password" e-mail (via Better Auth's redirect) or from an invite e-mail, signed in on this browser or not. */
-export default async function ResetPasswordPage({ searchParams }: ResetPasswordPageProps) {
+async function ResetPasswordPage({ searchParams }: ResetPasswordPageProps) {
     const [{ token, invite, error }, session, t] = await Promise.all([searchParams, getSession(), getTranslations("ResetPassword")]);
     const title = invite === "1" ? t("titleInvite") : t("title");
     return (
@@ -31,3 +32,5 @@ export default async function ResetPasswordPage({ searchParams }: ResetPasswordP
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/reset-password/page", ResetPasswordPage);

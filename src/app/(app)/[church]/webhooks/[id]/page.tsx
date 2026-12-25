@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listWebhookDeliveriesQuery } from "@/features/webhooks/schemas";
 import { getWebhookEndpoint, listWebhookDeliveries } from "@/features/webhooks/service";
+import { withMessages } from "@/i18n/area-messages";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../current-church";
@@ -25,7 +26,7 @@ type WebhookPageProps = {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function WebhookPage({ params, searchParams }: WebhookPageProps) {
+async function WebhookPage({ params, searchParams }: WebhookPageProps) {
     const { church: slug, id } = await params;
     const context = await currentChurch(slug);
     if (!can(context, "church:webhooks")) notFound();
@@ -72,3 +73,5 @@ export default async function WebhookPage({ params, searchParams }: WebhookPageP
         </>
     );
 }
+
+export default withMessages("(app)/[church]/webhooks/[id]/page", WebhookPage);

@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { UsageReport } from "@/components/assistant/usage-report";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { churchUsageReport, usagePeriod } from "@/features/assistant/usage-reports";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../current-church";
 
@@ -11,7 +12,7 @@ export async function generateMetadata() {
     return { title: (await getTranslations("AssistantUsage"))("churchTitle") };
 }
 
-export default async function Page({
+async function Page({
     params,
     searchParams,
 }: {
@@ -37,3 +38,5 @@ export default async function Page({
         </>
     );
 }
+
+export default withMessages("(app)/[church]/assistant/usage/page", Page);

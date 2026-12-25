@@ -2,12 +2,13 @@ import { getTranslations } from "next-intl/server";
 import { AccessTable } from "@/components/assistant-settings";
 import { listAssistantAccess } from "@/features/assistant/service";
 import { getCurrentUser } from "@/features/users/service";
+import { withMessages } from "@/i18n/area-messages";
 import { paginationQuery } from "@/lib/api/pagination";
 import { requireActor } from "@/lib/auth";
 export async function generateMetadata() {
     return { title: (await getTranslations("Assistant"))("title") };
 }
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
     const actor = await requireActor();
     const query = paginationQuery.catch(paginationQuery.parse({})).parse(await searchParams);
     const [t, links, user] = await Promise.all([getTranslations("Assistant"), listAssistantAccess(actor, query), getCurrentUser(actor)]);
@@ -28,3 +29,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </div>
     );
 }
+
+export default withMessages("(app)/settings/assistant/page", Page);

@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { participationQuery } from "@/features/reports/schemas";
 import { participationReport } from "@/features/reports/service";
+import { withMessages } from "@/i18n/area-messages";
 import { currentChurch } from "../../current-church";
 import { ReportFilters } from "../report-filters";
 import { ReportError } from "../report-error";
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Participation per Person: the same service as `GET /api/v1/churches/{id}/reports/participation` (the layout checks access). */
-export default async function ParticipationPage({ params, searchParams }: ParticipationPageProps) {
+async function ParticipationPage({ params, searchParams }: ParticipationPageProps) {
     const context = await currentChurch((await params).church);
     const t = await getTranslations("Reports");
     const page = await reportPage(context, await searchParams);
@@ -50,3 +51,5 @@ export default async function ParticipationPage({ params, searchParams }: Partic
         </>
     );
 }
+
+export default withMessages("(app)/[church]/reports/participation/page", ParticipationPage);

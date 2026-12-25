@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { UsageReport } from "@/components/assistant/usage-report";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { instanceUsageReport, usagePeriod } from "@/features/assistant/usage-reports";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 
@@ -11,7 +12,7 @@ export async function generateMetadata() {
     return { title: (await getTranslations("AssistantUsage"))("instanceTitle") };
 }
 
-export default async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function Page({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
     const actor = await requireActor();
     if (!can(actor, "instance:manage-ai")) notFound();
     const t = await getTranslations("AssistantUsage");
@@ -31,3 +32,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
         </>
     );
 }
+
+export default withMessages("(app)/churches/ai/usage/page", Page);

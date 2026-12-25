@@ -4,13 +4,14 @@ import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { PrivacyDataBlock } from "@/components/privacy-data-block";
 import { PrintDataButton } from "@/components/print-data-button";
 import { getManagedData } from "@/features/privacy/service";
+import { withMessages } from "@/i18n/area-messages";
 import { LinkUnavailable } from "../../../access-card";
 import { AccessFrame } from "../../../access-frame";
 import { linkMetadata, readLink } from "../../../link-page";
 export async function generateMetadata(): Promise<Metadata> {
     return linkMetadata((await getTranslations("PrivacyExport"))("metaTitle"));
 }
-export default async function ManagedDataPage({ params }: { params: Promise<{ token: string }> }) {
+async function ManagedDataPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
     const { data, refused } = await readLink(() => getManagedData(null, token));
     if (!data) {
@@ -35,3 +36,5 @@ export default async function ManagedDataPage({ params }: { params: Promise<{ to
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/consent-management/[token]/data/page", ManagedDataPage);

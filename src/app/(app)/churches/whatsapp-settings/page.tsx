@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getEvolutionSettings, getMetaSettings, listMetaTemplates } from "@/features/whatsapp/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { EvolutionSettingsForm } from "./evolution-settings-form";
@@ -17,7 +18,7 @@ export async function generateMetadata() {
     return { title: t("instanceTitle") };
 }
 
-export default async function InstanceWhatsAppSettings() {
+async function InstanceWhatsAppSettings() {
     const actor = await requireActor();
     if (!can(actor, "instance:manage-whatsapp")) notFound();
     const [evolution, meta, templates, t] = await Promise.all([
@@ -62,3 +63,5 @@ export default async function InstanceWhatsAppSettings() {
         </>
     );
 }
+
+export default withMessages("(app)/churches/whatsapp-settings/page", InstanceWhatsAppSettings);

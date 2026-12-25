@@ -2,11 +2,12 @@ import { getTranslations } from "next-intl/server";
 import { paginationQuery } from "@/lib/api/pagination";
 import { requireActor } from "@/lib/auth";
 import { listMyChurches } from "@/features/privacy/service";
+import { withMessages } from "@/i18n/area-messages";
 import { MyChurchesTable } from "./churches-table";
 export async function generateMetadata() {
     return { title: (await getTranslations("MyChurches"))("title") };
 }
-export default async function MyChurchesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function MyChurchesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
     const t = await getTranslations("MyChurches");
     const query = paginationQuery.catch(paginationQuery.parse({})).parse(await searchParams);
     const churches = await listMyChurches(await requireActor(), query);
@@ -18,3 +19,5 @@ export default async function MyChurchesPage({ searchParams }: { searchParams: P
         </div>
     );
 }
+
+export default withMessages("(app)/settings/churches/page", MyChurchesPage);

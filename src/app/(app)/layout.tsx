@@ -8,12 +8,13 @@ import { myNotificationsQuery } from "@/features/notifications/schemas";
 import { delegatedChurches, listAssistantAccess } from "@/features/assistant/service";
 import { countUnreadNotifications, listMyNotifications } from "@/features/notifications/service";
 import { PrivateReads } from "@/hooks/use-private-read";
+import { withMessages } from "@/i18n/area-messages";
 import { isLocale } from "@/i18n/config";
 import { requireActor, requireSession } from "@/lib/auth";
 import { can, churchRolesOf, toRole } from "@/lib/auth/permissions";
 
 // Authenticated area: the session is validated on the server here (proxy.ts only does an optimistic redirect)
-export default async function AppLayout({ children }: { children: React.ReactNode }) {
+async function AppLayout({ children }: { children: React.ReactNode }) {
     const { user } = await requireSession();
     const actor = await requireActor();
     const shellUser = { name: user.name, email: user.email, image: user.image, role: toRole(user.role) };
@@ -77,3 +78,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </PrivateReads>
     );
 }
+
+export default withMessages("(app)/layout", AppLayout);

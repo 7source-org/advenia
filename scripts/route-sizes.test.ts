@@ -22,8 +22,9 @@ afterEach(() => rmSync(root, { recursive: true, force: true }));
 /** Text whose size after gzip is close to `bytes`. */
 const incompressible = (bytes: number) => randomBytes(bytes).toString("base64");
 
-function writeMessages(locale: string, bytes: number) {
-    writeFileSync(path.join(root, `messages/${locale}.json`), JSON.stringify({ text: incompressible(bytes) }));
+/** `Common` goes to every page, unless the test says otherwise. */
+function writeMessages(locale: string, bytes: number, namespace = "Common") {
+    writeFileSync(path.join(root, `messages/${locale}.json`), JSON.stringify({ [namespace]: { text: incompressible(bytes) } }));
 }
 
 /** A finished build whose routes load these chunks, given by name and size after gzip. */
@@ -92,6 +93,19 @@ describe("checkSizes", () => {
         recorded({ "/people": 10 * KB });
 
         expect(checkSizes(root)).toEqual([expect.stringMatching(/messages.*pt-BR.*5\.0 KB.*scripts\/route-sizes\.json/is)]);
+    });
+
+    it("counts the messages a page receives, naming the heaviest page, and not those only the server reads", () => {
+        build({ "/people": { "a.js": 10 * KB } });
+        recorded({ "/people": 10 * KB });
+
+        writeMessages("en", 8 * KB, "Emails");
+        expect(checkSizes(root)).toEqual([]);
+
+        writeMessages("en", 8 * KB, "NoticeBoard");
+        expect(checkSizes(root)).toEqual([
+            expect.stringMatching(/messages.*en.*\[church\]\/schedules\/page.*5\.0 KB.*src\/i18n\/areas\.ts/is),
+        ]);
     });
 
     it("asks for a build when there are no route statistics", () => {

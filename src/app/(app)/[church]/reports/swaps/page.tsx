@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { swapHistoryQuery } from "@/features/reports/schemas";
 import { swapHistoryReport } from "@/features/reports/service";
+import { withMessages } from "@/i18n/area-messages";
 import { currentChurch } from "../../current-church";
 import { ReportError } from "../report-error";
 import { ReportHeader } from "../report-header";
@@ -18,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Swap history: the same service as `GET /api/v1/churches/{id}/reports/swaps` (no totals). */
-export default async function SwapHistoryPage({ params, searchParams }: SwapHistoryPageProps) {
+async function SwapHistoryPage({ params, searchParams }: SwapHistoryPageProps) {
     const context = await currentChurch((await params).church);
     const page = await reportPage(context, await searchParams);
     // An address that is not a valid query (a hand-edited one) shows this month's Report
@@ -46,3 +47,5 @@ export default async function SwapHistoryPage({ params, searchParams }: SwapHist
         </>
     );
 }
+
+export default withMessages("(app)/[church]/reports/swaps/page", SwapHistoryPage);

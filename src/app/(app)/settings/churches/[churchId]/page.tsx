@@ -4,6 +4,7 @@ import { PrivacyDataBlock } from "@/components/privacy-data-block";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { PrintDataButton } from "@/components/print-data-button";
 import { getMyChurch, getOwnWhatsAppAuthorization } from "@/features/privacy/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { ApiError } from "@/lib/api/errors";
 import { MyChurchActions } from "./church-actions";
@@ -11,7 +12,7 @@ import { OwnWhatsAppAuthorization } from "./own-whatsapp-authorization";
 export async function generateMetadata() {
     return { title: (await getTranslations("MyChurches"))("title") };
 }
-export default async function MyChurchPage({ params }: { params: Promise<{ churchId: string }> }) {
+async function MyChurchPage({ params }: { params: Promise<{ churchId: string }> }) {
     let details;
     let authorization;
     try {
@@ -48,3 +49,5 @@ export default async function MyChurchPage({ params }: { params: Promise<{ churc
         </article>
     );
 }
+
+export default withMessages("(app)/settings/churches/[churchId]/page", MyChurchPage);

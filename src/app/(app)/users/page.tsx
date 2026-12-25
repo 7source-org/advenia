@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listUsersQuery } from "@/features/users/schemas";
 import { listUsers } from "@/features/users/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { InviteUserDialog } from "./invite-user-dialog";
@@ -20,7 +21,7 @@ const addressQuery = listUsersQuery.omit({ search: true });
 
 type UsersPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default async function UsersPage({ searchParams }: UsersPageProps) {
+async function UsersPage({ searchParams }: UsersPageProps) {
     const actor = await requireActor();
     // Without permission the page doesn't exist for this user (the service would refuse anyway)
     if (!can(actor, "users:read")) notFound();
@@ -51,3 +52,5 @@ export default async function UsersPage({ searchParams }: UsersPageProps) {
         </>
     );
 }
+
+export default withMessages("(app)/users/page", UsersPage);

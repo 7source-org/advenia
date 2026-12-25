@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
+import { withMessages } from "@/i18n/area-messages";
 import { env } from "@/lib/env";
 import { AccessFrame } from "../../access-frame";
 import { SignUpForm } from "./sign-up-form";
@@ -11,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-export default function SignUpPage() {
+function SignUpPage() {
     // Invite-only installations (AUTH_SIGN_UP_ENABLED=false): the page doesn't exist
     if (!env.AUTH_SIGN_UP_ENABLED) notFound();
     return (
@@ -21,3 +22,5 @@ export default function SignUpPage() {
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/(signed-out)/sign-up/page", SignUpPage);

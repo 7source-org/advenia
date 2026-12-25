@@ -6,6 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listSchedulesQuery, scheduleKeySchema } from "@/features/schedules/schemas";
 import { getSchedule } from "@/features/schedules/service";
+import { withMessages } from "@/i18n/area-messages";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../../../current-church";
@@ -31,7 +32,7 @@ type Props = {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function SchedulePage({ params, searchParams }: Props) {
+async function SchedulePage({ params, searchParams }: Props) {
     const { church, ...ids } = await params;
     const key = scheduleKeySchema.safeParse(ids);
     if (!key.success) notFound();
@@ -200,3 +201,5 @@ export default async function SchedulePage({ params, searchParams }: Props) {
         </>
     );
 }
+
+export default withMessages("(app)/[church]/schedules/[serviceId]/[ministryId]/page", SchedulePage);

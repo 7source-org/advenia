@@ -8,6 +8,7 @@ import { getMyProfile } from "@/features/persons/service";
 import { getPreferences } from "@/features/preferences/service";
 import { listSessions } from "@/features/sessions/service";
 import { churchesWhereMineHold, listMyUnavailabilities } from "@/features/unavailability/service";
+import { withMessages } from "@/i18n/area-messages";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
 import { getSession, requireActor } from "@/lib/auth";
 import { AccountData } from "./account-data";
@@ -24,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-export default async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
     const [t, tWhatsApp] = await Promise.all([getTranslations("Settings"), getTranslations("WhatsApp")]);
     const actor = await requireActor();
     const [preferences, sessions, profile, unavailabilities, churches] = await Promise.all([
@@ -73,3 +74,5 @@ export default async function SettingsPage({ searchParams }: { searchParams: Pro
         </>
     );
 }
+
+export default withMessages("(app)/settings/page", SettingsPage);

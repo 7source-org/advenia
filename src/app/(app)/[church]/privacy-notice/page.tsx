@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listNoticeVersionsQuery } from "@/features/privacy/schemas";
 import { getNoticeDraft, getPrivacyPage, listNoticeVersions } from "@/features/privacy/service";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { RetentionMismatch } from "../retention-mismatch";
@@ -28,7 +29,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * The Church's Privacy notice: everyone linked reads the current version; its administrators edit the draft and
  * publish it; they and the Instance administrator see every version.
  */
-export default async function PrivacyNoticePage({ params, searchParams }: PrivacyNoticePageProps) {
+async function PrivacyNoticePage({ params, searchParams }: PrivacyNoticePageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:view")) notFound();
     const { church } = context;
@@ -92,3 +93,5 @@ export default async function PrivacyNoticePage({ params, searchParams }: Privac
         </>
     );
 }
+
+export default withMessages("(app)/[church]/privacy-notice/page", PrivacyNoticePage);

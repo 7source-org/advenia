@@ -6,6 +6,7 @@ import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { buttonVariants } from "@/components/ui/button";
 import type { InvitationDetails } from "@/features/persons/schemas";
 import { getInvitationByToken } from "@/features/persons/service";
+import { withMessages } from "@/i18n/area-messages";
 import { getSession } from "@/lib/auth";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
@@ -24,7 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
  * Reached from a Church's invitation e-mail: public, the link's token is the proof. Whether the e-mail has a login and who is
  * signed in on this browser decide here which one way to accept it shows.
  */
-export default async function InvitationPage({ params }: { params: Promise<{ token: string }> }) {
+async function InvitationPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
     const [t, format, session, { data: invitation, refused }] = await Promise.all([
         getTranslations("Invitation"),
@@ -96,3 +97,5 @@ async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) 
         }
     }
 }
+
+export default withMessages("(auth)/invitation/[token]/page", InvitationPage);

@@ -15,6 +15,7 @@ import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import type { MinistryCatalogOption } from "@/app/(app)/[church]/ministries/ministry-catalog-checklist";
+import { withMessages } from "@/i18n/area-messages";
 import { ChurchImports } from "./church-imports";
 import { toChurchRow } from "./church-row";
 import { ChurchesTable } from "./churches-table";
@@ -27,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 type ChurchesPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default async function ChurchesPage({ searchParams }: ChurchesPageProps) {
+async function ChurchesPage({ searchParams }: ChurchesPageProps) {
     const actor = await requireActor();
     // The Church list is the Instance administrator's: for anyone else the page doesn't exist
     if (!can(actor, "churches:manage")) notFound();
@@ -97,3 +98,5 @@ export default async function ChurchesPage({ searchParams }: ChurchesPageProps) 
         </>
     );
 }
+
+export default withMessages("(app)/churches/page", ChurchesPage);

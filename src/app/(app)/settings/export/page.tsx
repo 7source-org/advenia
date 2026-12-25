@@ -2,11 +2,12 @@ import { getTranslations } from "next-intl/server";
 import { PrivacyDataBlock, UnavailabilityRecords } from "@/components/privacy-data-block";
 import { PrintDataButton } from "@/components/print-data-button";
 import { exportAccountData } from "@/features/account/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 export async function generateMetadata() {
     return { title: (await getTranslations("Settings"))("dataTitle") };
 }
-export default async function AccountExportPage() {
+async function AccountExportPage() {
     const data = await exportAccountData(await requireActor());
     const t = await getTranslations("Settings");
     return (
@@ -33,3 +34,5 @@ export default async function AccountExportPage() {
         </article>
     );
 }
+
+export default withMessages("(app)/settings/export/page", AccountExportPage);

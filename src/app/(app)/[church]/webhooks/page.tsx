@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listWebhookEndpointsQuery } from "@/features/webhooks/schemas";
 import { listWebhookEndpoints } from "@/features/webhooks/service";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { CreateWebhookDialog } from "./create-webhook-dialog";
@@ -20,7 +21,7 @@ type WebhooksPageProps = {
 };
 
 /** The Church's webhook endpoints: kept by its Church administrators, read-only for the Instance administrator. */
-export default async function WebhooksPage({ params, searchParams }: WebhooksPageProps) {
+async function WebhooksPage({ params, searchParams }: WebhooksPageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:webhooks")) notFound();
     const canManage = can(context, "church:administer");
@@ -51,3 +52,5 @@ export default async function WebhooksPage({ params, searchParams }: WebhooksPag
         </>
     );
 }
+
+export default withMessages("(app)/[church]/webhooks/page", WebhooksPage);

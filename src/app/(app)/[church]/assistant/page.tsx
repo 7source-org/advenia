@@ -12,6 +12,7 @@ import { WelcomePhrase } from "@/components/welcome-phrase";
 import { AssistantGroups } from "@/components/assistant/assistant-groups";
 import { getChurchAssistant, listGroups } from "@/features/assistant/service";
 import { listMinistries } from "@/features/ministries/service";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { ChurchKnowledge } from "../knowledge/church-knowledge";
@@ -20,7 +21,7 @@ import { type SearchParams, withVersion } from "../knowledge/sources";
 export async function generateMetadata() {
     return { title: (await getTranslations("Assistant"))("churchTitle") };
 }
-export default async function Page({ params, searchParams }: { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> }) {
+async function Page({ params, searchParams }: { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> }) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("Assistant");
@@ -111,3 +112,5 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         </>
     );
 }
+
+export default withMessages("(app)/[church]/assistant/page", Page);

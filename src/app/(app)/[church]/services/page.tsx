@@ -13,6 +13,7 @@ import {
     listServiceSeries,
     listServices,
 } from "@/features/services/service";
+import { withMessages } from "@/i18n/area-messages";
 import { pageOrLast, paginationQuery } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
@@ -35,7 +36,7 @@ type Props = {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function ServicesPage({ params, searchParams }: Props) {
+async function ServicesPage({ params, searchParams }: Props) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:services")) notFound();
     const search = await searchParams;
@@ -191,3 +192,5 @@ export default async function ServicesPage({ params, searchParams }: Props) {
         </>
     );
 }
+
+export default withMessages("(app)/[church]/services/page", ServicesPage);

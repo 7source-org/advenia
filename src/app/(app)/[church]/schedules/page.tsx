@@ -9,6 +9,7 @@ import { listSchedulesQuery } from "@/features/schedules/schemas";
 import { listSchedules } from "@/features/schedules/service";
 import { opensUnifiedSchedule } from "@/features/schedules/unified-access";
 import { churchToday } from "@/features/services/local-time";
+import { withMessages } from "@/i18n/area-messages";
 import { ApiError } from "@/lib/api/errors";
 import { pageOrLast } from "@/lib/api/pagination";
 import { can } from "@/lib/auth/permissions";
@@ -31,7 +32,7 @@ type Props = {
     searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-export default async function SchedulesPage({ params, searchParams }: Props) {
+async function SchedulesPage({ params, searchParams }: Props) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:schedules")) notFound();
     const search = await searchParams;
@@ -157,3 +158,5 @@ export default async function SchedulesPage({ params, searchParams }: Props) {
         </>
     );
 }
+
+export default withMessages("(app)/[church]/schedules/page", SchedulesPage);

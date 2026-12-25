@@ -6,6 +6,7 @@ import { z } from "zod";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { DELIVERY_STATUSES, deliveryLogQuery } from "@/features/notifications/schemas";
 import { deliveryLogMinistries, listDeliveryLog } from "@/features/notifications/service";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { DeliveryLogFilters } from "./delivery-log-filters";
@@ -36,7 +37,7 @@ const startOf = (date: string, timeZone: string) =>
     new Date(Temporal.PlainDate.from(date).toZonedDateTime({ timeZone }).epochMilliseconds).toISOString();
 
 /** What the Church sent in the last 90 days: its administrators all, its Ministry leaders their Ministries'. */
-export default async function DeliveryLogPage({ params, searchParams }: DeliveryLogPageProps) {
+async function DeliveryLogPage({ params, searchParams }: DeliveryLogPageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:delivery-log")) notFound();
 
@@ -65,3 +66,5 @@ export default async function DeliveryLogPage({ params, searchParams }: Delivery
         </>
     );
 }
+
+export default withMessages("(app)/[church]/delivery-log/page", DeliveryLogPage);

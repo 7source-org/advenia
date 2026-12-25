@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getAI, guidesStatus, knowledgeIndexStatus } from "@/features/assistant/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { AISettings } from "./settings";
@@ -9,7 +10,7 @@ import { GuidesCard } from "./guides";
 export async function generateMetadata() {
     return { title: (await getTranslations("AI"))("title") };
 }
-export default async function Page() {
+async function Page() {
     const actor = await requireActor();
     if (!can(actor, "instance:manage-ai")) notFound();
     const [ai, guides, index] = await Promise.all([getAI(actor), guidesStatus(actor), knowledgeIndexStatus(actor)]);
@@ -32,3 +33,5 @@ export default async function Page() {
         </>
     );
 }
+
+export default withMessages("(app)/churches/ai/page", Page);

@@ -6,12 +6,13 @@ import { can } from "@/lib/auth/permissions";
 import { ApiError } from "@/lib/api/errors";
 import { currentChurch } from "../../../current-church";
 import { PrintDataButton } from "@/components/print-data-button";
+import { withMessages } from "@/i18n/area-messages";
 import { PersonExport } from "../../person-export";
 
 export async function generateMetadata() {
     return { title: (await getTranslations("PrivacyExport"))("metaTitle") };
 }
-export default async function PersonDataPage({ params }: { params: Promise<{ church: string; personId: string }> }) {
+async function PersonDataPage({ params }: { params: Promise<{ church: string; personId: string }> }) {
     const { church, personId } = await params;
     const context = await currentChurch(church);
     if (!can(context, "church:people-notes")) notFound();
@@ -37,3 +38,5 @@ export default async function PersonDataPage({ params }: { params: Promise<{ chu
         </article>
     );
 }
+
+export default withMessages("(app)/[church]/people/[personId]/export/page", PersonDataPage);

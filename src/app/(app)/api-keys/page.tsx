@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { buttonVariants } from "@/components/ui/button";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listApiKeys } from "@/features/api-keys/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { apiDocsEnabled } from "@/lib/env";
 import { ApiKeysTable } from "./api-keys-table";
@@ -14,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
     return { title: t("metaTitle") };
 }
 
-export default async function ApiKeysPage() {
+async function ApiKeysPage() {
     const t = await getTranslations("ApiKeys");
     const keys = await listApiKeys(await requireActor());
 
@@ -39,3 +40,5 @@ export default async function ApiKeysPage() {
         </>
     );
 }
+
+export default withMessages("(app)/api-keys/page", ApiKeysPage);

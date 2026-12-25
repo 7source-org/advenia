@@ -4,6 +4,7 @@ import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listAuditLogsQuery } from "@/features/audit/schemas";
 import { listAuditLogs } from "@/features/audit/service";
+import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { AuditLogView } from "./audit-log-view";
@@ -16,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
 type AuditLogPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 /** The instance-level audit log (Instance administrator): what happens inside a Church is in that Church's. */
-export default async function AuditLogPage({ searchParams }: AuditLogPageProps) {
+async function AuditLogPage({ searchParams }: AuditLogPageProps) {
     const actor = await requireActor();
     if (!can(actor, "audit:read")) notFound();
 
@@ -31,3 +32,5 @@ export default async function AuditLogPage({ searchParams }: AuditLogPageProps) 
         </>
     );
 }
+
+export default withMessages("(app)/audit-log/page", AuditLogPage);

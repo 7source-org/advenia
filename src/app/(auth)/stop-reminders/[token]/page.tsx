@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { cache } from "react";
-import { NextIntlClientProvider } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { getStopReminders } from "@/features/stop-reminders/service";
-import { messagesFor } from "@/i18n/messages";
+import { MessagesInLanguage } from "@/i18n/area-messages";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
@@ -32,11 +31,11 @@ export default async function StopRemindersPage({ params }: { params: Promise<{ 
     }
     return (
         <AccessFrame>
-            <NextIntlClientProvider locale={view.language} messages={await messagesFor(view.language)}>
+            <MessagesInLanguage area="(auth)/stop-reminders/[token]/page" locale={view.language}>
                 <div lang={view.language}>
                     <StopRemindersCard token={token} initial={view} />
                 </div>
-            </NextIntlClientProvider>
+            </MessagesInLanguage>
         </AccessFrame>
     );
 }

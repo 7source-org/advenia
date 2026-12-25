@@ -16,6 +16,7 @@ import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
 import { getNoticeDraft } from "@/features/privacy/service";
+import { withMessages } from "@/i18n/area-messages";
 import { RetentionMismatch } from "../retention-mismatch";
 import { currentChurch } from "../current-church";
 import { ChurchExports } from "./church-exports";
@@ -48,7 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Church settings: kept by its Church administrators; the Instance administrator sees them and changes the slug. */
-export default async function ChurchSettingsPage({ params, searchParams }: ChurchSettingsPageProps) {
+async function ChurchSettingsPage({ params, searchParams }: ChurchSettingsPageProps) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:settings")) notFound();
     const canEdit = can(context, "church:administer");
@@ -139,3 +140,5 @@ export default async function ChurchSettingsPage({ params, searchParams }: Churc
         </>
     );
 }
+
+export default withMessages("(app)/[church]/settings/page", ChurchSettingsPage);

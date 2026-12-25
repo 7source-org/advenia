@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
+import { withMessages } from "@/i18n/area-messages";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
 import { readComposer } from "./composer-data";
@@ -20,7 +21,7 @@ type Props = {
 };
 
 /** The address chooses the screen, and each one reads only what it shows. */
-export default async function SwapsPage({ params, searchParams }: Props) {
+async function SwapsPage({ params, searchParams }: Props) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:swaps")) notFound();
 
@@ -47,3 +48,5 @@ export default async function SwapsPage({ params, searchParams }: Props) {
         </>
     );
 }
+
+export default withMessages("(app)/[church]/swaps/page", SwapsPage);

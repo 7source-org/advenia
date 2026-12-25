@@ -13,6 +13,8 @@ vi.mock("@/features/services/service", () => ({
 }));
 vi.mock("../current-church", () => ({ currentChurch: vi.fn() }));
 vi.mock("next-intl/server", () => ({ getTranslations: vi.fn(), getFormatter: vi.fn() }));
+// The page itself, without the messages of its area around it
+vi.mock("@/i18n/area-messages", () => ({ withMessages: (_area: string, Screen: unknown) => Screen }));
 vi.mock("next/navigation", () => ({
     notFound: () => {
         throw new Error("404");

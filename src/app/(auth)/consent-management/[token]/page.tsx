@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { getConsentManagement, getManagedWhatsAppAuthorization } from "@/features/privacy/service";
+import { withMessages } from "@/i18n/area-messages";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
@@ -13,7 +14,7 @@ import { ManagementCard } from "./management-card";
 export async function generateMetadata(): Promise<Metadata> {
     return linkMetadata((await getTranslations("ConsentManagement"))("title"));
 }
-export default async function ConsentPage({ params }: { params: Promise<{ token: string }> }) {
+async function ConsentPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
     const t = await getTranslations("ConsentManagement");
     const { data: opened, refused } = await readLink(async () => {
@@ -53,3 +54,5 @@ export default async function ConsentPage({ params }: { params: Promise<{ token:
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/consent-management/[token]/page", ConsentPage);
