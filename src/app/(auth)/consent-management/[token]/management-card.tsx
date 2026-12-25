@@ -9,6 +9,7 @@ import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
 import type { ConsentManagement, WhatsAppAuthorization } from "@/features/privacy/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { AccessCard } from "../../access-card";
 import { authorizeManagedWhatsAppAction, removeManagedDataAction, revokeManagedConsentAction } from "./actions";
 import { WhatsAppDestinationsForm } from "./whatsapp-destinations-form";
 export function ManagementCard({
@@ -28,13 +29,11 @@ export function ManagementCard({
     const [done, setDone] = useState<"revoked" | "removed" | null>(null);
     const church = data.notice.church.name;
     return (
-        <article className="privacy-management flex w-full flex-col gap-6 rounded-xl border bg-card p-6 text-card-foreground">
-            <h1 className="type-title">{t("title")}</h1>
+        <AccessCard title={t("title")} description={done ? undefined : t("description", { name: data.person.name, church })}>
             {done ? (
                 <p role="status">{t(done)}</p>
             ) : (
                 <>
-                    <p>{t("description", { name: data.person.name, church })}</p>
                     <p>{consent(`states.${data.consent.state}`)}</p>
                     <section className="space-y-3">
                         <h2 className="text-lg font-semibold">{t("consentedNotice")}</h2>
@@ -102,6 +101,6 @@ export function ManagementCard({
                     />
                 </>
             )}
-        </article>
+        </AccessCard>
     );
 }

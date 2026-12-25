@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { WelcomePhrase } from "@/components/welcome-phrase";
+import { AccessFrame } from "../access-frame";
 import { ForgotPasswordForm } from "./forgot-password-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -10,9 +11,9 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default function ForgotPasswordPage() {
     return (
-        <>
+        <AccessFrame>
             <ForgotPasswordForm />
             <WelcomePhrase subject="access" className="pt-0" />
-        </>
+        </AccessFrame>
     );
 }

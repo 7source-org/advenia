@@ -1,0 +1,42 @@
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { toast } from "sonner";
+import { toastFailure } from "@/components/action-failure";
+import type { AcceptInvitationInput } from "@/features/persons/schemas";
+import { useServerAction } from "@/hooks/use-server-action";
+import { acceptInvitationAction } from "./actions";
+import { useAnswer } from "./invitation-frame";
+
+/** What accepting needs of an Invitation, whichever the case */
+export type Accepting = {
+    token: string;
+    church: string;
+    /** The notice shown, which accepting consents to; none for a minor, whose Guardian answers apart */
+    consent?: AcceptInvitationInput["consent"];
+};
+
+/** Accepts the Invitation and opens the Church. `pending` until its page arrives. */
+export function useAcceptInvitation({ token, church, consent }: Accepting) {
+    const t = useTranslations("Invitation");
+    const router = useRouter();
+    const call = useServerAction();
+    const [pending, start] = useAnswer();
+
+    const accept = (password?: string) =>
+        start(async () => {
+            const result = await call(acceptInvitationAction, token, { password, consent });
+            if (result.ok) {
+                toast.success(t("accepted", { church }));
+                router.replace(`/${result.data.slug}`);
+                // eslint-disable-next-line advenia/refresh-with-reason -- the Church's page may be in another language than this one
+                router.refresh();
+            } else if (result.code === "CHURCH_LOGIN_EXISTS") {
+                // The login already has the Church: the Invitation was cancelled, so the link now shows it dead
+                toast.error(t("alreadyLinked", { church }));
+                // eslint-disable-next-line advenia/refresh-with-reason -- a refused action revalidates nothing
+                router.refresh();
+            } else toastFailure(result);
+        });
+
+    return { accept, pending };
+}

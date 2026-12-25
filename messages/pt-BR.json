@@ -396,7 +396,6 @@
         "name": "Nome",
         "email": "E-mail",
         "password": "Senha",
-        "confirmPassword": "Confirme a senha",
         "submit": "Cadastrar",
         "submitting": "Cadastrando...",
         "hasAccount": "Já tem conta?",
@@ -959,13 +958,15 @@
         "sendAgain": "Enviar de novo",
         "useAnotherEmail": "Usar outro e-mail"
     },
+    "NewPassword": {
+        "confirmPassword": "Confirme a senha"
+    },
     "ResetPassword": {
         "metaTitle": "Escolha uma nova senha",
         "title": "Escolha uma nova senha",
         "titleInvite": "Defina sua senha",
         "description": "Use pelo menos {min} caracteres.",
         "password": "Nova senha",
-        "confirmPassword": "Confirme a senha",
         "submit": "Salvar senha",
         "submitting": "Salvando...",
         "success": "Senha salva. Entre com a nova senha.",
@@ -984,7 +985,6 @@
         "name": "Nome",
         "email": "E-mail",
         "password": "Escolha uma senha",
-        "confirmPassword": "Confirme a senha",
         "passwordHint": "Use pelo menos {min} caracteres. Você vai entrar com este e-mail e esta senha.",
         "accept": "Aceitar e entrar",
         "accepting": "Aceitando...",

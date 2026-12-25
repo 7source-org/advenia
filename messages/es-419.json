@@ -396,7 +396,6 @@
         "name": "Nombre",
         "email": "Correo electrónico",
         "password": "Contraseña",
-        "confirmPassword": "Confirma la contraseña",
         "submit": "Registrarse",
         "submitting": "Registrando...",
         "hasAccount": "¿Ya tienes una cuenta?",
@@ -959,13 +958,15 @@
         "sendAgain": "Enviar de nuevo",
         "useAnotherEmail": "Usar otro correo"
     },
+    "NewPassword": {
+        "confirmPassword": "Confirma la contraseña"
+    },
     "ResetPassword": {
         "metaTitle": "Elige una nueva contraseña",
         "title": "Elige una nueva contraseña",
         "titleInvite": "Define tu contraseña",
         "description": "Usa al menos {min} caracteres.",
         "password": "Nueva contraseña",
-        "confirmPassword": "Confirma la contraseña",
         "submit": "Guardar contraseña",
         "submitting": "Guardando...",
         "success": "Contraseña guardada. Inicia sesión con tu nueva contraseña.",
@@ -984,7 +985,6 @@
         "name": "Nombre",
         "email": "Correo electrónico",
         "password": "Elige una contraseña",
-        "confirmPassword": "Confirma la contraseña",
         "passwordHint": "Usa al menos {min} caracteres. Iniciarás sesión con este correo y esta contraseña.",
         "accept": "Aceptar e iniciar sesión",
         "accepting": "Aceptando...",

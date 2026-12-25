@@ -89,6 +89,18 @@ describe("Weight of the first load", () => {
             /^(zod|@hookform\/|better-auth)|\/schemas\.ts$|assistant\/(chat-on-demand|chat-session|chat-api|assistant-workspace|use-assistant-chat)\.tsx?$/;
         expect([...loadedWith(entry)].filter((name) => heavy.test(name))).toEqual([]);
     });
+
+    it.each(["accept-as-invitee", "switch-account", "invitation-frame", "accept-with-password"])(
+        "an Invitation accepted with one button brings no form code: %s.tsx",
+        (file) => {
+            const loaded = [...loadedWith(`src/app/(auth)/invitation/[token]/${file}.tsx`)];
+            expect(
+                loaded.filter((name) =>
+                    /^(zod|react-hook-form|@hookform\/|better-auth)|new-password-fields|auth\/(client|schemas)\.ts$/.test(name),
+                ),
+            ).toEqual([]);
+        },
+    );
 });
 
 describe("Private reads in the browser", () => {
@@ -595,6 +607,27 @@ describe("Database schema", () => {
         const classified = new Set([...Object.values(exportedTables).map(([table]) => table), ...neverExported]);
         expect(tables.filter((table) => !classified.has(table))).toEqual([]);
         expect([...classified].filter((table) => table !== "_prisma_migrations" && !tables.includes(table))).toEqual([]);
+    });
+});
+
+describe("Pages opened by a token", () => {
+    /** The token is a segment of the address, or a parameter that the page reads. */
+    const pages = filesUnder("src/app", /^page\.tsx$/).filter(
+        (file) => /\[\w*token\]/i.test(file) || /searchParams: Promise<\{[^}]*\btoken\b/.test(read(file)),
+    );
+
+    it("finds them, the Invitation and the password reset included", () => {
+        expect(pages).toEqual(
+            expect.arrayContaining(["src/app/(auth)/invitation/[token]/page.tsx", "src/app/(auth)/reset-password/page.tsx"]),
+        );
+    });
+
+    it("are not indexed and send no referrer: their metadata comes from linkMetadata, and nothing overrides it", () => {
+        const metadataOf = (file: string) => read(file).match(/export async function generateMetadata[\s\S]*?\n}\n/)?.[0] ?? "";
+        const returned = (file: string) => metadataOf(file).match(/\breturn\b.*/g) ?? [];
+        const safe = (file: string) =>
+            returned(file).length > 0 && returned(file).every((line) => /^return linkMetadata\(.*\);$/.test(line));
+        expect(pages.filter((file) => !safe(file))).toEqual([]);
     });
 });
 

@@ -1,44 +1,98 @@
 import type { Metadata } from "next";
-import { getTranslations, getLocale } from "next-intl/server";
+import Link from "next/link";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
+import { PrivacyNoticeView } from "@/components/privacy-notice-view";
+import { buttonVariants } from "@/components/ui/button";
+import type { InvitationDetails } from "@/features/persons/schemas";
 import { getInvitationByToken } from "@/features/persons/service";
-import { ApiError } from "@/lib/api/errors";
 import { getSession } from "@/lib/auth";
-import { InvitationCard, InvitationGone } from "./invitation-card";
+import { LinkUnavailable } from "../../access-card";
+import { AccessFrame } from "../../access-frame";
+import { linkMetadata, readLink } from "../../link-page";
+import { AcceptAsInvitee } from "./accept-as-invitee";
+import { AcceptWithPassword } from "./accept-with-password";
+import { invitationCase } from "./invitation-case";
+import { InvitationFrame } from "./invitation-frame";
+import { SwitchAccount } from "./switch-account";
 
 export async function generateMetadata(): Promise<Metadata> {
-    const t = await getTranslations("Invitation");
-    return { title: t("metaTitle") };
+    return linkMetadata((await getTranslations("Invitation"))("metaTitle"));
 }
 
-type InvitationPageProps = { params: Promise<{ token: string }> };
-
 /**
- * Reached from a Church's invitation e-mail: public, the link's token is the proof. When the e-mail has a login, who is
- * signed in on this browser decides what it offers: sign in, sign out of another account, or accept.
+ * Reached from a Church's invitation e-mail: public, the link's token is the proof. Whether the e-mail has a login and who is
+ * signed in on this browser decide here which one way to accept it shows.
  */
-export default async function InvitationPage({ params }: InvitationPageProps) {
+export default async function InvitationPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
-    let invitation;
-    try {
-        invitation = await getInvitationByToken(token, await getLocale());
-    } catch (error) {
-        if (error instanceof ApiError && error.code === "INVITATION_EXPIRED") return <InvitationGone reason="expired" />;
-        if (error instanceof ApiError && error.status === 404) return <InvitationGone reason="invalid" />;
-        throw error;
+    const [t, format, session, { data: invitation, refused }] = await Promise.all([
+        getTranslations("Invitation"),
+        getFormatter(),
+        getSession(),
+        getLocale().then((language) => readLink(() => getInvitationByToken(token, language))),
+    ]);
+    if (!invitation) {
+        return (
+            <AccessFrame>
+                <LinkUnavailable title={t(`${refused}Title`)} description={t(`${refused}Description`)} />
+            </AccessFrame>
+        );
     }
-    const session = await getSession();
-    const signedInAs = session?.user.email ?? null;
-    // E-mails are stored lower-cased; the service decides again by the login itself
+    const { churchName: church, inviterName: inviter } = invitation;
+    const invitedBy = inviter ? t("invitedBy", { inviter, church }) : t("invitedByChurch", { church });
+    const expires = t("expires", { date: format.dateTime(invitation.expiresAt, "tableTime") });
+    return (
+        <AccessFrame>
+            <DatesInReaderTimeZone />
+            <InvitationFrame token={token} church={church} description={`${invitedBy} ${expires}`}>
+                <Invited invitation={invitation} />
+                <WayToAccept token={token} invitation={invitation} signedInAs={session?.user.email ?? null} />
+            </InvitationFrame>
+        </AccessFrame>
+    );
+}
+
+/** Who is invited, and the Church's Privacy notice. */
+async function Invited({ invitation: { name, email, notice, minor } }: { invitation: InvitationDetails }) {
+    const t = await getTranslations("Invitation");
     return (
         <>
-            <DatesInReaderTimeZone />
-            <InvitationCard
-                token={token}
-                invitation={invitation}
-                signedInAs={signedInAs}
-                signedInAsInvitee={signedInAs === invitation.email}
-            />
+            <dl className="grid gap-1 text-sm break-words">
+                <dt className="text-muted-foreground">{t("name")}</dt>
+                <dd className="font-medium">{name}</dd>
+                <dt className="text-muted-foreground">{t("email")}</dt>
+                <dd className="font-medium">{email}</dd>
+            </dl>
+            {notice && <PrivacyNoticeView notice={notice} collapseLabel={t("readNotice")} />}
+            {notice && !minor && <p className="text-sm text-muted-foreground">{t("acceptanceConsent")}</p>}
         </>
     );
+}
+
+type WayToAcceptProps = { token: string; invitation: InvitationDetails; signedInAs: string | null };
+
+async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) {
+    const { churchName: church, email, notice, minor } = invitation;
+    const consent = notice && !minor ? { version: notice.version, language: notice.language } : undefined;
+    switch (invitationCase(invitation, signedInAs)) {
+        case "acceptWithPassword":
+            return <AcceptWithPassword token={token} church={church} consent={consent} />;
+        case "acceptAsInvitee":
+            return <AcceptAsInvitee token={token} church={church} consent={consent} email={email} />;
+        case "switchAccount":
+            return <SwitchAccount email={email} signedInAs={signedInAs!} />;
+        case "signInFirst": {
+            const t = await getTranslations("Invitation");
+            const here = `/invitation/${encodeURIComponent(token)}`;
+            return (
+                <>
+                    <p className="text-sm break-words text-muted-foreground">{t("hasLogin", { email })}</p>
+                    <Link href={`/sign-in?callbackUrl=${encodeURIComponent(here)}`} className={buttonVariants()}>
+                        {t("signIn")}
+                    </Link>
+                </>
+            );
+        }
+    }
 }

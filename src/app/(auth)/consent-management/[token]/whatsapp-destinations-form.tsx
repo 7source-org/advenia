@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { Button } from "@/components/ui/button";
+import { PendingButton } from "@/components/pending-button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import type { WhatsAppDestinations } from "@/features/privacy/schemas";
@@ -65,9 +65,9 @@ export function WhatsAppDestinationsForm({ token, name, initial }: { token: stri
                         {consent("guardianConfirmation")}
                     </FieldLabel>
                 </Field>
-                <Button type="submit" className="self-start" disabled={pending || !guardianConfirmed}>
+                <PendingButton type="submit" className="self-start" pending={pending} disabled={!guardianConfirmed}>
                     {t("whatsAppSave")}
-                </Button>
+                </PendingButton>
             </form>
         </section>
     );

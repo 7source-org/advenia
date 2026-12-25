@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Browser, expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
 import { newUserContext } from "../setup/users";
@@ -130,6 +130,67 @@ test.describe("Invitations (UI)", () => {
         const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
         expect(await read.json()).toMatchObject({ hasLogin: false, invitation: { state: "declined" } });
         await invitee.context.close();
+    });
+
+    test("only the case that chooses a password downloads the form, and accepting stays busy until the Church arrives", async ({
+        request,
+        browser,
+        baseURL,
+    }) => {
+        /** Whether what the page downloaded has the form's library, by an option name that no build renames */
+        const downloadedForm = async (page: Page) => {
+            await page.evaluate(() => new Promise<void>((resolve) => requestIdleCallback(() => resolve())));
+            const scripts = await page.evaluate(() =>
+                performance
+                    .getEntriesByType("resource")
+                    .map(({ name }) => name)
+                    .filter((name) => new URL(name).pathname.endsWith(".js")),
+            );
+            expect(scripts.length).toBeGreaterThan(0);
+            const sources = await Promise.all(scripts.map(async (url) => (await page.request.get(url)).text()));
+            return sources.some((source) => source.includes("shouldUseNativeValidation"));
+        };
+
+        const withoutLogin = await invitedPerson(request, browser, baseURL!);
+        const choosing = await inviteePage(browser);
+        await choosing.goto(withoutLogin.path);
+        await expect(choosing.getByLabel("Choose a password")).toBeVisible();
+        expect(await downloadedForm(choosing)).toBe(true);
+
+        const invitee = await newUserContext(browser, baseURL!);
+        const other = await newUserContext(browser, baseURL!);
+        const { church, path } = await invitedPerson(request, browser, baseURL!, false, invitee.user.email);
+        const [accepting, switching, signingIn] = [
+            await invitee.context.newPage(),
+            await other.context.newPage(),
+            await inviteePage(browser),
+        ];
+        await signingIn.goto(path);
+        await expect(signingIn.getByRole("link", { name: "Sign in to accept" })).toBeVisible();
+        await switching.goto(path);
+        await expect(switching.getByRole("button", { name: "Sign out" })).toBeVisible();
+        expect(await downloadedForm(switching)).toBe(false);
+        await accepting.goto(path);
+        const accept = accepting.getByRole("button", { name: "Accept", exact: true });
+        await expect(accept).toBeVisible();
+        expect(await downloadedForm(accepting)).toBe(false);
+
+        // The Church's page is held back: the answer already came, and the Invitation is still on the screen
+        let arrive = () => {};
+        const held = new Promise<void>((resolve) => (arrive = resolve));
+        await accepting.route(new RegExp(`/${church.slug}(\\?|$)`), async (route) => {
+            await held;
+            await route.continue();
+        });
+        const asked = accepting.waitForRequest(new RegExp(`/${church.slug}(\\?|$)`));
+        await accept.click();
+        await asked;
+        await expect(accepting.getByText(`Welcome to ${church.name}!`)).toBeVisible();
+        await expect(accepting.getByRole("button", { name: "Accepting..." })).toHaveAttribute("aria-busy", "true");
+        await expect(accepting.getByRole("button", { name: "Decline" })).toBeDisabled();
+        arrive();
+        await expect(accepting).toHaveURL(new RegExp(`/${church.slug}$`));
+        await Promise.all([invitee, other].map(({ context }) => context.close()));
     });
 
     test("an unknown link says so", async ({ browser }) => {

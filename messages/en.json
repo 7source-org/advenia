@@ -396,7 +396,6 @@
         "name": "Name",
         "email": "Email",
         "password": "Password",
-        "confirmPassword": "Confirm password",
         "submit": "Sign up",
         "submitting": "Signing up...",
         "hasAccount": "Already have an account?",
@@ -959,13 +958,15 @@
         "sendAgain": "Send again",
         "useAnotherEmail": "Use another email"
     },
+    "NewPassword": {
+        "confirmPassword": "Confirm password"
+    },
     "ResetPassword": {
         "metaTitle": "Choose a new password",
         "title": "Choose a new password",
         "titleInvite": "Set your password",
         "description": "Use at least {min} characters.",
         "password": "New password",
-        "confirmPassword": "Confirm password",
         "submit": "Save password",
         "submitting": "Saving...",
         "success": "Password saved. Sign in with your new password.",
@@ -984,7 +985,6 @@
         "name": "Name",
         "email": "E-mail",
         "password": "Choose a password",
-        "confirmPassword": "Confirm password",
         "passwordHint": "Use at least {min} characters. You sign in with this e-mail and this password.",
         "accept": "Accept and sign in",
         "accepting": "Accepting...",

@@ -4,32 +4,26 @@ import { redirect } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { cache } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { WelcomePhrase } from "@/components/welcome-phrase";
-import { assignmentRole, myChurchPath, type WhatsAppAction } from "@/features/notifications/schemas";
+import { assignmentRole, myChurchPath } from "@/features/notifications/schemas";
 import { getWhatsAppAction } from "@/features/notifications/service";
-import { ApiError } from "@/lib/api/errors";
 import { assignmentWhen } from "@/lib/email/templates";
+import { AccessCard, LinkUnavailable } from "../../access-card";
+import { AccessFrame } from "../../access-frame";
+import { linkMetadata, readLink } from "../../link-page";
 
 type PageProps = { params: Promise<{ token: string }> };
 
-/** What the token opens, or null when it is not valid; read once per request (metadata and page). */
-const viewOf = cache(async (token: string): Promise<WhatsAppAction | null> => {
-    try {
-        return await getWhatsAppAction(null, token);
-    } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
-        throw error;
-    }
-});
+/** What the token opens, or that it is not valid; read once per request (metadata and page). */
+const viewOf = cache((token: string) => readLink(() => getWhatsAppAction(null, token)));
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-    const view = await viewOf((await params).token);
+    const { data: view } = await viewOf((await params).token);
     const t =
         view?.type === "details"
             ? await getTranslations({ locale: view.language, namespace: "WhatsAppAction" })
             : await getTranslations("WhatsAppAction");
-    return { title: t("title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+    return linkMetadata(t("title"));
 }
 
 /**
@@ -39,29 +33,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
  */
 export default async function WhatsAppActionPage({ params }: PageProps) {
     const { token } = await params;
-    const view = await viewOf(token);
+    const { data: view } = await viewOf(token);
     if (view?.type === "consent") redirect(`/consent/${view.consentToken}`);
     if (view?.type === "church") redirect(myChurchPath(view.churchId));
     if (!view) {
         const t = await getTranslations("WhatsAppAction");
         return (
-            <div className="rounded-xl border bg-card p-6">
-                <h1 className="type-title">{t("title")}</h1>
-                <p>{t("invalid")}</p>
-            </div>
+            <AccessFrame>
+                <LinkUnavailable title={t("title")} description={t("invalid")} />
+            </AccessFrame>
         );
     }
     const locale = view.language;
     const t = await getTranslations({ locale, namespace: "WhatsAppAction" });
     const intro = { name: view.person.name, church: view.church.name };
     return (
-        <div lang={locale} className="w-full">
-            <Card className="w-full">
-                <CardHeader>
-                    <h1 className="type-title">{t("title")}</h1>
-                    <p>{view.guardian ? t("guardianIntro", intro) : t("intro", intro)}</p>
-                </CardHeader>
-                <CardContent className="flex flex-col gap-6">
+        <AccessFrame>
+            <div lang={locale}>
+                <AccessCard title={t("title")} description={view.guardian ? t("guardianIntro", intro) : t("intro", intro)}>
                     <ul className="flex flex-col gap-3" aria-label={t("assignments")}>
                         {view.assignments.map((item) => (
                             <li key={`${item.assignmentId}:${item.change}`} className="flex flex-col gap-1 rounded-lg border p-3">
@@ -96,8 +85,8 @@ export default async function WhatsAppActionPage({ params }: PageProps) {
                         {t("optOut")}
                     </Link>
                     {view.welcomeSubject && <WelcomePhrase subject={view.welcomeSubject} language={locale} className="pt-0" />}
-                </CardContent>
-            </Card>
-        </div>
+                </AccessCard>
+            </div>
+        </AccessFrame>
     );
 }

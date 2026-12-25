@@ -9,23 +9,18 @@ import type { Locale } from "@/i18n/config";
 import { messagesFor } from "@/i18n/messages";
 import { assignmentWhen } from "@/lib/email/templates";
 import { getResponseLink } from "@/features/response-links/service";
-import { ApiError } from "@/lib/api/errors";
+import { LinkUnavailable } from "../../access-card";
+import { AccessFrame } from "../../access-frame";
+import { linkMetadata, readLink } from "../../link-page";
 import { ResponseCard } from "./response-card";
 
-/** The Response link of the token, or null when it is not valid; read once per request (metadata and page). */
-const viewOf = cache(async (token: string): Promise<ResponseLink | null> => {
-    try {
-        return await getResponseLink(null, token);
-    } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null;
-        throw error;
-    }
-});
+/** The Response link of the token, or that it is not valid; read once per request (metadata and page). */
+const viewOf = cache((token: string) => readLink(() => getResponseLink(null, token)));
 
 export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
-    const view = await viewOf((await params).token);
+    const { data: view } = await viewOf((await params).token);
     const t = view ? await getTranslations({ locale: view.language, namespace: "ResponseLink" }) : await getTranslations("ResponseLink");
-    return { title: t("title"), robots: { index: false, follow: false }, referrer: "no-referrer" };
+    return linkMetadata(t("title"));
 }
 
 /** "Saturday, November 4 · 09:00–10:30" in the Service's time zone, or its announced local hours while under review. */
@@ -55,29 +50,30 @@ async function deadlineOf(date: string | null, locale: Locale) {
 /** A Response link: shows the Assignment in its Person's language; only the Confirm or Decline button answers. */
 export default async function RespondPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
-    const view = await viewOf(token);
+    const { data: view } = await viewOf(token);
     if (!view) {
         const t = await getTranslations("ResponseLink");
         return (
-            <div className="rounded-xl border bg-card p-6">
-                <h1 className="type-title">{t("title")}</h1>
-                <p>{t("invalid")}</p>
-            </div>
+            <AccessFrame>
+                <LinkUnavailable title={t("title")} description={t("invalid")} />
+            </AccessFrame>
         );
     }
     const locale = view.language;
     const messages = await messagesFor(locale);
     return (
-        <div lang={locale}>
+        <AccessFrame>
             <NextIntlClientProvider locale={locale} messages={messages}>
-                <ResponseCard
-                    token={token}
-                    initial={view}
-                    when={view.assignment ? await whenOf(view.assignment, locale) : null}
-                    deadline={await deadlineOf(view.assignment?.confirmationDeadline ?? null, locale)}
-                    welcome={<WelcomePhrase subject="schedules" language={locale} className="pt-2" />}
-                />
+                <div lang={locale}>
+                    <ResponseCard
+                        token={token}
+                        initial={view}
+                        when={view.assignment ? await whenOf(view.assignment, locale) : null}
+                        deadline={await deadlineOf(view.assignment?.confirmationDeadline ?? null, locale)}
+                        welcome={<WelcomePhrase subject="schedules" language={locale} className="pt-2" />}
+                    />
+                </div>
             </NextIntlClientProvider>
-        </div>
+        </AccessFrame>
     );
 }

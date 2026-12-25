@@ -33,6 +33,7 @@ const signedOutPages = [
     "/invitation/invalid",
     "/consent/invalid",
     "/consent-management/invalid",
+    "/consent-management/invalid/data",
     "/respond/invalid",
     "/whatsapp-opt-out/invalid",
     "/whatsapp-action/invalid",

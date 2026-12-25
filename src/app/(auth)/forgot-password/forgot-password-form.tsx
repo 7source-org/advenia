@@ -7,13 +7,14 @@ import { useMemo, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { authClient } from "@/lib/auth/client";
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/lib/auth/schemas";
+import { AccessCard } from "../access-card";
 
 /** The window of the server's limit on these requests, for a refusal that does not say how long is left. */
 const RETRY_AFTER_SECONDS = 60;
@@ -43,58 +44,56 @@ export function ForgotPasswordForm() {
     }
 
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t("title")}</CardTitle>
-                <CardDescription>{sentTo ? t("sent", { email: sentTo }) : t("description")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                {sentTo ? (
-                    <div className="flex flex-col gap-3">
-                        <Button type="button" disabled={form.formState.isSubmitting} onClick={form.handleSubmit(onSubmit)}>
-                            {form.formState.isSubmitting ? t("submitting") : t("sendAgain")}
-                        </Button>
-                        <Button type="button" variant="outline" disabled={form.formState.isSubmitting} onClick={() => setSentTo(null)}>
-                            {t("useAnotherEmail")}
-                        </Button>
-                        <Link href="/sign-in" className={buttonVariants({ variant: "link" })}>
-                            {t("backToSignIn")}
-                        </Link>
-                    </div>
-                ) : (
-                    <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
-                        <FieldGroup>
-                            <Controller
-                                name="email"
-                                control={form.control}
-                                render={({ field, fieldState }) => (
-                                    <Field data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
-                                        <Input
-                                            {...field}
-                                            id="email"
-                                            type="email"
-                                            autoComplete="email"
-                                            // Back from "Use another email", whose button is gone
-                                            autoFocus={form.formState.isSubmitted}
-                                            aria-invalid={fieldState.invalid}
-                                        />
-                                        {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                    </Field>
-                                )}
-                            />
-                            <Field>
-                                <Button type="submit" disabled={form.formState.isSubmitting}>
-                                    {form.formState.isSubmitting ? t("submitting") : t("submit")}
-                                </Button>
-                                <FieldDescription className="text-center">
-                                    <Link href="/sign-in">{t("backToSignIn")}</Link>
-                                </FieldDescription>
-                            </Field>
-                        </FieldGroup>
-                    </form>
-                )}
-            </CardContent>
-        </Card>
+        <AccessCard title={t("title")} description={sentTo ? t("sent", { email: sentTo }) : t("description")}>
+            {sentTo ? (
+                <div className="flex flex-col gap-3">
+                    <PendingButton
+                        type="button"
+                        pending={form.formState.isSubmitting}
+                        pendingLabel={t("submitting")}
+                        onClick={form.handleSubmit(onSubmit)}>
+                        {t("sendAgain")}
+                    </PendingButton>
+                    <Button type="button" variant="outline" disabled={form.formState.isSubmitting} onClick={() => setSentTo(null)}>
+                        {t("useAnotherEmail")}
+                    </Button>
+                    <Link href="/sign-in" className={buttonVariants({ variant: "link" })}>
+                        {t("backToSignIn")}
+                    </Link>
+                </div>
+            ) : (
+                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                    <FieldGroup>
+                        <Controller
+                            name="email"
+                            control={form.control}
+                            render={({ field, fieldState }) => (
+                                <Field data-invalid={fieldState.invalid}>
+                                    <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
+                                    <Input
+                                        {...field}
+                                        id="email"
+                                        type="email"
+                                        autoComplete="email"
+                                        // Back from "Use another email", whose button is gone
+                                        autoFocus={form.formState.isSubmitted}
+                                        aria-invalid={fieldState.invalid}
+                                    />
+                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                                </Field>
+                            )}
+                        />
+                        <Field>
+                            <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("submitting")}>
+                                {t("submit")}
+                            </PendingButton>
+                            <FieldDescription className="text-center">
+                                <Link href="/sign-in">{t("backToSignIn")}</Link>
+                            </FieldDescription>
+                        </Field>
+                    </FieldGroup>
+                </form>
+            )}
+        </AccessCard>
     );
 }

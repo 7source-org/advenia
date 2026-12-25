@@ -6,6 +6,7 @@ import { WelcomePhrase } from "@/components/welcome-phrase";
 import { getInstance } from "@/features/instance/service";
 import { getSession } from "@/lib/auth";
 import { safeCallbackUrl } from "@/lib/auth/redirect";
+import { AccessFrame } from "../access-frame";
 import { SignInForm } from "./sign-in-form";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -23,11 +24,11 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
     const { signIn } = getInstance();
     // Suspense is required by useSearchParams in the form (callbackUrl)
     return (
-        <>
+        <AccessFrame>
             <Suspense>
                 <SignInForm signUpEnabled={signIn.signUp} socialProviders={signIn.socialProviders} />
             </Suspense>
             <WelcomePhrase subject="access" className="pt-0" />
-        </>
+        </AccessFrame>
     );
 }

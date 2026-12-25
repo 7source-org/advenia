@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -28,6 +28,22 @@ afterEach(() => void toast.dismiss());
 describe("SignInForm", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+
+    it("stays busy while the browser leaves for a provider, and is ready again when it comes back to the page as it was", async () => {
+        signInSocial.mockResolvedValue({ error: null });
+        renderWithIntl(<SignInForm signUpEnabled socialProviders={["google", "github"]} />);
+
+        const google = screen.getByRole("button", { name: "Continue with Google" });
+        await userEvent.click(google);
+        await userEvent.click(google);
+        expect(signInSocial).toHaveBeenCalledOnce();
+        expect(google).toHaveAttribute("aria-busy", "true");
+        expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
+
+        act(() => void window.dispatchEvent(new Event("pageshow")));
+        expect(google).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
     });
 
     it("validates the fields before calling sign in", async () => {

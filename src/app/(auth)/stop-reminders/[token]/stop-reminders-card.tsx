@@ -2,10 +2,10 @@
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toastFailure } from "@/components/action-failure";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { PendingButton } from "@/components/pending-button";
 import type { StopReminders } from "@/features/stop-reminders/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { AccessCard } from "../../access-card";
 import { confirmStopRemindersAction } from "./actions";
 
 /** Whose reminders the link stops; only the button turns them off (opening the link changes nothing). */
@@ -25,25 +25,19 @@ export function StopRemindersCard({ token, initial }: { token: string; initial: 
         });
 
     return (
-        <Card className="w-full">
-            <CardHeader>
-                <h1 className="type-title">{t("title")}</h1>
-                <p>{t("intro", { name: view.person.name })}</p>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-4">
-                <p className="text-muted-foreground">{t("essential")}</p>
-                {view.receiveReminders ? (
-                    <div>
-                        <Button onClick={confirm} disabled={pending}>
-                            {t("confirm")}
-                        </Button>
-                    </div>
-                ) : (
-                    <p role="status" className="font-semibold">
-                        {t("stopped")}
-                    </p>
-                )}
-            </CardContent>
-        </Card>
+        <AccessCard title={t("title")} description={t("intro", { name: view.person.name })}>
+            <p className="text-muted-foreground">{t("essential")}</p>
+            {view.receiveReminders ? (
+                <div>
+                    <PendingButton onClick={confirm} pending={pending}>
+                        {t("confirm")}
+                    </PendingButton>
+                </div>
+            ) : (
+                <p role="status" className="font-semibold">
+                    {t("stopped")}
+                </p>
+            )}
+        </AccessCard>
     );
 }

@@ -1,7 +1,11 @@
+import type { Metadata } from "next";
 import { LocaleSwitcher } from "@/components/locale-switcher";
-import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 
+// Signing in may carry the address of an Invitation to return to, token included
+export const metadata: Metadata = { referrer: "no-referrer" };
+
+/** What surrounds the pages outside the shell. Each page puts its content in an `AccessFrame`, whose width it chooses. */
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
     return (
         <div className="relative flex min-h-svh items-center justify-center bg-muted p-6">
@@ -9,10 +13,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                 <LocaleSwitcher />
                 <ThemeToggle />
             </div>
-            <div className="flex w-full max-w-sm has-[.privacy-management]:max-w-3xl has-[.privacy-export]:max-w-3xl flex-col gap-6">
-                <Logo className="justify-center" />
-                {children}
-            </div>
+            {children}
         </div>
     );
 }

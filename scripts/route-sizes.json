@@ -29,8 +29,8 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/delivery-log": {
-            "size": 363000,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 368224,
+            "reason": "The shared pieces of the frontend review's tickets since SWR, a little at a time; the change that passed the limit, changes nothing on this route"
         },
         "/[church]/knowledge": {
             "size": 312847
@@ -145,7 +145,7 @@
             "size": 290930
         },
         "/invitation/[token]": {
-            "size": 357767
+            "size": 264208
         },
         "/reset-password": {
             "size": 322857

@@ -67,6 +67,9 @@ paths:
   focus, so never disable it with `disabled={pending}` or a `<fieldset disabled>` around it. An icon button (`size="icon-…"`)
   shows the spinner alone and keeps its `aria-label`. A spinner anywhere else is
   `Spinner` (`src/components/ui/spinner.tsx`), still with reduced motion.
+  When the work ends by opening another page, it is pending until that page arrives: the call and the `router.replace` in one
+  `start(async () => …)` of `useTransition`, never a state of its own nor `formState.isSubmitting`, which end with the answer
+  and let a second click act (`src/app/(auth)/busy-until-the-next-page.test.tsx`).
 - A control that its own action takes away leaves the focus somewhere useful: what goes calls `useFocusWhenGone(region, next)`
   (`src/hooks/use-focus-when-gone.ts`) with what comes next, such as the card it was in or the button that opened a form. A
   dialog says it with `finalFocus`, `false` when something else takes the focus.
@@ -144,6 +147,10 @@ paths:
     - **Do not ask**: accepting a Swap, signing out a device, anything redone with one click.
     - What the question names is kept in state from the click, not read from the page: the action's own refresh would
       change it while the dialog closes.
+- The pages outside the shell (`src/app/(auth)/`) are an `AccessFrame`, whose width the page chooses, around an `AccessCard`, whose
+  title is the page's `h1` (`access-frame.tsx`, `access-card.tsx`). A page opened by a token reads it with `readLink` and says that it
+  opens nothing with `LinkUnavailable`, never in a way that tells whether an account exists; its metadata is `linkMetadata(title)`,
+  unindexed and with no referrer (`link-page.ts`, enforced by the architecture test). A password being chosen is `NewPasswordFields`.
 - Church-scoped screens live under `src/app/(app)/[church]/` (`/<church-slug>/...`, ADR 0001). A new top-level page
   or route segment must be added to `RESERVED_SLUGS` (`src/features/churches/slug.ts`), or a Church could take its
   path; the architecture test enforces it.
