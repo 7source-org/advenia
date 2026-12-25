@@ -38,7 +38,7 @@ export function ServiceCalendar({ month, days, titleId }: ServiceCalendarProps) 
     return (
         <div className="space-y-2">
             <div className="overflow-hidden rounded-lg border">
-                <table aria-labelledby={titleId} className="w-full table-fixed text-center text-sm">
+                <table aria-labelledby={titleId} className="w-full table-fixed text-center text-sm tabular-nums">
                     <thead className="bg-muted">
                         <tr>
                             {Array.from({ length: 7 }, (_, day) => (

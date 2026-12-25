@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { getTranslations } from "next-intl/server";
 import { z } from "zod";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, INTERNAL_FAILURE } from "@/lib/api/errors";
 import { getLogger } from "@/lib/logger";
 import { type RateLimitOptions, consumeRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -41,6 +41,17 @@ const isSignInRedirect = (error: unknown) =>
     error instanceof Error && "digest" in error && /^NEXT_REDIRECT;[^;]*;\/sign-in;/.test(String(error.digest));
 
 /**
+ * What a person reads of a service's error. Services write English messages (API contract): the UI shows
+ * `Errors.codes.<code>` when it is translated.
+ */
+export async function errorText({ code, message }: { code: string; message: string }): Promise<string> {
+    const t = await getTranslations("Errors");
+    if (code === INTERNAL_FAILURE.code) return t("internal");
+    const key = `codes.${code}` as Parameters<typeof t.has>[0];
+    return t.has(key) ? t(key) : message;
+}
+
+/**
  * Runs the body of a Server Action, converting errors into the standard ActionResult:
  * ZodError → per-field errors, ApiError → translated `Errors.codes.<code>` (or its English message),
  * expired session → `UNAUTHORIZED`, anything else → generic message + log. Messages come from the "Errors" namespace
@@ -69,9 +80,7 @@ export async function runAction<T>(fn: () => Promise<T>, options: ActionOptions 
         }
         const t = await getTranslations("Errors");
         if (error instanceof ApiError) {
-            // Services throw English messages (API contract); the UI shows `Errors.codes.<code>` when translated
-            const key = `codes.${error.code}` as Parameters<typeof t.has>[0];
-            return { ok: false, error: t.has(key) ? t(key) : error.message, code: error.code, details: error.details };
+            return { ok: false, error: await errorText(error), code: error.code, details: error.details };
         }
         if (error instanceof z.ZodError) {
             return { ok: false, error: t("invalidData"), fieldErrors: z.flattenError(error).fieldErrors };

@@ -88,13 +88,13 @@ function PlanTarget({ id, ministryId, position, seriesTarget, mode, error, isVal
 
     return (
         <div className="flex items-center gap-2">
-            <span className="text-xs text-muted-foreground">{source()}</span>
+            <span className="text-xs text-muted-foreground tabular-nums">{source()}</span>
             <Input
                 id={`${id}-target`}
                 type="number"
                 min={1}
                 step={1}
-                className="h-8 w-20"
+                className="h-8 w-20 tabular-nums"
                 aria-label={t("coverageTarget", { position: name })}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? `${id}-error` : undefined}

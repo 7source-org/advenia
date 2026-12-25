@@ -6,6 +6,7 @@ import "@/app/api/v1/welcome-phrases/openapi";
 import "@/app/api/v1/users/openapi";
 import "@/app/api/v1/churches/openapi";
 import "@/app/api/v1/me/assignment-history/openapi";
+import "@/app/api/v1/me/assignments/decline/openapi";
 import "@/app/api/v1/me/preferences/openapi";
 import "@/app/api/v1/me/avatar/openapi";
 import "@/app/api/v1/me/email/openapi";

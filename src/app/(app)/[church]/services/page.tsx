@@ -107,7 +107,8 @@ export default async function ServicesPage({ params, searchParams }: Props) {
                                             )}
                                         </div>
                                         <p className="text-sm text-muted-foreground">
-                                            {date} · {formatServiceHours(format, t, service)} · {service.timeZone}
+                                            {date} · {formatServiceHours(format, t, service)} ·{" "}
+                                            <span translate="no">{service.timeZone}</span>
                                         </p>
                                         {start && (
                                             <p className="text-sm text-muted-foreground">

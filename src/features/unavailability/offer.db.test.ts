@@ -1,8 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { type ChurchContext, resolveChurchContext } from "@/features/churches/service";
 import { createMinistry } from "@/features/ministries/service";
+import { myNotificationsQuery } from "@/features/notifications/schemas";
+import { listMyNotifications, runDueNotifications } from "@/features/notifications/service";
 import { updatePreferences } from "@/features/preferences/service";
-import { addAssignment, publishSchedule, respondToAssignment } from "@/features/schedules/service";
+import { listAuditLogsQuery } from "@/features/audit/schemas";
+import { listChurchAuditLogs } from "@/features/audit/service";
+import { declineAssignmentsSchema } from "@/features/schedules/schemas";
+import { addAssignment, declineMyAssignments, getSchedule, publishSchedule, respondToAssignment } from "@/features/schedules/service";
 import { implicitPositionId } from "@/features/services/plan";
 import { changeServiceStatus } from "@/features/services/service";
 import { updatePerson } from "@/features/persons/service";
@@ -160,5 +166,136 @@ describe("Declaring my own Unavailability over published Assignments", () => {
         const edited = await updateMyUnavailability(rosa.actor, recorded.id, changes({ startDate: "2028-11-04" }));
 
         expect(edited.affectedAssignments).toEqual([]);
+    });
+});
+
+describe("Declining the affected Assignments in one go", () => {
+    type Assigned = Awaited<ReturnType<typeof assigned>>;
+    const chosen = (assignments: Assigned[]) =>
+        declineAssignmentsSchema.parse({
+            assignments: assignments.map(({ assignmentId, publishedAt }) => ({
+                id: assignmentId,
+                publishedAt: publishedAt!.toISOString(),
+            })),
+        });
+    const statusOf = async (context: ChurchContext, { key, assignmentId }: Assigned) =>
+        (await getSchedule(context, key)).positions.flatMap(({ assignments }) => assignments).find(({ id }) => id === assignmentId)!.status;
+
+    it("declines each one in its Church as an ordinary decline does, audited one by one", async () => {
+        const { central, hill, rosa } = await rosaInTwoChurches();
+        const music = await assigned(central.context, central.music.id, rosa.personId, "2028-11-04");
+        const youth = await assigned(hill.context, hill.youth.id, rosa.personId, "2028-11-05");
+
+        const result = await declineMyAssignments(rosa.actor, chosen([music, youth]));
+
+        expect(result).toEqual({ declined: [music.assignmentId, youth.assignmentId], failed: [] });
+        expect(await statusOf(central.context, music)).toBe("declined");
+        expect(await statusOf(hill.context, youth)).toBe("declined");
+        // Its administrators hear of it once the quiet window ends, as of any decline
+        at("2028-10-15T12:30:00Z");
+        await runDueNotifications();
+        for (const { context, entry } of [
+            { context: central.context, entry: music },
+            { context: hill.context, entry: youth },
+        ]) {
+            const { data } = await listChurchAuditLogs(context, listAuditLogsQuery.parse({ action: "assignment.decline" }));
+            expect(data).toEqual([
+                expect.objectContaining({ entityId: entry.assignmentId, user: expect.objectContaining({ id: rosa.actor.userId }) }),
+            ]);
+            const told = await listMyNotifications(context.actor, myNotificationsQuery.parse({}));
+            expect(told.data).toEqual([expect.objectContaining({ kind: "declines", assignments: [expect.anything()] })]);
+        }
+    });
+
+    it("keeps the others declined when some are refused, and says why for each of those", async () => {
+        const { central, rosa } = await rosaInTwoChurches();
+        const first = await assigned(central.context, central.music.id, rosa.personId, "2028-11-04");
+        const cancelled = await assigned(central.context, central.music.id, rosa.personId, "2028-11-05");
+        const republished = await assigned(central.context, central.music.id, rosa.personId, "2028-11-06");
+        const last = await assigned(central.context, central.music.id, rosa.personId, "2028-11-07");
+        await changeServiceStatus(central.context, cancelled.service.id, "cancel");
+
+        const result = await declineMyAssignments(
+            rosa.actor,
+            chosen([first, cancelled, { ...republished, publishedAt: new Date("2028-10-01T00:00:00Z") }, last]),
+        );
+
+        expect(result).toEqual({
+            declined: [first.assignmentId, last.assignmentId],
+            failed: [
+                { id: cancelled.assignmentId, code: "SCHEDULE_SERVICE_CANCELLED", message: expect.any(String) },
+                { id: republished.assignmentId, code: "SCHEDULE_PUBLICATION_CHANGED", message: expect.any(String) },
+            ],
+        });
+        expect(await statusOf(central.context, republished)).toBe("pending");
+        // Trying again is safe for what was already declined
+        expect(await declineMyAssignments(rosa.actor, chosen([first, republished]))).toEqual({
+            declined: [first.assignmentId, republished.assignmentId],
+            failed: [],
+        });
+    });
+
+    it("never declines someone else's, not even for a Church administrator", async () => {
+        const { central, rosa } = await rosaInTwoChurches();
+        const hers = await assigned(central.context, central.music.id, rosa.personId, "2028-11-04");
+        const other = await regularLogin({ name: "Vera", email: "vera@example.com" });
+        await linkLogin(other.login, central.church);
+
+        for (const actor of [other.actor, central.context.actor]) {
+            expect(await declineMyAssignments(actor, chosen([hers]))).toEqual({
+                declined: [],
+                failed: [{ id: hers.assignmentId, code: "SCHEDULE_ASSIGNMENT_NOT_FOUND", message: expect.any(String) }],
+            });
+        }
+        expect(await statusOf(central.context, hers)).toBe("pending");
+    });
+
+    it("declines 70 at once", async () => {
+        const { central, rosa } = await rosaInTwoChurches();
+        // One Service a day, straight to the database
+        const first = await assigned(central.context, central.music.id, rosa.personId, "2028-11-01");
+        const { linkId, positionId } = await db.assignment.findUniqueOrThrow({ where: { id: first.assignmentId } });
+        const publishedAt = first.publishedAt!;
+        const days = Array.from({ length: 69 }, (_, index) => ({
+            serviceId: randomUUID(),
+            scheduleId: randomUUID(),
+            id: randomUUID(),
+            startsAt: new Date(Date.UTC(2028, 10, 2 + index, 12)),
+        }));
+        await db.service.createMany({
+            data: days.map(({ serviceId: id, startsAt }) => ({
+                id,
+                churchId: central.church.id,
+                name: "Worship",
+                localDate: startsAt.toISOString().slice(0, 10),
+                startTime: "09:00",
+                endTime: "10:30",
+                endsNextDay: false,
+                timeZone: central.church.timeZone,
+                startsAt,
+                endsAt: new Date(startsAt.getTime() + 90 * 60_000),
+            })),
+        });
+        await db.schedule.createMany({
+            data: days.map(({ scheduleId: id, serviceId }) => ({
+                id,
+                serviceId,
+                ministryId: central.music.id,
+                status: "published" as const,
+                publishedAt,
+                publishedPositions: [],
+            })),
+        });
+        await db.assignment.createMany({
+            data: days.map(({ id, scheduleId }) => ({ id, scheduleId, positionId, linkId, status: "pending" as const })),
+        });
+        const chosenIds = [first.assignmentId, ...days.map(({ id }) => id)].map((id) => ({ id, publishedAt: publishedAt.toISOString() }));
+        expect(chosenIds).toHaveLength(70);
+
+        const { declined, failed } = await declineMyAssignments(rosa.actor, declineAssignmentsSchema.parse({ assignments: chosenIds }));
+
+        expect(failed).toEqual([]);
+        expect(declined).toHaveLength(70);
+        expect(await db.assignment.count({ where: { status: "declined" } })).toBe(70);
     });
 });

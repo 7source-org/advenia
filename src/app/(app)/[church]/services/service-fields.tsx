@@ -49,6 +49,8 @@ export function ServiceField({
                         {...field}
                         id={id}
                         type={type}
+                        // The name of a Service, not of the person who fills it in
+                        autoComplete="off"
                         value={field.value ?? ""}
                         aria-invalid={!!error}
                         onChange={({ target: { value } }) => {

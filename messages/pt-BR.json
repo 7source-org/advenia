@@ -1587,7 +1587,7 @@
         "assignmentDeclined": "Recusada",
         "needsResponse": "Aguarda resposta",
         "confirm": "Confirmar",
-        "confirming": "Confirmando...",
+        "confirming": "Confirmando…",
         "decline": "Recusar",
         "declineTitle": "Recusar esta escalação?",
         "declineDescription": "Sua vaga será liberada imediatamente. Peça a um líder do ministério se quiser ser escalado novamente.",
@@ -2552,7 +2552,7 @@
         "startTime": "Das",
         "endTime": "Às",
         "reason": "Motivo (opcional)",
-        "reasonHint": "Não precisa dar detalhes: \"motivo pessoal\" basta.",
+        "reasonHint": "Não precisa dar detalhes: “motivo pessoal” basta.",
         "reasonSeenBy": "Os líderes e administradores de {churches} vão ver.",
         "reasonSeenByNone": "Vale nas igrejas em que você entrar, e os líderes e administradores delas vão ver.",
         "reasonSeenByChurch": "Os líderes e administradores de {church} vão ver.",
@@ -2593,9 +2593,9 @@
         "offerConfirmed": "Confirmada",
         "offerKeepAll": "Manter todas",
         "offerDeclineCount": "{count, plural, one {Recusar #} other {Recusar #}}",
-        "offerDeclining": "Recusando...",
+        "offerDeclining": "Recusando…",
         "offerDeclined": "{count, plural, one {# escalação recusada} other {# escalações recusadas}}",
-        "offerFailed": "Não foi possível recusar {service} ({when}): {error}"
+        "offerFailed": "{count, plural, one {# escalação não foi recusada. Veja o motivo ao lado dela ou tente de novo.} other {# escalações não foram recusadas. Veja o motivo ao lado de cada uma ou tente de novo.}}"
     },
     "Swaps": {
         "title": "Trocas e repasses",

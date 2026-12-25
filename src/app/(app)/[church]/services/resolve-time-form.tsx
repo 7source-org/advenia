@@ -5,10 +5,7 @@ import { useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
-import { ActionFailure } from "@/components/action-failure";
-import { useDialogForm } from "@/components/form-dialog";
-import { Button } from "@/components/ui/button";
-import { DialogFooter } from "@/components/ui/dialog";
+import { FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { Field, FieldError, FieldLabel, FieldLegend, FieldSet } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ResolveServiceTimeInput, resolveServiceTimeSchema } from "@/features/services/schemas";
@@ -22,7 +19,7 @@ export function ResolveTimeForm({ churchId, service }: ResolveTimeFormProps) {
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const id = useId();
-    const [resolver] = useState(() => zodResolver(resolveServiceTimeSchema(validation)));
+    const [resolver] = useState(() => zodResolver(resolveServiceTimeSchema(validation, service.pendingTimes.start ? "start" : "end")));
     const form = useForm<ResolveServiceTimeInput>({ resolver, defaultValues: {} });
     const [start, end] = useWatch({ control: form.control, name: ["start", "end"] });
     const { close } = useDialogForm({ dirty: Boolean(start || end), saving: form.formState.isSubmitting });
@@ -46,6 +43,8 @@ export function ResolveTimeForm({ churchId, service }: ResolveTimeFormProps) {
                         key={endpoint}
                         name={endpoint}
                         control={form.control}
+                        // Either one is enough: choosing the other takes back what this one asked for
+                        rules={{ deps: endpoint === "start" ? "end" : "start" }}
                         render={({ field, fieldState }) =>
                             pending.reason !== "repeated" ? (
                                 <Field data-invalid={fieldState.invalid}>
@@ -63,13 +62,14 @@ export function ResolveTimeForm({ churchId, service }: ResolveTimeFormProps) {
                                     <FieldError errors={[fieldState.error]} />
                                 </Field>
                             ) : (
-                                <FieldSet className="gap-2">
+                                <FieldSet className="gap-2" data-invalid={fieldState.invalid}>
                                     <FieldLegend>{label}</FieldLegend>
-                                    {pending.offsets.map((offset) => (
+                                    {pending.offsets.map((offset, index) => (
                                         <label key={offset} className="flex items-center gap-2 text-sm">
                                             <input
                                                 type="radio"
                                                 name={fieldId}
+                                                ref={index === 0 ? field.ref : undefined}
                                                 className="accent-primary"
                                                 checked={field.value?.kind === "offset" && field.value.offset === offset}
                                                 onChange={() => field.onChange({ kind: "offset", offset })}
@@ -77,18 +77,14 @@ export function ResolveTimeForm({ churchId, service }: ResolveTimeFormProps) {
                                             {t("offset", { offset: offset.replace("-", "−") })}
                                         </label>
                                     ))}
+                                    <FieldError errors={[fieldState.error]} />
                                 </FieldSet>
                             )
                         }
                     />
                 );
             })}
-            <ActionFailure failure={failureOf(form)} />
-            <DialogFooter>
-                <Button type="submit" disabled={form.formState.isSubmitting || (!start && !end)}>
-                    {t("saveTime")}
-                </Button>
-            </DialogFooter>
+            <FormDialogFooter submitLabel={t("saveTime")} failure={failureOf(form)} />
         </form>
     );
 }

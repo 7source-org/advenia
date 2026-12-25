@@ -1,5 +1,6 @@
 import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { churchRunByNewLogin, linkToChurch, unique } from "../setup/churches";
+import { expectAccessible } from "../setup/axe";
 import { newUserContext } from "../setup/users";
 
 // Unavailability: a person declares when they can't serve, in Settings and
@@ -33,17 +34,17 @@ test("a person declares, edits and deletes when they can't serve from Settings",
     await card.getByRole("button", { name: "Add" }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByRole("heading", { name: "When can't you serve?" })).toBeVisible();
-    await expect(dialog.getByText('No detail needed: "personal reason" is enough.')).toBeVisible();
+    await expect(dialog.getByText("No detail needed: “personal reason” is enough.")).toBeVisible();
     await dialog.getByLabel("First day").fill("2030-03-14");
     await dialog.getByLabel("Reason (optional)").fill("Personal reason");
     await dialog.getByRole("button", { name: "Save" }).click();
     await expect(page.getByText("Unavailability saved")).toBeVisible();
-    await expect(card.getByText("Thursday, March 14 · All day")).toBeVisible();
+    await expect(card.getByText("Thursday, March 14, 2030 · All day")).toBeVisible();
     await expect(card.getByText("Holds in all your Churches")).toBeVisible();
     await expect(card.getByText("Reason: Personal reason")).toBeVisible();
 
     // A window with the end before the start is refused in the form
-    await card.getByRole("button", { name: "Edit Thursday, March 14 · All day" }).click();
+    await card.getByRole("button", { name: "Edit Thursday, March 14, 2030 · All day" }).click();
     await dialog.getByRole("button", { name: "Every week" }).click();
     await dialog.getByLabel("Day of the week").click();
     await page.getByRole("option", { name: "Wednesday" }).click();
@@ -130,8 +131,8 @@ test("declaring over published Assignments offers to decline them: one unticked 
 
         const offer = page.getByRole("dialog", { name: "You are scheduled at these times" });
         await expect(offer.getByText("Your Unavailability is saved.", { exact: false })).toBeVisible();
-        await expect(offer.getByText("Morning worship · Thursday, March 14 · 9:00 AM–10:30 AM")).toBeVisible();
-        await expect(offer.getByText("Evening worship · Thursday, March 14 · 7:00 PM–8:00 PM")).toBeVisible();
+        await expect(offer.getByText("Morning worship · Thursday, March 14, 2030 · 9:00 AM–10:30 AM")).toBeVisible();
+        await expect(offer.getByText("Evening worship · Thursday, March 14, 2030 · 7:00 PM–8:00 PM")).toBeVisible();
         await expect(offer.getByText("Awaiting your answer")).toHaveCount(2);
         const evening = offer.getByRole("checkbox", { name: /Evening worship/ });
         await expect(evening).toBeChecked();
@@ -148,14 +149,56 @@ test("declaring over published Assignments offers to decline them: one unticked 
         expect(morning.positions[0].assignments[0].status).toBe("declined");
         expect(kept.positions[0].assignments[0].status).toBe("pending");
         // The Unavailability stays saved
-        await expect(card.getByText("Thursday, March 14 · All day")).toBeVisible();
+        await expect(card.getByText("Thursday, March 14, 2030 · All day")).toBeVisible();
+    } finally {
+        await Promise.all([person.context.close(), administrator.context.close()]);
+    }
+});
+
+test("the offer keeps the Assignment that could not be declined, with why, once the other one is", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator, person, scheduled } = await scheduledOn14March(request, browser, baseURL!, [
+        { name: "Morning worship", startTime: "09:00", endTime: "10:30" },
+        { name: "Evening worship", startTime: "19:00", endTime: "20:00" },
+    ]);
+    try {
+        const page = await person.context.newPage();
+        await page.goto("/settings");
+        const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+        await card.getByRole("button", { name: "Add" }).click();
+        const form = page.getByRole("dialog");
+        await form.getByLabel("First day").fill("2030-03-14");
+        await form.getByRole("button", { name: "Save" }).click();
+        const offer = page.getByRole("dialog", { name: "You are scheduled at these times" });
+        await expect(offer.getByRole("checkbox")).toHaveCount(2);
+
+        // Cancelled by the Church while the person reads the offer
+        const services = `/api/v1/churches/${church.id}/services`;
+        expect((await administrator.context.request.post(`${services}/${scheduled[1]!.service.id}/cancel`)).ok()).toBe(true);
+        await offer.getByRole("button", { name: "Decline 2" }).click();
+
+        await expect(offer.getByRole("alert")).toHaveText("1 Assignment couldn't be declined. See why beside it, or try again.");
+        const evening = offer.getByRole("checkbox");
+        await expect(evening).toHaveAccessibleName(/Evening worship/);
+        await expect(evening).toHaveAccessibleDescription("This Service was cancelled.");
+        await expect(evening).toBeChecked();
+        await expect(offer.getByRole("button", { name: "Decline 1" })).toBeFocused();
+        await expectAccessible(page, { label: "the offer to decline after a refusal" });
+        const morning = await (await administrator.context.request.get(scheduled[0]!.path)).json();
+        expect(morning.positions[0].assignments[0].status).toBe("declined");
+
+        await offer.getByRole("button", { name: "Keep all" }).click();
+        await expect(offer).toBeHidden();
     } finally {
         await Promise.all([person.context.close(), administrator.context.close()]);
     }
 });
 
 test.describe("Unavailability API", () => {
-    test("returns the affected Assignments, which the client declines through respond", async ({ request, browser, baseURL }) => {
+    test("returns the affected Assignments, which the client declines one by one or together", async ({ request, browser, baseURL }) => {
         const { church, administrator, person, sound, scheduled } = await scheduledOn14March(request, browser, baseURL!, [
             { name: "Morning worship", startTime: "09:00", endTime: "10:30" },
             { name: "Evening worship", startTime: "19:00", endTime: "20:00" },
@@ -195,6 +238,31 @@ test.describe("Unavailability API", () => {
             expect((await extended.json()).affectedAssignments).toEqual([
                 expect.objectContaining({ service: expect.objectContaining({ name: "Evening worship" }) }),
             ]);
+
+            // Several at once: what is already declined, what is declined now and what is not theirs
+            const { id, publishedAt } = (await extended.json()).affectedAssignments[0];
+            const unknown = crypto.randomUUID();
+            const several = {
+                data: {
+                    assignments: [
+                        { id: affected.id, publishedAt: affected.publishedAt },
+                        { id, publishedAt },
+                        { id: unknown, publishedAt },
+                    ],
+                },
+            };
+            const answered = await api.post("/api/v1/me/assignments/decline", several);
+            expect(answered.status()).toBe(200);
+            expect(await answered.json()).toEqual({
+                declined: [affected.id, id],
+                failed: [{ id: unknown, code: "SCHEDULE_ASSIGNMENT_NOT_FOUND", message: expect.any(String) }],
+            });
+            const evening = await (await administrator.context.request.get(scheduled[1]!.path)).json();
+            expect(evening.positions[0].assignments[0].status).toBe("declined");
+            expect((await api.post("/api/v1/me/assignments/decline", { data: { assignments: [] } })).status()).toBe(400);
+            // The administrator can't decline it for them
+            const other = await administrator.context.request.post("/api/v1/me/assignments/decline", several);
+            expect((await other.json()).declined).toEqual([]);
         } finally {
             await Promise.all([person.context.close(), administrator.context.close()]);
         }
@@ -361,7 +429,7 @@ test.describe("Recording an Unavailability for someone", () => {
             await form.getByLabel("Reason (optional)").fill("Told me in person");
             await form.getByRole("button", { name: "Save" }).click();
             await expect(page.getByText("Unavailability saved")).toBeVisible();
-            const period = "From March 14 to March 16 · All day";
+            const period = "From March 14, 2030 to March 16, 2030 · All day";
             await expect(dialog.getByText(period)).toBeVisible();
             await expect(dialog.getByText(`Recorded by ${church.name}`)).toBeVisible();
 
@@ -482,7 +550,7 @@ test.describe("Recording an Unavailability for someone", () => {
             const adminPage = await administrator.context.newPage();
             await adminPage.goto(`/${church.slug}/people/${leeId}/export`);
             await expect(adminPage.getByRole("heading", { name: "Unavailabilities" })).toBeVisible();
-            await expect(adminPage.getByText("Thursday, March 14 · All day")).toBeVisible();
+            await expect(adminPage.getByText("Thursday, March 14, 2030 · All day")).toBeVisible();
             await expect(adminPage.getByText("Reason: Clinic visit")).toBeVisible();
             await expect(adminPage.getByText("Reason: Night shift")).toHaveCount(0);
 

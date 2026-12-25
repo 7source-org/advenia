@@ -54,6 +54,9 @@ export class ApiError extends Error {
     }
 }
 
+/** What a client is told of an unexpected error: never its own text. */
+export const INTERNAL_FAILURE = { code: "INTERNAL_ERROR", message: "Internal error, try again later" };
+
 /** Converts any error into the standard response. Unexpected errors become 500 without leaking internals. */
 export function toErrorResponse(error: unknown, requestId?: string): NextResponse<ApiErrorBody> {
     if (error instanceof ApiError) {
@@ -68,5 +71,5 @@ export function toErrorResponse(error: unknown, requestId?: string): NextRespons
             { status: 400 },
         );
     }
-    return NextResponse.json({ error: { code: "INTERNAL_ERROR", message: "Internal error, try again later", requestId } }, { status: 500 });
+    return NextResponse.json({ error: { ...INTERNAL_FAILURE, requestId } }, { status: 500 });
 }

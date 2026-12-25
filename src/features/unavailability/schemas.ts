@@ -76,7 +76,7 @@ export type UnavailabilityRecord = z.infer<typeof unavailabilityRecordSchema>;
 
 /**
  * A published Assignment of the person that their own Unavailability, as just saved, newly covers: what the offer to
- * decline lists. Decline it through the Schedule's `respond` (with `publishedAt`).
+ * decline lists. Decline it through the Schedule's `respond` or, several at once, `declineMyAssignments` (with `publishedAt`).
  */
 export const affectedAssignmentSchema = z
     .object({
@@ -100,7 +100,7 @@ export const affectedAssignmentSchema = z
         /** The Position as published; null: the Ministry's implicit Position */
         position: z.string().nullable(),
         status: z.enum(["pending", "confirmed"]),
-        /** The publication it belongs to: send it back to `respond` */
+        /** The publication it belongs to: send it back when declining */
         publishedAt: z.date(),
     })
     .meta({ id: "AffectedAssignment" });

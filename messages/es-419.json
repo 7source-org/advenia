@@ -1587,7 +1587,7 @@
         "assignmentDeclined": "Rechazada",
         "needsResponse": "Espera respuesta",
         "confirm": "Confirmar",
-        "confirming": "Confirmando...",
+        "confirming": "Confirmando…",
         "decline": "Rechazar",
         "declineTitle": "¿Rechazar esta asignación?",
         "declineDescription": "Tu lugar quedará vacante de inmediato. Pide a un líder del ministerio que te vuelva a asignar si cambias de opinión.",
@@ -2552,7 +2552,7 @@
         "startTime": "Desde",
         "endTime": "Hasta",
         "reason": "Motivo (opcional)",
-        "reasonHint": "No hace falta dar detalles: \"motivo personal\" basta.",
+        "reasonHint": "No hace falta dar detalles: “motivo personal” basta.",
         "reasonSeenBy": "Los líderes y administradores de {churches} lo verán.",
         "reasonSeenByNone": "Valdrá en las iglesias a las que te unas, y sus líderes y administradores lo verán.",
         "reasonSeenByChurch": "Los líderes y administradores de {church} lo verán.",
@@ -2593,9 +2593,9 @@
         "offerConfirmed": "Confirmada",
         "offerKeepAll": "Mantener todas",
         "offerDeclineCount": "{count, plural, one {Rechazar #} other {Rechazar #}}",
-        "offerDeclining": "Rechazando...",
+        "offerDeclining": "Rechazando…",
         "offerDeclined": "{count, plural, one {# asignación rechazada} other {# asignaciones rechazadas}}",
-        "offerFailed": "No se pudo rechazar {service} ({when}): {error}"
+        "offerFailed": "{count, plural, one {# asignación no se rechazó. Mira el motivo junto a ella o intenta de nuevo.} other {# asignaciones no se rechazaron. Mira el motivo junto a cada una o intenta de nuevo.}}"
     },
     "Swaps": {
         "title": "Cambios y traspasos",

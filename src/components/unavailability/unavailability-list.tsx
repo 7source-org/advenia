@@ -1,7 +1,7 @@
 "use client";
 
 import { PencilIcon, Trash2Icon } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useState } from "react";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import type { ConfirmResult } from "@/hooks/use-confirm";
@@ -23,6 +23,7 @@ type UnavailabilityListProps = {
 export function UnavailabilityList({ unavailabilities, ownBadge, onEdit, onDelete }: UnavailabilityListProps) {
     const t = useTranslations("Unavailability");
     const format = useFormatter();
+    const now = useNow();
     const [deleting, setDeleting] = useState<Unavailability | null>(null);
 
     if (unavailabilities.length === 0) return <p className="text-sm text-muted-foreground">{t("empty")}</p>;
@@ -31,7 +32,7 @@ export function UnavailabilityList({ unavailabilities, ownBadge, onEdit, onDelet
         <>
             <ul className="divide-y">
                 {unavailabilities.map((unavailability) => {
-                    const period = describeUnavailability(format, t, unavailability);
+                    const period = describeUnavailability(format, t, unavailability, now);
                     return (
                         <li key={unavailability.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                             <div className="flex min-w-0 flex-col gap-1">

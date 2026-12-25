@@ -51,7 +51,7 @@ test("a leader sees who is unavailable in the picker and the editor, and a membe
         await expect(picker.getByText("Available people come first, then those already serving in this Ministry.")).toBeVisible();
         const patRow = picker.getByRole("listitem").filter({ hasText: "Pat Away" });
         await expect(patRow.getByText("Unavailable", { exact: true })).toBeVisible();
-        await expect(patRow.getByText("Unavailable: Thursday, March 14 · All day")).toBeVisible();
+        await expect(patRow.getByText("Unavailable: Thursday, March 14, 2030 · All day")).toBeVisible();
         await expect(patRow.getByText("Reason: Surgery")).toBeVisible();
         await expect(picker.getByRole("listitem").filter({ hasText: "Ana Here" }).getByText("Available", { exact: true })).toBeVisible();
         const order = await picker
@@ -65,7 +65,7 @@ test("a leader sees who is unavailable in the picker and the editor, and a membe
         await expect(picker).toBeHidden();
         const patAssignment = page.getByRole("main");
         // On the Assignment, and again in the Draft's list of Conflicts to review
-        await expect(patAssignment.getByText("Unavailable: Thursday, March 14 · All day")).toHaveCount(2);
+        await expect(patAssignment.getByText("Unavailable: Thursday, March 14, 2030 · All day")).toHaveCount(2);
         await expect(patAssignment.getByText("Reason: Surgery")).toHaveCount(2);
         await expect(page.getByRole("region", { name: "Conflicts to review (1)" }).getByText("Pat Away · General")).toBeVisible();
 
@@ -223,7 +223,7 @@ test("a leader reviews Conflicts in the publish previews and the month, the pers
         await page.goto(`/${church.slug}/schedules/${service.id}/${sound.id}`);
         const review = page.getByRole("region", { name: "Conflicts to review (1)" });
         await expect(review.getByText("They don't block publishing.")).toBeVisible();
-        await expect(review.getByText("Unavailable: Wednesday, March 20 · All day")).toBeVisible();
+        await expect(review.getByText("Unavailable: Wednesday, March 20, 2030 · All day")).toBeVisible();
         const draft = await (await leader.context.request.get(path)).json();
         expect(draft).toMatchObject({ canPublish: true, conflicts: [{ person: { personId: leeId }, conflicts: [conflict] }] });
 

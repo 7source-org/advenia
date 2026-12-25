@@ -11,9 +11,11 @@ import { requestEmailChange, updateMyProfile } from "@/features/persons/service"
 import { revokeOtherSessions, revokeSession } from "@/features/sessions/service";
 import { type UpdatePreferencesInput, updatePreferencesSchema } from "@/features/preferences/schemas";
 import { updatePreferences } from "@/features/preferences/service";
+import { type DeclineAssignmentsInput, declineAssignmentsSchema } from "@/features/schedules/schemas";
+import { declineMyAssignments } from "@/features/schedules/service";
 import { type UnavailabilityFormOutput, updateUnavailabilitySchema, createUnavailabilitySchema } from "@/features/unavailability/schemas";
 import { createMyUnavailability, deleteMyUnavailability, updateMyUnavailability } from "@/features/unavailability/service";
-import { runAction } from "@/lib/action";
+import { errorText, runAction } from "@/lib/action";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
 
@@ -93,6 +95,19 @@ export async function createMyUnavailabilityAction(input: UnavailabilityFormOutp
         const saved = await createMyUnavailability(actor, createUnavailabilitySchema(await getTranslations("Validation")).parse(input));
         revalidatePath("/settings");
         return saved.affectedAssignments;
+    });
+}
+
+/**
+ * Declines the person's own Assignments, each as an ordinary decline: returns the ones declined and, for each of the others,
+ * why it stays, in the person's language.
+ */
+export async function declineMyAssignmentsAction(assignments: DeclineAssignmentsInput["assignments"]) {
+    return runAction(async () => {
+        const { declined, failed } = await declineMyAssignments(await requireActor(), declineAssignmentsSchema.parse({ assignments }));
+        // They show on Home, on the Schedules and in the menu's counts of each of their Churches
+        revalidatePath("/", "layout");
+        return { declined, failed: await Promise.all(failed.map(async ({ id, ...error }) => ({ id, error: await errorText(error) }))) };
     });
 }
 

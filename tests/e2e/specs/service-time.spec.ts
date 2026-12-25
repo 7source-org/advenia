@@ -36,6 +36,10 @@ test("a Church administrator reviews a repeated local hour with both offsets in 
         await adminPage.getByRole("button", { name: "Resolve time" }).click();
         const dialog = adminPage.getByRole("dialog");
         await expect(dialog.getByRole("radio", { name: "UTC−04:00" })).toBeVisible();
+        // Saving with nothing chosen says what is missing, there
+        await dialog.getByRole("button", { name: "Save time" }).click();
+        await expect(dialog.getByRole("group", { name: "Start time" })).toHaveAccessibleDescription("Choose at least one time to resolve");
+        await expect(dialog.getByRole("radio", { name: "UTC−04:00" })).toBeFocused();
         await dialog.getByRole("radio", { name: "UTC−05:00" }).check();
         await dialog.getByRole("button", { name: "Save time" }).click();
         await expect(dialog).toBeHidden();

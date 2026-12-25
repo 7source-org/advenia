@@ -169,7 +169,8 @@ paths:
 - A date is written in one of three formats, with the month always in letters (`src/i18n/formats.ts`; TypeScript refuses another name):
   `format.dateTime(date, "table")` in a list or a cell ("Apr 3, 2026"), `"tableTime"` wherever a date has its hour, in a
   sentence too, and `"text"` in a sentence or a heading ("April 3, 2026"). A third argument adds the zone or the weekday.
-  `year: undefined` only where a heading states the year or for the Assignments a notification is about. Never `dateStyle` or
+  `year: undefined` only where a heading states the year or for the Assignments a notification is about; the dates of an
+  Unavailability (`describeUnavailability`) leave it out while it is the current one, given `useNow()`, and never in an export. Never `dateStyle` or
   `day`/`month` by hand, except a month alone (`{ month: "long", year: "numeric" }`).
     - An hour alone is `{ timeStyle: "short" }`. A Service's date and hours are what its Church announced, not an instant: format
       `localDate` with `formatLocalDate` (`src/components/format-local-date.ts`) and the hours with `formatServiceHours` or `announcedHour`, never `startsAt` in the reader's zone.

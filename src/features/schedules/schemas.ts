@@ -94,6 +94,25 @@ export type AssignmentResponse = z.infer<typeof assignmentResponseSchema>;
 export const respondToAssignmentSchema = z.object({ response: assignmentResponseSchema, publishedAt: z.iso.datetime().optional() });
 export type RespondToAssignmentInput = z.infer<typeof respondToAssignmentSchema>;
 
+/** Several of the caller's own Assignments to decline, each with the publication the person read. */
+export const declineAssignmentsSchema = z.object({
+    assignments: z
+        .array(z.object({ id: z.uuid(), publishedAt: z.iso.datetime() }))
+        .min(1)
+        .max(500),
+});
+export type DeclineAssignmentsInput = z.infer<typeof declineAssignmentsSchema>;
+
+export const declinedAssignmentsSchema = z
+    .object({
+        declined: z.array(z.uuid()).meta({ description: "Declined now, or already declined" }),
+        failed: z
+            .array(z.object({ id: z.uuid(), code: z.string(), message: z.string() }))
+            .meta({ description: "Those that stay as they were, each with the error `respond` would answer" }),
+    })
+    .meta({ id: "DeclinedAssignments" });
+export type DeclinedAssignments = z.infer<typeof declinedAssignmentsSchema>;
+
 const localDateValue = z.iso.date();
 
 export const pendingSwapSummarySchema = z

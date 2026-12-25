@@ -1,7 +1,7 @@
 "use client";
 
 import { TriangleAlertIcon } from "lucide-react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { describeUnavailability } from "@/components/unavailability/describe-unavailability";
 import type { Conflict, ScheduleConflict } from "@/features/schedules/schemas";
@@ -30,6 +30,7 @@ export function ConflictList({ conflicts, details }: { conflicts: readonly Confl
     const t = useTranslations("Schedules.conflicts");
     const unavailability = useTranslations("Unavailability");
     const format = useFormatter();
+    const now = useNow();
     if (!conflicts.length) return null;
     return (
         <ul className="space-y-1 text-sm">
@@ -48,7 +49,7 @@ export function ConflictList({ conflicts, details }: { conflicts: readonly Confl
                         <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-destructive" />
                         <span>
                             {detail
-                                ? t("unavailableDuring", { period: describeUnavailability(format, unavailability, detail) })
+                                ? t("unavailableDuring", { period: describeUnavailability(format, unavailability, detail, now) })
                                 : t("unavailable")}
                             {detail?.reason && (
                                 <span className="text-muted-foreground"> · {unavailability("reasonLine", { reason: detail.reason })}</span>

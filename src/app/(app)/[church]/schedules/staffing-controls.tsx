@@ -79,7 +79,7 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
                 <form className="flex items-end gap-2" action={(data) => search(String(data.get("search") ?? ""))}>
                     <Field>
                         <FieldLabel htmlFor={inputId}>{t("searchPeople")}</FieldLabel>
-                        <Input id={inputId} name="search" maxLength={200} defaultValue={term} />
+                        <Input id={inputId} name="search" type="search" autoComplete="off" maxLength={200} defaultValue={term} />
                     </Field>
                     <Button type="submit" variant="outline" disabled={pending}>
                         {t("search")}

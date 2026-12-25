@@ -1587,7 +1587,7 @@
         "assignmentDeclined": "Declined",
         "needsResponse": "Needs response",
         "confirm": "Confirm",
-        "confirming": "Confirming...",
+        "confirming": "Confirming…",
         "decline": "Decline",
         "declineTitle": "Decline this Assignment?",
         "declineDescription": "Your place will become vacant immediately. Ask a Ministry leader if you want to be assigned again.",
@@ -2552,7 +2552,7 @@
         "startTime": "From",
         "endTime": "Until",
         "reason": "Reason (optional)",
-        "reasonHint": "No detail needed: \"personal reason\" is enough.",
+        "reasonHint": "No detail needed: “personal reason” is enough.",
         "reasonSeenBy": "The leaders and administrators of {churches} will see it.",
         "reasonSeenByNone": "It will hold in the Churches you join, and their leaders and administrators will see it.",
         "reasonSeenByChurch": "The leaders and administrators of {church} will see it.",
@@ -2593,9 +2593,9 @@
         "offerConfirmed": "Confirmed",
         "offerKeepAll": "Keep all",
         "offerDeclineCount": "{count, plural, one {Decline #} other {Decline #}}",
-        "offerDeclining": "Declining...",
+        "offerDeclining": "Declining…",
         "offerDeclined": "{count, plural, one {# Assignment declined} other {# Assignments declined}}",
-        "offerFailed": "Couldn't decline {service} ({when}): {error}"
+        "offerFailed": "{count, plural, one {# Assignment couldn't be declined. See why beside it, or try again.} other {# Assignments couldn't be declined. See why beside each one, or try again.}}"
     },
     "Swaps": {
         "title": "Swaps and handovers",

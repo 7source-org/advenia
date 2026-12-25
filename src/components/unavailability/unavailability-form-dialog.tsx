@@ -206,6 +206,7 @@ function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogP
                             <Textarea
                                 {...field}
                                 id={`${id}-reason`}
+                                autoComplete="off"
                                 rows={2}
                                 maxLength={REASON_MAX_LENGTH}
                                 aria-invalid={fieldState.invalid}

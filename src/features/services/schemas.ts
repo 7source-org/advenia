@@ -278,9 +278,13 @@ const timeChoiceSchema = (t: Validation) =>
         z.object({ kind: z.literal("time"), time: z.iso.time({ precision: -1, error: t("serviceTimeInvalid") }) }),
     ]);
 
-export const resolveServiceTimeSchema = (t: Validation) => {
+/** `missingAt`: the field of a form that says that nothing was chosen; without it, it belongs to none. */
+export const resolveServiceTimeSchema = (t: Validation, missingAt?: "start" | "end") => {
     const choice = timeChoiceSchema(t).nullish();
-    return z.object({ start: choice, end: choice }).refine(({ start, end }) => Boolean(start || end), t("serviceTimeChoiceRequired"));
+    return z.object({ start: choice, end: choice }).refine(({ start, end }) => Boolean(start || end), {
+        message: t("serviceTimeChoiceRequired"),
+        path: missingAt && [missingAt],
+    });
 };
 
 export type ResolveServiceTimeInput = z.infer<ReturnType<typeof resolveServiceTimeSchema>>;

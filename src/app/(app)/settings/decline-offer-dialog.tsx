@@ -1,19 +1,20 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { respondToAssignmentAction } from "@/app/(app)/[church]/schedules/actions";
+import { ActionFailure } from "@/components/action-failure";
+import { FormDialog, useDialogForm } from "@/components/form-dialog";
 import { describeServiceTime } from "@/components/unavailability/describe-unavailability";
 import { Badge } from "@/components/ui/badge";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { assignmentRole } from "@/features/notifications/schemas";
 import type { AffectedAssignment } from "@/features/unavailability/schemas";
-import { useFormDialog } from "@/hooks/use-form-dialog";
 import { useServerAction } from "@/hooks/use-server-action";
+import { declineMyAssignmentsAction } from "./actions";
 
 type DeclineOfferDialogProps = {
     /** The published Assignments the Unavailability just saved covers; empty: closed */
@@ -23,32 +24,34 @@ type DeclineOfferDialogProps = {
 
 /**
  * The offer to decline over a saved Unavailability: "You are scheduled at these times", each Assignment ticked to
- * decline. "Decline N" declines the ticked ones one by one through the ordinary decline, reporting any that could no
- * longer be declined; "Keep all" or closing keeps them. The Unavailability stays saved either way.
+ * decline. "Decline N" declines the ticked ones, each as an ordinary decline. The ones that could not be declined stay in
+ * the dialog with why, still ticked to try again, beside the ones the person kept. "Keep all" or closing keeps them. The
+ * Unavailability stays saved either way.
  */
 export function DeclineOfferDialog({ assignments, onClose }: DeclineOfferDialogProps) {
-    const { open, opening, onOpenChange } = useFormDialog({ open: assignments.length > 0, onOpenChange: (next) => !next && onClose() });
-    // The last offer stays while the dialog fades out
-    const [shown, setShown] = useState(assignments);
-    if (open && assignments !== shown) setShown(assignments);
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-lg">
-                {/* Mounted anew by each offer, so every Assignment starts ticked */}
-                <DeclineOffer key={opening} assignments={shown} onClose={onClose} />
-            </DialogContent>
-        </Dialog>
+        <FormDialog open={assignments.length > 0} onOpenChange={(open) => !open && onClose()} className="sm:max-w-lg">
+            <DeclineOffer assignments={assignments} />
+        </FormDialog>
     );
 }
 
-function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
+function DeclineOffer({ assignments }: Pick<DeclineOfferDialogProps, "assignments">) {
     const t = useTranslations("Unavailability");
     const call = useServerAction();
     const format = useFormatter();
+    const now = useNow();
     const id = useId();
+    // As offered, less what was declined: the parent's list empties while the dialog fades out
+    const [remaining, setRemaining] = useState(assignments);
     const [ticked, setTicked] = useState(() => new Set(assignments.map(({ id }) => id)));
+    /** Why the last attempt left each one as it was, by Assignment */
+    const [refusals, setRefusals] = useState<Record<string, string>>({});
+    const [failure, setFailure] = useState<{ error: string; code?: string }>();
     const [pending, start] = useTransition();
-    const when = (assignment: AffectedAssignment) => describeServiceTime(format, t, assignment.service);
+    // Unticking is no change to ask about: closing keeps every Assignment
+    const { close } = useDialogForm({ dirty: false, saving: pending });
+    const when = (assignment: AffectedAssignment) => describeServiceTime(format, t, assignment.service, now);
 
     const toggle = (assignmentId: string, checked: boolean) =>
         setTicked((current) => {
@@ -60,21 +63,20 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
 
     const decline = () =>
         start(async () => {
-            let declined = 0;
-            for (const assignment of assignments.filter(({ id }) => ticked.has(id))) {
-                const result = await call(
-                    respondToAssignmentAction,
-                    assignment.church.id,
-                    { serviceId: assignment.service.id, ministryId: assignment.ministry.id },
-                    assignment.id,
-                    "decline",
-                    assignment.publishedAt.toISOString(),
-                );
-                if (result.ok) declined += 1;
-                else toast.error(t("offerFailed", { service: assignment.service.name, when: when(assignment), error: result.error }));
-            }
-            if (declined) toast.success(t("offerDeclined", { count: declined }));
-            onClose();
+            setFailure(undefined);
+            const chosen = remaining.filter(({ id }) => ticked.has(id));
+            const result = await call(
+                declineMyAssignmentsAction,
+                chosen.map(({ id, publishedAt }) => ({ id, publishedAt: publishedAt.toISOString() })),
+            );
+            if (!result.ok) return setFailure(result);
+            const { declined, failed } = result.data;
+            if (declined.length) toast.success(t("offerDeclined", { count: declined.length }));
+            if (!failed.length) return close();
+            setRemaining((current) => current.filter(({ id }) => !declined.includes(id)));
+            setTicked(new Set(failed.map(({ id }) => id)));
+            setRefusals(Object.fromEntries(failed.map(({ id, error }) => [id, error])));
+            setFailure({ error: t("offerFailed", { count: failed.length }) });
         });
 
     return (
@@ -84,14 +86,16 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
                 <DialogDescription>{t("offerDescription")}</DialogDescription>
             </DialogHeader>
             <ul className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto">
-                {assignments.map((assignment) => {
+                {remaining.map((assignment) => {
                     const box = `${id}-${assignment.id}`;
+                    const refusal = refusals[assignment.id];
                     return (
                         <li key={assignment.id} className="flex items-start gap-3 rounded-lg border p-3">
                             {/* Base UI renders the checkbox as a span: aria-labelledby names it */}
                             <Checkbox
                                 id={box}
                                 aria-labelledby={`${box}-label ${box}-service`}
+                                aria-describedby={refusal && `${box}-refusal`}
                                 className="mt-0.5"
                                 checked={ticked.has(assignment.id)}
                                 disabled={pending}
@@ -110,6 +114,11 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
                                         role: assignmentRole({ ministry: assignment.ministry.name, position: assignment.position }),
                                     })}
                                 </span>
+                                {refusal && (
+                                    <span id={`${box}-refusal`} className="text-destructive">
+                                        {refusal}
+                                    </span>
+                                )}
                             </div>
                             <Badge variant={assignment.status === "confirmed" ? "secondary" : "outline"}>
                                 {t(assignment.status === "confirmed" ? "offerConfirmed" : "offerPending")}
@@ -118,8 +127,9 @@ function DeclineOffer({ assignments, onClose }: DeclineOfferDialogProps) {
                     );
                 })}
             </ul>
+            <ActionFailure failure={failure} />
             <DialogFooter>
-                <Button type="button" variant="outline" disabled={pending} onClick={onClose}>
+                <Button type="button" variant="outline" disabled={pending} onClick={close}>
                     {t("offerKeepAll")}
                 </Button>
                 <PendingButton

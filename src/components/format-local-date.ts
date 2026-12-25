@@ -5,5 +5,5 @@ export const formatLocalDate = (
     format: ReturnType<typeof useFormatter>,
     localDate: string,
     as: "table" | "text",
-    options?: { weekday: "long" },
+    options?: { weekday?: "long"; year?: undefined },
 ) => format.dateTime(new Date(`${localDate}T00:00:00Z`), as, { ...options, timeZone: "UTC" });

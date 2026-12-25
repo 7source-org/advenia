@@ -24,12 +24,14 @@ import {
 import { canActorInitiateSwaps, swappableColleagueAssignments } from "@/features/swaps/eligibility";
 import { expireStartedSwaps, voidSwapsForAssignments, voidSwapsForFilledPosition, voidSwapsForSchedule } from "@/features/swaps/void";
 import { nextUpdatedAt } from "@/lib/api/concurrency";
-import { ApiError } from "@/lib/api/errors";
+import { ApiError, INTERNAL_FAILURE } from "@/lib/api/errors";
 import { toPrismaPage } from "@/lib/api/pagination";
 import { audit, auditMany } from "@/lib/audit";
+import type { Actor } from "@/lib/auth";
 import { authorize } from "@/lib/auth/authorize";
 import { can, ministryRolesOf } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
+import { getLogger } from "@/lib/logger";
 import {
     assignmentsHeld,
     type ConflictService,
@@ -59,6 +61,8 @@ import {
     type ScheduleCandidates,
     type ScheduleCandidatesQuery,
     type Conflict,
+    type DeclineAssignmentsInput,
+    type DeclinedAssignments,
     type ScheduleConflict,
     type ScheduleKey,
     type ScheduleMonth,
@@ -1733,12 +1737,22 @@ export async function resendAssignmentNotification(context: ChurchContext, key: 
     });
 }
 
-export async function respondToAssignment(
+type Answered = {
+    context: ChurchContext;
+    standing: Awaited<ReturnType<typeof resolveMinistryStanding>>;
+    service: Service;
+    scheduleId: string;
+};
+type ReadAnswered<T> = (tx: Tx, answered: Answered) => Promise<T>;
+
+/** Answers the actor's own Assignment and returns what `read` reads, in the same transaction. */
+async function answerOwnAssignment<T>(
     context: ChurchContext,
     key: ScheduleKey,
     assignmentId: string,
     input: RespondToAssignmentInput,
-): Promise<Schedule> {
+    read: ReadAnswered<T>,
+): Promise<T> {
     authorize(context, "church:schedules");
     await reconcileServiceIfOutdated(context, key.serviceId);
     return db.$transaction(async (tx) => {
@@ -1758,15 +1772,7 @@ export async function respondToAssignment(
             throw ApiError.forbidden("You can only respond to your own Assignment");
         }
         const service = toService(serviceRow);
-        const now = new Date();
-
-        const { manages, inspects, ministry } = await resolveMinistryStanding(tx, currentContext, key.ministryId);
-        const plan = service.ministries.find((entry) => entry.ministryId === key.ministryId) ?? {
-            ministryId: ministry.ministryId,
-            name: ministry.name,
-            needsReview: false,
-            positions: [],
-        };
+        const standing = await resolveMinistryStanding(tx, currentContext, key.ministryId);
         await answerAssignment(
             tx,
             {
@@ -1777,9 +1783,56 @@ export async function respondToAssignment(
             },
             input,
             { userId: currentContext.actor.userId, via: "app" },
-            now,
         );
-        const saved = await tx.schedule.findFirstOrThrow({ where: { id: scheduleRow.id, ...notDeleted }, select: scheduleSelect });
-        return toSchedule(tx, currentContext, service, plan, saved, { manages, inspects });
+        return read(tx, { context: currentContext, standing, service, scheduleId: scheduleRow.id });
     });
+}
+
+export async function respondToAssignment(
+    context: ChurchContext,
+    key: ScheduleKey,
+    assignmentId: string,
+    input: RespondToAssignmentInput,
+): Promise<Schedule> {
+    return answerOwnAssignment(context, key, assignmentId, input, async (tx, { context: current, standing, service, scheduleId }) => {
+        const { manages, inspects, ministry } = standing;
+        const plan = service.ministries.find((entry) => entry.ministryId === key.ministryId) ?? {
+            ministryId: ministry.ministryId,
+            name: ministry.name,
+            needsReview: false,
+            positions: [],
+        };
+        const saved = await tx.schedule.findFirstOrThrow({ where: { id: scheduleId, ...notDeleted }, select: scheduleSelect });
+        return toSchedule(tx, current, service, plan, saved, { manages, inspects });
+    });
+}
+
+/**
+ * Declines several of the actor's own Assignments, in any of their Churches, each as `respondToAssignment` does and in a
+ * transaction of its own: one that is refused leaves the others declined, and is returned with why. One that is not the
+ * actor's reads as one that does not exist. Declining again what is already declined counts as declined.
+ */
+export async function declineMyAssignments(actor: Actor, { assignments }: DeclineAssignmentsInput): Promise<DeclinedAssignments> {
+    const rows = await db.assignment.findMany({
+        where: { id: { in: assignments.map(({ id }) => id) }, ...notDeleted, link: { person: { userId: actor.userId } } },
+        select: { id: true, link: { select: { churchId: true } }, schedule: { select: { serviceId: true, ministryId: true } } },
+    });
+    const own = new Map(rows.map(({ id, link, schedule }) => [id, { churchId: link!.churchId, key: schedule }]));
+    const result: DeclinedAssignments = { declined: [], failed: [] };
+    for (const { id, publishedAt } of assignments) {
+        try {
+            const target = own.get(id);
+            if (!target) throw assignmentNotFound();
+            // One after the other: each has its own transaction and takes the Church's lock
+            const context = await resolveChurchContext(actor, { id: target.churchId });
+            await answerOwnAssignment(context, target.key, id, { response: "decline", publishedAt }, async () => undefined);
+            result.declined.push(id);
+        } catch (error) {
+            // What was declined before it stays declined, so the caller must still hear of each one
+            if (!(error instanceof ApiError)) (await getLogger()).error({ err: error, assignmentId: id }, "declining an Assignment failed");
+            const { code, message } = error instanceof ApiError ? error : INTERNAL_FAILURE;
+            result.failed.push({ id, code, message });
+        }
+    }
+    return result;
 }
