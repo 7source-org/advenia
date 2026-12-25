@@ -198,6 +198,8 @@ const config = [
         },
         rules: {
             "@typescript-eslint/no-floating-promises": "error",
+            // these scan the page and assert inside
+            "playwright/expect-expect": ["warn", { assertFunctionNames: ["expectAccessible", "expectPagesAccessible"] }],
             "playwright/no-conditional-expect": "off",
             "playwright/no-conditional-in-test": "off",
             // styling and structure change without the behavior changing (.claude/rules/testing.md, Locators)

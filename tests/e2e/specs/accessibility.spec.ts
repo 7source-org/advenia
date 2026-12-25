@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type APIRequestContext, type Browser, type Page, expect, test } from "@playwright/test";
 import { expectAccessible } from "../setup/axe";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
 import { waitForEmail } from "../setup/mailpit";
@@ -39,6 +39,43 @@ const signedOutPages = [
     "/whatsapp-action/invalid",
 ];
 
+/** A Church with the Ministry "Music". The shared admin only reads a Church it doesn't run: a new login runs this one, with every action offered. */
+async function churchRunByItsLeader(request: APIRequestContext, browser: Browser, baseURL: string, colorScheme: "light" | "dark") {
+    const { context, user } = await newUserContext(browser, baseURL, { colorScheme });
+    const church = await createChurchRunBy(request, { context, user });
+    const ministry = await (
+        await context.request.post(`/api/v1/churches/${church.id}/ministries`, {
+            data: { name: "Music", description: "Sabbath worship" },
+        })
+    ).json();
+    // Its administrator leads it too: the page shows every action (name, remove, step down)
+    const me = await (await context.request.get("/api/v1/me")).json();
+    await context.request.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, {
+        data: { personId: me.personId },
+    });
+    return {
+        ...{ church, context, ministry, me },
+        page: await context.newPage(),
+        /** Deleting the Church deletes its endpoints too */
+        close: async () => {
+            await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+            await context.close();
+        },
+    };
+}
+
+/** Opens each address in turn and scans it. */
+async function expectPagesAccessible(page: Page, paths: string[]) {
+    for (const path of paths) {
+        await page.goto(path);
+        // With the Person dialog open the page behind it leaves the accessibility tree (its h1 included): wait
+        // for the dialog's tab itself, so the scan covers the open dialog rather than the list before it opens
+        if (path.includes("person=")) await expect(page.getByRole("dialog").getByRole("tabpanel")).toBeVisible();
+        else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+        await expectAccessible(page, { label: path });
+    }
+}
+
 for (const colorScheme of ["light", "dark"] as const) {
     test.describe(`${colorScheme} theme`, () => {
         test.use({ colorScheme });
@@ -74,66 +111,27 @@ for (const colorScheme of ["light", "dark"] as const) {
             }
         });
 
-        test("a Church's pages as its administrator (Home, settings, webhooks, Ministries, People) have no WCAG violations", async ({
+        test("a Church's Home, settings and webhooks, as its administrator, have no WCAG violations", async ({
             request,
             browser,
             baseURL,
         }) => {
-            // The shared admin only reads a Church it doesn't run: a new login runs this one, with every action offered
-            const { context, user } = await newUserContext(browser, baseURL!, { colorScheme });
-            const church = await createChurchRunBy(request, { context, user });
+            const { church, context, page, close } = await churchRunByItsLeader(request, browser, baseURL!, colorScheme);
             const created = await context.request.post(`/api/v1/churches/${church.id}/webhooks`, {
                 data: { url: "https://example.com/a11y", events: ["church.updated"] },
             });
             const endpoint = await created.json();
-            const ministry = await (
-                await context.request.post(`/api/v1/churches/${church.id}/ministries`, {
-                    data: { name: "Music", description: "Sabbath worship" },
-                })
-            ).json();
-            // Its administrator leads it too: the page shows every action (name, remove, step down)
-            const me = await (await context.request.get("/api/v1/me")).json();
-            await context.request.post(`/api/v1/churches/${church.id}/ministries/${ministry.id}/leaders`, {
-                data: { personId: me.personId },
-            });
-            const page = await context.newPage();
-            const paths = [
+            await expectPagesAccessible(page, [
                 // Its administrator's Home shows the privacy setup card, and the settings the editable Privacy section
                 `/${church.slug}`,
                 `/${church.slug}/settings`,
                 `/${church.slug}/webhooks`,
-                `/${church.slug}/delivery-log`,
-                `/${church.slug}/reports/schedules`,
-                `/${church.slug}/reports/participation`,
-                `/${church.slug}/reports/frequency`,
-                `/${church.slug}/reports/swaps`,
                 `/${church.slug}/webhooks/${endpoint.id}`,
-                `/${church.slug}/services`,
-                `/${church.slug}/schedules`,
-                `/${church.slug}/swaps`,
-                `/${church.slug}/ministries`,
-                `/${church.slug}/ministries/${ministry.id}`,
-                `/${church.slug}/people`,
-                `/${church.slug}/people/${me.personId}/export`,
+                `/${church.slug}/delivery-log`,
                 `/settings/churches/${church.id}`,
-                // The Person dialog open over the list
-                `/${church.slug}/people?person=${me.personId}&tab=data`,
-                `/${church.slug}/people?person=${me.personId}&tab=privacy`,
-                `/${church.slug}/people?person=${me.personId}&tab=access`,
-                `/${church.slug}/people?person=${me.personId}&tab=unavailability`,
-                // The Privacy notice's draft in its editor
-                `/${church.slug}/privacy-notice`,
                 // Without assistant acceptance: the way to My assistant (the chat itself is scanned in assistant.spec.ts)
                 `/${church.slug}/chat`,
-            ];
-            for (const path of paths) {
-                await page.goto(path);
-                // With the Person dialog open the page behind it leaves the accessibility tree (its h1 included): wait
-                // for the dialog's tab itself, so the scan covers the open dialog rather than the list before it opens
-                if (path.includes("person=")) await expect(page.getByRole("dialog").getByRole("tabpanel")).toBeVisible();
-                else await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-                await expectAccessible(page, { label: path });
-            }
+            ]);
             await page.goto(`/${church.slug}/settings`);
             await page.getByRole("tab", { name: "WhatsApp" }).click();
             await expect(page.getByRole("tabpanel", { name: "WhatsApp" })).toBeVisible();
@@ -141,10 +139,59 @@ for (const colorScheme of ["light", "dark"] as const) {
             await page.getByRole("tab", { name: "Export" }).click();
             await expect(page.getByRole("tabpanel", { name: "Export" })).toBeVisible();
             await expectAccessible(page, { label: "Church export" });
+            await close();
+        });
+
+        test("a Church's Reports, Services, Schedules and Swaps, as its administrator, have no WCAG violations", async ({
+            request,
+            browser,
+            baseURL,
+        }) => {
+            const { church, page, close } = await churchRunByItsLeader(request, browser, baseURL!, colorScheme);
+            await expectPagesAccessible(page, [
+                `/${church.slug}/reports/schedules`,
+                `/${church.slug}/reports/participation`,
+                `/${church.slug}/reports/frequency`,
+                `/${church.slug}/reports/swaps`,
+                `/${church.slug}/services`,
+                `/${church.slug}/schedules`,
+                `/${church.slug}/swaps`,
+            ]);
+            await close();
+        });
+
+        test("a Church's Ministries, People and Privacy notice, as its administrator, have no WCAG violations", async ({
+            request,
+            browser,
+            baseURL,
+        }) => {
+            const { church, ministry, me, page, close } = await churchRunByItsLeader(request, browser, baseURL!, colorScheme);
+            await expectPagesAccessible(page, [
+                `/${church.slug}/ministries`,
+                `/${church.slug}/ministries/${ministry.id}`,
+                `/${church.slug}/people`,
+                `/${church.slug}/people/${me.personId}/export`,
+                // The Person dialog open over the list
+                `/${church.slug}/people?person=${me.personId}&tab=data`,
+                `/${church.slug}/people?person=${me.personId}&tab=privacy`,
+                `/${church.slug}/people?person=${me.personId}&tab=access`,
+                `/${church.slug}/people?person=${me.personId}&tab=unavailability`,
+                // The Privacy notice's draft in its editor
+                `/${church.slug}/privacy-notice`,
+            ]);
             await page.goto(`/${church.slug}/ministries/${ministry.id}`);
             await page.getByRole("button", { name: "New Position" }).click();
             await expect(page.getByRole("dialog", { name: "New Position" })).toBeVisible();
             await expectAccessible(page, { label: "new Position" });
+            await close();
+        });
+
+        test("a Church's Services and their dialogs, as its administrator, have no WCAG violations", async ({
+            request,
+            browser,
+            baseURL,
+        }) => {
+            const { church, context, ministry, page, close } = await churchRunByItsLeader(request, browser, baseURL!, colorScheme);
             await page.goto(`/${church.slug}/services`);
             await page.getByRole("button", { name: "New weekly series" }).click();
             const newSeries = page.getByRole("dialog", { name: "New weekly series" });
@@ -177,6 +224,65 @@ for (const colorScheme of ["light", "dark"] as const) {
                 await confirmation.getByRole("button", { name: "Cancel", exact: true }).click();
                 await expect(confirmation).toBeHidden();
             }
+            await page.goto(`/${church.slug}/services?month=2027-11`);
+            const { id: serviceId } = await pending.json();
+            expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);
+            await page.reload();
+            await page.getByRole("button", { name: "Reopen Service" }).click();
+            await expect(page.getByRole("alertdialog")).toBeVisible();
+            await expectAccessible(page, { label: "reopen Service" });
+            const createdSeries = await context.request.post(`/api/v1/churches/${church.id}/service-series`, {
+                data: {
+                    name: "Weekly worship",
+                    weekday: 6,
+                    effectiveStartDate: "2028-01-01",
+                    startTime: "10:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
+                },
+            });
+            expect(createdSeries.status()).toBe(201);
+            const { id: seriesId } = await createdSeries.json();
+            await page.reload();
+            const seriesRegion = page.getByRole("region", { name: "Weekly Service series" });
+            await seriesRegion.getByRole("button", { name: "Edit", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Edit Weekly worship" })).toBeVisible();
+            await expectAccessible(page, { label: "edit Service series" });
+            await page.keyboard.press("Escape");
+            await seriesRegion.getByRole("button", { name: "Pause", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Pause Weekly worship" })).toBeVisible();
+            await expectAccessible(page, { label: "pause Service series" });
+            await page.keyboard.press("Escape");
+            expect(
+                (
+                    await context.request.post(`/api/v1/churches/${church.id}/service-series/${seriesId}/pause`, {
+                        data: { pauseDate: "2028-01-08" },
+                    })
+                ).status(),
+            ).toBe(200);
+            await page.reload();
+            await expectAccessible(page, { label: "paused Service series" });
+            await seriesRegion.getByRole("button", { name: "Resume", exact: true }).click();
+            await expect(page.getByRole("dialog", { name: "Resume Weekly worship" })).toBeVisible();
+            await expectAccessible(page, { label: "resume Service series" });
+            await page.keyboard.press("Escape");
+            await page.goto(`/${church.slug}/ministries`);
+            await page.getByRole("button", { name: "Actions for Music" }).click();
+            await page.getByRole("menuitem", { name: "Delete" }).click();
+            await page.getByRole("alertdialog").getByRole("button", { name: "Delete Ministry" }).click();
+            await expect(page.getByRole("dialog", { name: "Cannot delete Music" })).toBeVisible();
+            await expectAccessible(page, { label: "blocked Ministry deletion" });
+            await page.keyboard.press("Escape");
+            await close();
+        });
+
+        test("a Church's Schedules and their dialogs, as its administrator, have no WCAG violations", async ({
+            request,
+            browser,
+            baseURL,
+        }) => {
+            const { church, context, ministry, me, page, close } = await churchRunByItsLeader(request, browser, baseURL!, colorScheme);
             const planned = await context.request.post(`/api/v1/churches/${church.id}/services`, {
                 data: {
                     name: "Choir practice",
@@ -276,56 +382,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(page.getByRole("listbox")).toBeHidden();
             await page.keyboard.press("Escape");
             await expect(noticeBoard).toBeHidden();
-            await page.goto(`/${church.slug}/services?month=2027-11`);
-            const { id: serviceId } = await pending.json();
-            expect((await context.request.post(`/api/v1/churches/${church.id}/services/${serviceId}/cancel`)).status()).toBe(200);
-            await page.reload();
-            await page.getByRole("button", { name: "Reopen Service" }).click();
-            await expect(page.getByRole("alertdialog")).toBeVisible();
-            await expectAccessible(page, { label: "reopen Service" });
-            const createdSeries = await context.request.post(`/api/v1/churches/${church.id}/service-series`, {
-                data: {
-                    name: "Weekly worship",
-                    weekday: 6,
-                    effectiveStartDate: "2028-01-01",
-                    startTime: "10:00",
-                    endTime: "11:00",
-                    endsNextDay: false,
-                    ministries: [{ ministryId: ministry.id, positions: [{ positionId: `implicit:${ministry.id}` }] }],
-                },
-            });
-            expect(createdSeries.status()).toBe(201);
-            const { id: seriesId } = await createdSeries.json();
-            await page.reload();
-            const seriesRegion = page.getByRole("region", { name: "Weekly Service series" });
-            await seriesRegion.getByRole("button", { name: "Edit", exact: true }).click();
-            await expect(page.getByRole("dialog", { name: "Edit Weekly worship" })).toBeVisible();
-            await expectAccessible(page, { label: "edit Service series" });
-            await page.keyboard.press("Escape");
-            await seriesRegion.getByRole("button", { name: "Pause", exact: true }).click();
-            await expect(page.getByRole("dialog", { name: "Pause Weekly worship" })).toBeVisible();
-            await expectAccessible(page, { label: "pause Service series" });
-            await page.keyboard.press("Escape");
-            expect(
-                (
-                    await context.request.post(`/api/v1/churches/${church.id}/service-series/${seriesId}/pause`, {
-                        data: { pauseDate: "2028-01-08" },
-                    })
-                ).status(),
-            ).toBe(200);
-            await page.reload();
-            await expectAccessible(page, { label: "paused Service series" });
-            await seriesRegion.getByRole("button", { name: "Resume", exact: true }).click();
-            await expect(page.getByRole("dialog", { name: "Resume Weekly worship" })).toBeVisible();
-            await expectAccessible(page, { label: "resume Service series" });
-            await page.keyboard.press("Escape");
-            await page.goto(`/${church.slug}/ministries`);
-            await page.getByRole("button", { name: "Actions for Music" }).click();
-            await page.getByRole("menuitem", { name: "Delete" }).click();
-            await page.getByRole("alertdialog").getByRole("button", { name: "Delete Ministry" }).click();
-            await expect(page.getByRole("dialog", { name: "Cannot delete Music" })).toBeVisible();
-            await expectAccessible(page, { label: "blocked Ministry deletion" });
-            await page.keyboard.press("Escape");
+            await close();
+        });
+
+        test("a Church's published Privacy notice has no WCAG violations", async ({ request, browser, baseURL }) => {
+            const { church, context, page, close } = await churchRunByItsLeader(request, browser, baseURL!, colorScheme);
             // Published: the notice with its versions, and the public page anyone reads
             await context.request.patch(`/api/v1/churches/${church.id}`, {
                 data: { dataProtectionContact: { name: "Church secretary", email: "secretary@example.com", phone: "+254712345678" } },
@@ -343,9 +404,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(reader.getByRole("heading", { level: 1 })).toBeVisible();
             await expectAccessible(reader, { label: "public privacy" });
             await anonymous.close();
-            // Deleting the Church deletes its endpoint
-            await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
-            await context.close();
+            await close();
         });
 
         test("Church assistant access has no WCAG violations", async ({ request, browser, baseURL }) => {
