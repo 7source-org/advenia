@@ -7,6 +7,7 @@ import {
     updateChurchAssistant,
     saveCategory,
     saveSource,
+    getSource,
     indexSource,
     searchKnowledge,
     createConversation,
@@ -15,6 +16,8 @@ import {
     patchSource,
     previewKnowledge,
 } from "./service";
+import { permittedStamps } from "./knowledge-access";
+import { db } from "@/lib/db";
 import { regularLogin, linkLogin, queuedJobs } from "@test/db/factories";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createUpload } from "@/features/uploads/service";
@@ -237,16 +240,70 @@ it("queues the sources left pending while knowledge was off when a Church turns 
     expect(after.at(-1)).toEqual({ id: item.id, revision: item.revision });
 });
 
-it("refuses an edit written over a version the indexing worker has replaced", async () => {
+it("saves a source read before it was indexed, whether indexing worked or failed", async () => {
+    const { context, source } = await setup();
+    const indexed = await saveSource(context, source);
+    await indexSource({ id: indexed.id, revision: indexed.revision });
+    expect(await patchSource(context, indexed.id, { title: "Council minutes" }, indexed.updatedAt)).toMatchObject({
+        title: "Council minutes",
+        status: "ready",
+    });
+    const failing = await saveSource(context, { ...source, title: "Bulletin" });
+    vi.mocked(invoke).mockRejectedValueOnce(new Error());
+    await expect(indexSource({ id: failing.id, revision: failing.revision })).rejects.toThrow();
+    expect(await getSource(context, failing.id)).toMatchObject({ status: "failed", updatedAt: failing.updatedAt });
+    expect(await saveSource(context, { ...source, title: "Weekly bulletin" }, failing.id, failing.updatedAt)).toMatchObject({
+        title: "Weekly bulletin",
+        status: "pending",
+    });
+});
+
+it("refuses an edit written over another person's, of a source or of a category", async () => {
     const { context, source } = await setup();
     const item = await saveSource(context, source);
+    await patchSource(context, item.id, { title: "Council minutes" }, item.updatedAt);
     await indexSource({ id: item.id, revision: item.revision });
-    await expect(patchSource(context, item.id, { title: "Old minutes" }, new Date(item.updatedAt))).rejects.toMatchObject({
-        status: 412,
-    });
+    await expect(patchSource(context, item.id, { title: "Old minutes" }, item.updatedAt)).rejects.toMatchObject({ status: 412 });
+    expect(await getSource(context, item.id)).toMatchObject({ title: "Council minutes", status: "ready" });
     const category = await saveCategory(context, { title: "Bulletins" });
     await saveCategory(context, { title: "Weekly bulletins" }, category.id, category.updatedAt);
     await expect(saveCategory(context, { title: "Notices" }, category.id, category.updatedAt)).rejects.toMatchObject({ status: 412 });
+});
+
+it("indexes the newest text when a source is saved while it is indexed", async () => {
+    const { context, source } = await setup();
+    const item = await saveSource(context, source);
+    let saved: typeof item | undefined;
+    vi.mocked(invoke).mockImplementation(async (_m, _k, _s, request) => {
+        saved ??= await saveSource(context, { ...source, text: "Council meeting at 8 pm" }, item.id, item.updatedAt);
+        return embedded(request);
+    });
+    await indexSource({ id: item.id, revision: item.revision });
+    expect(await getSource(context, item.id)).toMatchObject({ status: "pending", text: "Council meeting at 8 pm" });
+    expect(await queuedJobs("assistant.index")).toContainEqual({ id: item.id, revision: saved!.revision });
+    await indexSource({ id: item.id, revision: saved!.revision });
+    expect(await searchKnowledge(context, "Council")).toMatchObject([{ content: "Council meeting at 8 pm" }]);
+});
+
+it("withdraws the evidence of an answer when its source is edited, hidden, unpublished or deleted, not when it is indexed", async () => {
+    const { context, source } = await setup();
+    const stamps = () => permittedStamps(db, context.church.id, { linkId: context.link!.id });
+    const changes = {
+        edited: (id: string) => patchSource(context, id, { title: "Council minutes" }),
+        hidden: (id: string) => patchSource(context, id, { visibility: "persons", targets: [context.link!.personId] }),
+        unpublished: (id: string) => patchSource(context, id, { published: false }),
+        deleted: (id: string) => deleteKnowledge(context, "sources", id),
+    };
+    for (const [change, apply] of Object.entries(changes)) {
+        const item = await saveSource(context, source);
+        await indexSource({ id: item.id, revision: item.revision });
+        const [stamp] = await stamps();
+        await indexSource({ id: item.id, revision: item.revision });
+        expect(await stamps()).toEqual([stamp]);
+        await apply(item.id);
+        expect(await stamps()).not.toContain(stamp);
+        if (change !== "deleted") await deleteKnowledge(context, "sources", item.id);
+    }
 });
 
 it("cuts retrieved passages to the answering model's window with an explicit marker", async () => {

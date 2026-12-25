@@ -98,19 +98,36 @@ export async function fetchSource({ id }: { id: string }) {
     try {
         text = await readPage(row.url);
     } catch (error) {
-        // The last snapshot keeps answering; a page never read is failed.
-        await db.knowledgeSource.updateMany({
-            where,
-            data: { checkedAt, fetchError: failureOf(error), ...(row.text === null && { status: "failed" }) },
-        });
+        // The last snapshot keeps answering; a page never read is failed. Keep updatedAt so an open form still saves.
+        const code = failureOf(error);
+        await db.$executeRaw`
+            UPDATE "knowledgeSource"
+            SET "checkedAt" = ${checkedAt}, "fetchError" = ${code},
+                status = CASE WHEN text IS NULL THEN 'failed' ELSE status END
+            WHERE id = ${id} AND url = ${row.url} AND revision = ${row.revision} AND "deletedAt" IS NULL`;
         return;
     }
     if (text === row.text && row.status !== "failed") {
-        await db.knowledgeSource.updateMany({ where, data: { checkedAt, fetchedAt: checkedAt, fetchError: null } });
+        await db.$executeRaw`
+            UPDATE "knowledgeSource"
+            SET "checkedAt" = ${checkedAt}, "fetchedAt" = ${checkedAt}, "fetchError" = NULL
+            WHERE id = ${id} AND url = ${row.url} AND revision = ${row.revision} AND "deletedAt" IS NULL`;
         return;
     }
-    // The first read fills the revision saved with the address; a change is a new revision to index.
-    const revision = row.text === null ? row.revision : row.revision + 1;
+    // The first read fills the revision saved with the address, and a retry after a failed index re-queues it: neither
+    // changes text a person already saw, so updatedAt stays. A refresh that changed an existing snapshot moves revision
+    // and updatedAt so an edit that would overwrite it conflicts.
+    if (row.text === null || text === row.text) {
+        await db.$transaction(async (tx) => {
+            const count = await tx.$executeRaw`
+                UPDATE "knowledgeSource"
+                SET text = ${text}, status = 'pending', "checkedAt" = ${checkedAt}, "fetchedAt" = ${checkedAt}, "fetchError" = NULL
+                WHERE id = ${id} AND url = ${row.url} AND revision = ${row.revision} AND "deletedAt" IS NULL`;
+            if (count) await enqueue("assistant.index", { id, revision: row.revision }, transactionJobOptions(tx));
+        });
+        return;
+    }
+    const revision = row.revision + 1;
     await db.$transaction(async (tx) => {
         const { count } = await tx.knowledgeSource.updateMany({
             where,

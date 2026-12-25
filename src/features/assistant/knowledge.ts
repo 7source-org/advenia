@@ -294,7 +294,8 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
         const data = {
             fileKey,
             fileSize: input.uploadId ? size : fileKey ? (previous?.fileSize ?? null) : null,
-            text,
+            // Keeping the same web address leaves its fetched snapshot alone so a concurrent first read is not erased.
+            ...(!(previous && url && !urlChanged) && { text }),
             question: question ?? null,
             url,
             refreshMinutes: url ? (input.refreshMinutes ?? previous?.refreshMinutes ?? defaultRefreshMinutes) : null,

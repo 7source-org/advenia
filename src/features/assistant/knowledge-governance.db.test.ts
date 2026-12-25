@@ -19,6 +19,7 @@ import {
     knowledgeHistory,
     refreshSource,
     fetchSource,
+    getSource,
     knowledgeIndexStatus,
     rebuildKnowledgeIndex,
     getChurchAssistant,
@@ -172,6 +173,66 @@ it("refreshes an unchanged page without any embedding call and refuses an interv
     await fetchSource({ id: page.id });
     expect(reads).toBe(0);
     expect((await db.knowledgeSource.findUniqueOrThrow({ where: { id: page.id } })).checkedAt).toEqual(second.checkedAt);
+});
+
+it("saves a web page read before the server checked it, and refuses the save once a refresh changed its text", async () => {
+    const { context, source } = await setup();
+    const { text, ...rest } = source;
+    void text;
+    pages["/hours"] = html("<p>Council meeting at 7 pm</p>");
+    const web = { ...rest, title: "Hours", url: origin + "/hours" };
+    // The first read fills a page nobody has read yet, and indexing follows it.
+    const created = await saveSource(context, web);
+    await fetchSource({ id: created.id });
+    await index(created);
+    let page = await patchSource(context, created.id, { title: "Opening hours" }, created.updatedAt);
+    expect(page).toMatchObject({ title: "Opening hours", status: "ready", text: "Council meeting at 7 pm" });
+
+    // A check that finds the same text, and one that fails.
+    await fetchSource({ id: page.id });
+    page = await patchSource(context, page.id, { title: "Hours" }, page.updatedAt);
+    pages["/hours"] = (response) => response.writeHead(500).end();
+    await fetchSource({ id: page.id });
+    expect(await getSource(context, page.id)).toMatchObject({ fetchError: "unreachable", status: "ready" });
+    page = await patchSource(context, page.id, { title: "Office hours" }, page.updatedAt);
+
+    // The same text again after a failed index is queued again without a new version.
+    pages["/hours"] = html("<p>Council meeting at 7 pm</p>");
+    await db.knowledgeSource.update({ where: { id: page.id }, data: { status: "failed", updatedAt: page.updatedAt } });
+    await fetchSource({ id: page.id });
+    expect(await getSource(context, page.id)).toMatchObject({ status: "pending", updatedAt: page.updatedAt });
+    expect((await queuedJobs("assistant.index")).at(-1)).toEqual({ id: page.id, revision: page.revision });
+    await index(page);
+
+    pages["/hours"] = html("<p>Council meeting at 8 pm</p>");
+    await fetchSource({ id: page.id });
+    await expect(saveSource(context, { ...source, title: "Typed" }, page.id, page.updatedAt)).rejects.toMatchObject({ status: 412 });
+    expect(await getSource(context, page.id)).toMatchObject({ text: "Council meeting at 8 pm", revision: page.revision + 1 });
+});
+
+it("never writes an older snapshot over the text a page's first read brings while it is saved", async () => {
+    const { context, source } = await setup();
+    const { text, ...rest } = source;
+    void text;
+    pages["/first"] = html("<p>Council meeting at 7 pm</p>");
+    const page = await saveSource(context, { ...rest, title: "First", url: origin + "/first" });
+    // The save has read the source, and waits for its row while the first read commits.
+    const saving = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1 FROM "knowledgeSource" WHERE id = ${page.id} FOR UPDATE`;
+        const save = patchSource(context, page.id, { title: "First page" }, page.updatedAt);
+        await vi.waitFor(
+            async () => {
+                const [waiting] = await db.$queryRaw<{ count: number }[]>`
+                    SELECT count(*)::int AS count FROM pg_stat_activity
+                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE 'UPDATE%knowledgeSource%'`;
+                expect(waiting!.count).toBe(1);
+            },
+            { timeout: 4000 },
+        );
+        await tx.$executeRaw`UPDATE "knowledgeSource" SET text = 'Council meeting at 7 pm' WHERE id = ${page.id}`;
+        return { save };
+    });
+    expect(await saving.save).toMatchObject({ title: "First page", text: "Council meeting at 7 pm" });
 });
 
 it("keeps a delegated editor's submission out of live answers until approved and refuses another category", async () => {

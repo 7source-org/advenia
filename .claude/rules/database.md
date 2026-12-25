@@ -21,6 +21,9 @@ paths:
 - Queries: always `select` the fields you return; paginate lists (`toPrismaPage`); filter by the actor where data is
   owned. Only services and `src/lib` touch `db`.
 - Dates are stored in UTC.
+- `updatedAt` is the version a form and `If-Match` send back, and `@updatedAt` moves it on every Prisma write. A job that
+  only records an observation (a status, a check) keeps it with a raw `UPDATE` that leaves `updatedAt` out. Never write back
+  an `updatedAt` read earlier without also matching it in the `where`: it would undo the version of a save made meanwhile.
 
 ## Deleting is logical (ADR 0004)
 

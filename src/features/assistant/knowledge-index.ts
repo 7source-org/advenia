@@ -80,7 +80,13 @@ export async function indexSource({ id, revision }: { id: string; revision: numb
         const current = (await readAI()).config;
         // A cutover while this source was indexed: its next attempt indexes it for the model now serving.
         if (servingEmbedding(current) !== session.model) throw ApiError.conflict();
-        await db.knowledgeSource.updateMany({ where, data: { status: "ready" } });
+        // Keep updatedAt: indexing only records status and must not invalidate an open form or If-Match version.
+        await db.$executeRaw`
+            UPDATE "knowledgeSource" s SET status = 'ready'
+            FROM "knowledgeCategory" c JOIN church h ON h.id = c."churchId"
+            WHERE s.id = ${id} AND s.revision = ${revision} AND s."deletedAt" IS NULL
+              AND c.id = s."categoryId" AND c."deletedAt" IS NULL
+              AND h.id = c."churchId" AND h."deletedAt" IS NULL AND h.active`;
         await db.knowledgeChunk.deleteMany({ where: { sourceId: id, revision: { lt: revision } } });
         // A rebuild in progress takes the new revision too, so its cutover never hides it.
         const building = current.knowledgeIndex.building;
@@ -89,7 +95,12 @@ export async function indexSource({ id, revision }: { id: string; revision: numb
             if (next) await embedSource(row, next).catch(() => false);
         }
     } catch {
-        await db.knowledgeSource.updateMany({ where: { ...where, status: { not: "ready" } }, data: { status: "failed" } });
+        await db.$executeRaw`
+            UPDATE "knowledgeSource" s SET status = 'failed'
+            FROM "knowledgeCategory" c JOIN church h ON h.id = c."churchId"
+            WHERE s.id = ${id} AND s.revision = ${revision} AND s."deletedAt" IS NULL AND s.status <> 'ready'
+              AND c.id = s."categoryId" AND c."deletedAt" IS NULL
+              AND h.id = c."churchId" AND h."deletedAt" IS NULL AND h.active`;
         // The worker logs failures. Do not expose document or provider details.
         throw Error("Knowledge indexing failed");
     }
