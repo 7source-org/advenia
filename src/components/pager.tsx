@@ -68,12 +68,16 @@ export function AddressPager({ pagination, param = "page", startsAt }: AddressPa
             </NavigationLink>
         );
     };
+    if (total <= 1) return null;
     return (
-        <Pager current={page} total={total}>
-            {/* Past the end (a list that got shorter), it leads to the last page */}
-            {linkTo(Math.min(page - 1, total), t("previous"))}
-            {linkTo(page + 1, t("next"))}
-        </Pager>
+        // With other lists on its page, it has the name of its own list
+        <nav aria-label={startsAt ? undefined : t("pages")} aria-labelledby={startsAt}>
+            <Pager current={page} total={total}>
+                {/* Past the end (a list that got shorter), it leads to the last page */}
+                {linkTo(Math.min(page - 1, total), t("previous"))}
+                {linkTo(page + 1, t("next"))}
+            </Pager>
+        </nav>
     );
 }
 

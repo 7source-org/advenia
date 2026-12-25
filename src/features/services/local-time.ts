@@ -129,3 +129,6 @@ export function serviceStart({
         transition && transition.epochMilliseconds <= later.epochMilliseconds ? transition.epochMilliseconds : later.epochMilliseconds,
     );
 }
+
+/** The date it is now where the Church is. */
+export const churchToday = ({ church }: { church: { timeZone: string } }) => Temporal.Now.plainDateISO(church.timeZone);

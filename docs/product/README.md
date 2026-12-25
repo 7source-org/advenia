@@ -26,8 +26,8 @@ they are mapped.
 ## Planning Services
 
 Open **Services** in a Church to browse its monthly calendar and agenda. Church administrators can create a dated
-Service, mark that it ends the next day, and review any skipped or repeated local hour. The calendar places an
-overnight Service on its local start date. Weekly series are optional and create future occurrences when you open
+Service, mark that it ends the next day, and review any skipped or repeated local hour. The calendar starts its
+weeks on Sunday and places an overnight Service on its local start date. Weekly series are optional and create future occurrences when you open
 a month. Church administrators can edit, cancel, reopen or delete a future Service. An edit to a single occurrence
 applies to that date, and deleting the occurrence prevents the calendar from recreating it.
 

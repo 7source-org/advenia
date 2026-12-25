@@ -28,6 +28,7 @@ test("a Church administrator reviews a repeated local hour with both offsets in 
         await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
         await expect(page.getByText("The start time occurs twice.")).toBeVisible();
         await expect(page.getByRole("table").getByText("1 pending start time", { exact: true })).toBeAttached();
+        await expect(page.getByRole("list", { name: "Days with pending times" })).toHaveText("November 7, 2027 · 1 pending start time");
         await expect(page.getByRole("button", { name: "Resolve time" })).toHaveCount(0);
 
         const adminPage = await administrator.context.newPage();

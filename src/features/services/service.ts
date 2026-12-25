@@ -19,7 +19,7 @@ import { authorize } from "@/lib/auth/authorize";
 import { can } from "@/lib/auth/permissions";
 import { db, notDeleted } from "@/lib/db";
 import { emitEvent, emitEvents } from "@/lib/webhooks";
-import { chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceInstants, serviceStart } from "./local-time";
+import { churchToday, chosenLocalHour, localHour, requireServiceInterval, serviceDates, serviceInstants, serviceStart } from "./local-time";
 import {
     BASE_REVISION_KEY,
     type ResolvedSeriesPosition,
@@ -756,7 +756,6 @@ type WeeklyPlanPattern = WeeklyPattern & {
 };
 type Tx = Prisma.TransactionClient;
 
-const churchToday = (context: ChurchContext) => Temporal.Now.plainDateISO(context.church.timeZone);
 const seriesWhere = (context: ChurchContext, id: string) => ({ id, churchId: context.church.id, ...notDeleted });
 
 function basePattern({ name, weekday, startTime, endTime, endsNextDay }: WeeklyPattern): WeeklyPattern {

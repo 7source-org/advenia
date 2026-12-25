@@ -39,7 +39,10 @@ paths:
   A table is busy and dimmed by itself while its page opens; filters show it too when they change the address with
   `useListAddress().replace` (`src/components/layout/link-pending.tsx`). Opening a page adds to the history; order and filters replace.
   A second paged list on one page has its own parameter and opens at its title (`param`, `startsAt`; `[ministryId]/paged-people.tsx`),
-  and a filter's link keeps the rest of the address. A page past the end shows the last one: `pageOrLast` (`src/lib/api/pagination.ts`).
+  and a filter's link keeps the rest of the address. The pager is a `<nav>` named by that title, or "Pages". A page past the end shows the last one: `pageOrLast` (`src/lib/api/pagination.ts`).
+- The month of Services and Schedules is `MonthNavigation` (`src/app/(app)/[church]/month-navigation.tsx`), with a way back to the
+  current one. A filter that must also work before the page is interactive is `next/form` with `prefetch={false}` whose submission
+  goes through `useListAddress().replace` (`schedules/ministry-filter.tsx`).
 - A search whose text may be in the address, never one for people, is `AddressSearch` (`src/components/address-search.tsx`): inside the
   application, and by the browser alone before the page is interactive.
 - A list whose rows open a dialog has one dialog of each kind, given the row as it was at the click, not one per row

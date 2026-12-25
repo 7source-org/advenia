@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { formatLocalDate } from "@/components/format-local-date";
+import { AddressPager } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
-import { buttonVariants } from "@/components/ui/button";
 import type { SelectableServiceMinistry, ServiceSeriesList } from "@/features/services/schemas";
 import { formatServiceHours } from "./format-service-hours";
 import { ServicePlanSummary } from "./service-plan-summary";
@@ -13,23 +13,20 @@ export async function ServiceSeriesSection({
     timeZone,
     series,
     availableMinistries,
-    href,
     canManage,
 }: {
     churchId: string;
     timeZone: string;
     series: ServiceSeriesList;
     availableMinistries: readonly SelectableServiceMinistry[];
-    href: string;
     canManage: boolean;
 }) {
     const [t, format] = await Promise.all([getTranslations("Services"), getFormatter()]);
-    const formatDate = (value: string) => format.dateTime(new Date(`${value}T00:00:00Z`), "text", { timeZone: "UTC" });
+    const formatDate = (value: string) => formatLocalDate(format, value, "text");
     const weekdays = Array.from({ length: 7 }, (_, day) => ({
         value: day + 1,
         label: format.dateTime(new Date(Date.UTC(2027, 0, 4 + day)), { weekday: "long", timeZone: "UTC" }),
     }));
-    const { pagination } = series;
 
     return (
         <section aria-labelledby="service-series" className="space-y-4">
@@ -131,26 +128,9 @@ export async function ServiceSeriesSection({
                     })}
                 </ul>
             ) : (
-                <p className="text-muted-foreground">{t(pagination.total ? "emptySeriesPage" : "emptySeries")}</p>
+                <p className="text-muted-foreground">{t("emptySeries")}</p>
             )}
-            <div className="flex gap-2">
-                {pagination.page > 1 && (
-                    <Link
-                        prefetch={false}
-                        href={`${href}&seriesPage=${pagination.page - 1}#service-series`}
-                        className={buttonVariants({ variant: "outline" })}>
-                        {t("previousSeriesPage")}
-                    </Link>
-                )}
-                {pagination.page * pagination.pageSize < pagination.total && (
-                    <Link
-                        prefetch={false}
-                        href={`${href}&seriesPage=${pagination.page + 1}#service-series`}
-                        className={buttonVariants({ variant: "outline" })}>
-                        {t("nextSeriesPage")}
-                    </Link>
-                )}
-            </div>
+            <AddressPager pagination={series.pagination} param="seriesPage" startsAt="service-series" />
         </section>
     );
 }

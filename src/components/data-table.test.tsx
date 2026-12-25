@@ -61,11 +61,19 @@ describe("pages in the address", () => {
         expect(link("Next")).toHaveAttribute("href", "/central/people?filter=guests&sort=name%3Adesc&page=3");
         for (const name of ["Previous", "Next"]) expect(link(name)).toHaveAttribute("data-prefetch", "false");
         expect(screen.getByText("Page 2 of 3")).toHaveClass("tabular-nums");
+        expect(screen.getByRole("navigation", { name: "Pages" })).toContainElement(link("Next"));
     });
 
     it("pages a second list on the page by its own parameter, from its title", () => {
         address.query = "people=inactive&page=2&peoplePage=2";
-        renderWithIntl(<AddressPager pagination={pagination} param="peoplePage" startsAt="people-title" />);
+        const title = "People";
+        renderWithIntl(
+            <>
+                <h2 id="people-title">{title}</h2>
+                <AddressPager pagination={pagination} param="peoplePage" startsAt="people-title" />
+            </>,
+        );
+        expect(screen.getByRole("navigation", { name: title })).toContainElement(link("Next"));
         expect(link("Previous")).toHaveAttribute("href", "/central/people?people=inactive&page=2#people-title");
         expect(link("Next")).toHaveAttribute("href", "/central/people?people=inactive&page=2&peoplePage=3#people-title");
     });
