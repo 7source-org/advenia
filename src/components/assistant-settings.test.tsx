@@ -97,7 +97,7 @@ describe("the Church's assistant settings", () => {
 
 describe("the cards of the Church's assistant page", () => {
     const limits = { tokens: null, amount: null, alerts: [], suspend: false };
-    const Page = ({ record, updatedAt = version }: { record: typeof initial; updatedAt?: string }) => (
+    const Page = ({ record, updatedAt = version }: { record: typeof initial & { budget: { tokens?: number } }; updatedAt?: string }) => (
         <>
             <IdentityForm churchId="c1" initial={record} version={updatedAt} knowledgeStatus="ready" instanceEnabled />
             <ChurchBudget churchId="c1" values={record.budget} instance={limits} version={updatedAt} />

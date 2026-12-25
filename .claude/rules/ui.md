@@ -53,7 +53,8 @@ paths:
   refuses a `useMemo` that depends on `useTranslations` or `useFormatter`, which give a new function after each refresh: the
   header and the cell render a component that calls them. What lint can't see: an object from the page is new too, so depend on its
   values (`webhooks-table.tsx`). What changes goes in the rows (`people-table.tsx`) or, for functions, in a context
-  (`knowledge.tsx`).
+  (`knowledge-sources.tsx`).
+- A cell keeps one line. What may be a sentence, or a name someone wrote, goes in `ProseCell` (`data-table.tsx`), which wraps.
 - A row whose record has an `id` is that record, not its place in the list. When the row that had the focus goes away, the table
   moves the focus to the title of the `<section aria-labelledby>` around it, or to the page's `h1`: a second table on a page
   sits in such a section.
@@ -71,7 +72,9 @@ paths:
   dialog says it with `finalFocus`, `false` when something else takes the focus.
   An answer that leaves the page with its buttons moves it to the title of their section, or of the page when that goes too
   (`sectionTitleOf`, `src/lib/focus-section-title.ts`, as in `swaps/swap-answer-actions.tsx`).
-- A button or link repeated on every card or row says which one it is about: `aria-describedby` with the ids of the text that tells
+- The button of a row shows only its verb and is named with the row for screen readers: `<RowVerb of={name}>{t("edit")}</RowVerb>`
+  (`src/components/row-verb.tsx`).
+- A button or link repeated on every card says which one it is about: `aria-describedby` with the ids of the text that tells
   them apart, which keeps its short name.
 - What happens later in the chat is told by `announcements.actions.say(text)` (`src/components/assistant/use-announcements.ts`), one
   short sentence for each event, in the one region that the shell keeps on every page (`Announcer`). Never a `role="status"` that
@@ -215,7 +218,8 @@ paths:
   (`const [record] = useState(props.record)`) and sends that version, never a newer one from the page. A new edit dialog
   joins the table of `src/app/(app)/[church]/edit-dialogs.test.tsx`. One that reads its record from the API as it opens has
   no fields and no Save until it has it: a failed read shows the error with "Try again"
-  (`src/components/assistant/knowledge-source-dialog.tsx`, with a test of its own).
+  (`src/components/assistant/knowledge-source-dialog.tsx`, with a test of its own); its title takes the focus meanwhile
+  (`initialFocus` of `FormDialog`).
 - What few people open does not come with the page: `import()` it when the person approaches or asks, with a skeleton at once and
   the failure told in its place. `OnDemand` (`src/components/on-demand.tsx`) does it, with `preloadOnApproach(load)` on the button.
   A dialog's title, button and record stay with the page, and its form arrives (`person-form-dialog.tsx`): keep the record in state

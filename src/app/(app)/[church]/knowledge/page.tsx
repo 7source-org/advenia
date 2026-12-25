@@ -1,50 +1,82 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
-import { Knowledge } from "@/components/assistant/knowledge";
+import { AdministratorKnowledge } from "@/components/assistant/administrator-knowledge-split";
+import { EditorKnowledge } from "@/components/assistant/editor-knowledge";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { knowledgeEditor } from "@/features/assistant/service";
+import type { ChurchContext } from "@/features/churches/service";
 import { listMinistries } from "@/features/ministries/service";
 import { ApiError } from "@/lib/api/errors";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
-import { knowledgeLists } from "./sources";
+import { ChurchKnowledge } from "./church-knowledge";
+import { categoryChoices, type SearchParams, sourcesPage } from "./sources";
 
 export async function generateMetadata() {
     return { title: (await getTranslations("Knowledge"))("pageTitle") };
 }
 
-/** The Church's knowledge for a Person categories are delegated to: only those categories' sources. */
-export default async function Page({
-    params,
-    searchParams,
-}: {
-    params: Promise<{ church: string }>;
-    searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+async function ministryChoices(context: ChurchContext) {
+    if (!can(context, "church:ministries")) return [];
+    return (await listMinistries(context, { page: 1, pageSize: 100 })).data.map(({ id, name }) => ({ id, name }));
+}
+
+/**
+ * The Church's knowledge for a Person categories are delegated to: only those categories' sources. A Church administrator
+ * who comes here has the same screen as in the Church assistant.
+ */
+export default async function Page({ params, searchParams }: { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> }) {
     const context = await currentChurch((await params).church);
     const editor = await knowledgeEditor(context).catch((error: unknown) => {
         if (error instanceof ApiError && error.status === 403) notFound();
         throw error;
     });
     const t = await getTranslations("Knowledge");
-    const [lists, ministries] = await Promise.all([
-        knowledgeLists(context, await searchParams),
-        can(context, "church:ministries") ? listMinistries(context, { page: 1, pageSize: 100 }) : { data: [] },
-    ]);
     return (
         <>
             <div className="space-y-4">
                 <h1 className="type-title">{t("pageTitle")}</h1>
-                <p>{t("delegatedIntro")}</p>
-                <Knowledge
-                    churchId={context.church.id}
-                    administrator={editor.administrator}
-                    modes={editor.modes}
-                    {...lists}
-                    ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
-                />
+                {editor.administrator ? (
+                    <ChurchKnowledge
+                        context={context}
+                        searchParams={searchParams}
+                        ministries={ministryChoices(context)}
+                        Screen={AdministratorKnowledge}
+                    />
+                ) : (
+                    <>
+                        <p>{t("delegatedIntro")}</p>
+                        <DelegatedKnowledge context={context} searchParams={searchParams} editor={editor} />
+                    </>
+                )}
             </div>
             <WelcomePhrase subject="administration" />
         </>
+    );
+}
+
+async function DelegatedKnowledge({
+    context,
+    searchParams,
+    editor: { modes, choosesPeople },
+}: {
+    context: ChurchContext;
+    searchParams: Promise<SearchParams>;
+    editor: Awaited<ReturnType<typeof knowledgeEditor>>;
+}) {
+    const [{ categories }, sources, ministries] = await Promise.all([
+        categoryChoices(context),
+        searchParams.then((params) => sourcesPage(context, params)),
+        ministryChoices(context),
+    ]);
+    return (
+        <EditorKnowledge
+            churchId={context.church.id}
+            categories={categories}
+            {...sources}
+            ministries={ministries}
+            modes={modes}
+            choosesPeople={choosesPeople}
+        />
     );
 }

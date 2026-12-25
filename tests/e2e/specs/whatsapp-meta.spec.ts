@@ -6,6 +6,7 @@ import { expectAccessible } from "../setup/axe";
 import { ADMIN } from "../setup/accounts";
 import { createReadKey } from "../setup/api-keys";
 import { churchRunByNewLogin, createChurchRunBy, linkToChurch, unique } from "../setup/churches";
+import { expectWrapped } from "../setup/long-text";
 import { waitForEmail } from "../setup/mailpit";
 import { publishAssignments } from "../setup/notifications";
 import { newUserContext } from "../setup/users";
@@ -212,7 +213,10 @@ test("Instance administrators configure the Meta sender and track template appro
             expect((await signedOut.post("/api/v1/webhooks/meta", marketing)).status()).toBe(200);
             await page.reload();
             await page.getByRole("tab", { name: "Meta Cloud API" }).click();
-            await expect(row).toContainText("Meta classified it as Marketing");
+            await expectWrapped(
+                row,
+                "Meta classified it as Marketing, so WhatsApp does not use it. Submit it again for review as Utility.",
+            );
             await expect(row.getByRole("button", { name: "Submit again Assignment updates in Português (Brasil)" })).toBeVisible();
             await expectAccessible(page, { colorSchemes: ["light", "dark"] });
 

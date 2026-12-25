@@ -62,7 +62,7 @@ export function IdentityForm({
     instanceEnabled,
 }: {
     churchId: string;
-    initial: Identity;
+    initial: IdentityFields;
     version: string;
     knowledgeStatus: "ready" | "modelRequired" | "vectorRequired";
     instanceEnabled: boolean;

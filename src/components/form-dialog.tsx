@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import {
+    type ComponentProps,
     createContext,
     Fragment,
     type ReactElement,
@@ -47,6 +48,8 @@ type FormDialogProps = {
     onOpenChange?: (open: boolean) => void;
     /** The content's size and scrolling */
     className?: string;
+    /** Where the focus starts, when not on the first control: the title of a dialog that first reads its record */
+    initialFocus?: ComponentProps<typeof DialogContent>["initialFocus"];
     /** The form, a component of its own that calls `useDialogForm`: each opening mounts a new one */
     children: ReactNode;
 };
@@ -67,7 +70,14 @@ type FormDialogProps = {
  *     <FormDialogFooter submitLabel={t("save")} failure={failure} />
  * </form>
  */
-export function FormDialog({ trigger, open: outerOpen, onOpenChange: onOuterOpenChange, className, children }: FormDialogProps) {
+export function FormDialog({
+    trigger,
+    open: outerOpen,
+    onOpenChange: onOuterOpenChange,
+    className,
+    initialFocus,
+    children,
+}: FormDialogProps) {
     const { open, opening, onOpenChange } = useFormDialog(
         outerOpen === undefined ? undefined : { open: outerOpen, onOpenChange: (next) => onOuterOpenChange?.(next) },
     );
@@ -100,7 +110,7 @@ export function FormDialog({ trigger, open: outerOpen, onOpenChange: onOuterOpen
     return (
         <Dialog open={open} onOpenChange={change}>
             {trigger && <DialogTrigger render={trigger} />}
-            <DialogContent ref={content} className={className}>
+            <DialogContent ref={content} className={className} initialFocus={initialFocus}>
                 <FormDialogContext value={{ saving, report, close, current: { load: () => ask(load), loading } }}>
                     <Fragment key={`${opening}:${loads}`}>{children}</Fragment>
                 </FormDialogContext>

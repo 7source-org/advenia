@@ -8,8 +8,7 @@
             "size": 290072
         },
         "/[church]": {
-            "size": 401536,
-            "reason": "Incremental changes since the last record, including about 1 KB from the last change"
+            "size": 400836
         },
         "/[church]/[...missing]": {
             "size": 290432
@@ -34,15 +33,14 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/knowledge": {
-            "size": 402457,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 312847
         },
         "/[church]/ministries": {
             "size": 353778,
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/[church]/ministries/[ministryId]": {
-            "size": 368170
+            "size": 367831
         },
         "/[church]/people": {
             "size": 326891
@@ -82,8 +80,7 @@
             "size": 291501
         },
         "/[church]/schedules/[serviceId]/[ministryId]": {
-            "size": 401406,
-            "reason": "Incremental changes since the last record, including about 1 KB from the last change"
+            "size": 401015
         },
         "/[church]/services": {
             "size": 297064
@@ -119,8 +116,7 @@
             "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
         },
         "/churches": {
-            "size": 419759,
-            "reason": "Incremental changes since the last record, including about 1 KB from the last change"
+            "size": 419031
         },
         "/churches/ai": {
             "size": 377047,

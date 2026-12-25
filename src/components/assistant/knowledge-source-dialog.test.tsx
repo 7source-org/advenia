@@ -2,10 +2,13 @@ import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
-import { Knowledge } from "./knowledge";
+import { EditorKnowledge } from "./editor-knowledge";
 import type { KnowledgeSourceSummary } from "./knowledge-api";
+// Loaded on demand: here beforehand, so that no test waits for it to compile
+import "./knowledge-source-form";
 
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+    ...(await original<object>()),
     useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
     usePathname: () => "/central/knowledge",
     useSearchParams: () => new URLSearchParams(),
@@ -80,13 +83,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const page = <T,>(data: T[]) => ({ data, pagination: { page: 1, pageSize: 10, total: data.length } });
 const screenWith = (source: KnowledgeSourceSummary) => (
-    <Knowledge
+    <EditorKnowledge
         churchId="church"
-        categories={page([category])}
-        choices={[category]}
+        categories={[category]}
         sources={page([source])}
         sort="updatedAt:desc"
         ministries={[]}
+        modes={{ c1: "direct" }}
+        choosesPeople
     />
 );
 const dialog = () => within(screen.getByRole("dialog"));
@@ -94,6 +98,8 @@ async function open(user: UserEvent, name: string) {
     const view = renderWithIntl(screenWith(summary));
     await user.click(screen.getByRole("button", { name }));
     await screen.findByRole("dialog");
+    // The form of a new source arrives with its code
+    if (name === "New source") await dialog().findByLabelText("Source title");
     return view;
 }
 
@@ -248,6 +254,7 @@ describe("the Knowledge source dialog", () => {
         expect(dialog().getByLabelText("Source title")).toHaveValue("Bulletin II");
 
         await user.keyboard("{Escape}");
+        await user.click(await screen.findByRole("button", { name: "Discard" }));
         await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
         await user.click(screen.getByRole("button", { name: "Edit Minutes" }));
         await screen.findByRole("dialog");

@@ -4,7 +4,8 @@ import { useTranslations } from "next-intl";
 import { type Dispatch, type SetStateAction, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { ClientDataTable, type DataTableColumn } from "@/components/data-table";
+import { ClientDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { RowVerb } from "@/components/row-verb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,11 +41,9 @@ function SubmitButton({ variant, setVariants }: { variant: MetaTemplateVariant; 
                     toast.success(t("submitted"));
                 })
             }>
-            {t(variant.status === "notSubmitted" ? "submit" : "resubmit")}
-            <span className="sr-only">
-                {" "}
-                {t("templateVariant", { template: t(`templateNames.${variant.name}`), language: localeNames[variant.locale] })}
-            </span>
+            <RowVerb of={t("templateVariant", { template: t(`templateNames.${variant.name}`), language: localeNames[variant.locale] })}>
+                {t(variant.status === "notSubmitted" ? "submit" : "resubmit")}
+            </RowVerb>
         </Button>
     );
 }
@@ -62,10 +61,10 @@ function Status({ variant }: { variant: MetaTemplateVariant }) {
 function Note({ variant }: { variant: MetaTemplateVariant }) {
     const t = useTranslations("WhatsApp");
     return (
-        <div className="max-w-sm text-sm text-muted-foreground">
+        <ProseCell className="max-w-sm text-sm text-muted-foreground">
             {variant.reason && <p>{t(`templateReason.${variant.reason}`)}</p>}
             {variant.providerReason && <p>{variant.providerReason}</p>}
-        </div>
+        </ProseCell>
     );
 }
 

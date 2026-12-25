@@ -64,7 +64,7 @@ for (const [collection, input, view, summary, query] of [
         security,
         summary: "Create an entry in knowledge " + collection,
         description:
-            "For sources, supply text (optionally with a question), uploadId from POST /api/v1/uploads for a text PDF, DOCX, Markdown or TXT, or the url of a public web page (read through an SSRF-checked fetch: at most 3 redirects, 15 s, 5 MB; refreshed every refreshMinutes, at least 60, daily by default). Targets are Person or Ministry ids. Indexing runs asynchronously. A Person a category is delegated to manages only its sources; with approval required, their changes stay out of answers (`approval: pending`) until a Church administrator approves them, and they may not change or unpublish a live source (403 KNOWLEDGE_SOURCE_LIVE). The Instance's knowledge quotas refuse a source past the Church's document count (409 KNOWLEDGE_QUOTA_DOCUMENTS), a document past the file size (400 KNOWLEDGE_FILE_TOO_LARGE) or stored size (409 KNOWLEDGE_QUOTA_STORAGE), and new content once this month's embeddings are used (409 KNOWLEDGE_QUOTA_EMBEDDING).",
+            "For sources, supply text (optionally with a question), uploadId from POST /api/v1/uploads for a text PDF, DOCX, Markdown or TXT, or the url of a public web page (read through an SSRF-checked fetch: at most 3 redirects, 15 s, 5 MB; refreshed every refreshMinutes, at least 60, daily by default). Targets are Person or Ministry ids. Indexing runs asynchronously. A Person a category is delegated to manages only its sources; with approval required, their changes stay out of answers (`approval: pending`) until a Church administrator approves them, and they may not change or unpublish a live source (403 KNOWLEDGE_SOURCE_LIVE). Unless they may also list the Church's people, they neither offer a source to `persons` nor change the readers of one that already is (403 KNOWLEDGE_AUDIENCE_PEOPLE; its other fields may change). The Instance's knowledge quotas refuse a source past the Church's document count (409 KNOWLEDGE_QUOTA_DOCUMENTS), a document past the file size (400 KNOWLEDGE_FILE_TOO_LARGE) or stored size (409 KNOWLEDGE_QUOTA_STORAGE), and new content once this month's embeddings are used (409 KNOWLEDGE_QUOTA_EMBEDDING).",
         request: { params, body: body(input) },
         responses: { 201: item(view), ...errors },
     });
@@ -83,6 +83,10 @@ for (const [collection, input, view, summary, query] of [
         tags,
         security,
         summary: "Edit an entry in knowledge " + collection,
+        description:
+            collection === "sources"
+                ? "Only the fields sent change. The rules of creating a source apply, KNOWLEDGE_SOURCE_LIVE and KNOWLEDGE_AUDIENCE_PEOPLE included."
+                : undefined,
         request: { params: one, headers, body: body(collection === "sources" ? sourceInput.partial() : categoryInput) },
         responses: { 200: item(view), ...errors },
     });
@@ -199,12 +203,14 @@ registry.registerPath({
     security,
     summary: "Read how you may edit the Church's knowledge",
     description:
-        "`administrator` manages all of it; otherwise `modes` names the categories delegated to you and how each publishes. 403 when you may not edit it.",
+        "`administrator` manages all of it; otherwise `modes` names the categories delegated to you and how each publishes. `choosesPeople` says whether you may choose specific people as the readers of a source. 403 when you may not edit it.",
     request: { params },
     responses: {
         200: json(
             "Your editing rights",
-            z.object({ administrator: z.boolean(), modes: z.record(z.uuid(), z.enum(delegateModes)) }).meta({ id: "KnowledgeEditor" }),
+            z
+                .object({ administrator: z.boolean(), modes: z.record(z.uuid(), z.enum(delegateModes)), choosesPeople: z.boolean() })
+                .meta({ id: "KnowledgeEditor" }),
         ),
         ...errors,
     },

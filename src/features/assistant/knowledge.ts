@@ -78,13 +78,20 @@ type Mode = (typeof delegateModes)[number];
  * Who manages a Church's knowledge here: a Church administrator manages all of it; a Person a category is delegated
  * to manages only its sources, publishing directly or through an administrator's approval. Anyone else is refused.
  */
-type Editor = { churchId: string; administrator: boolean; modes: Map<string, Mode> };
+type Editor = {
+    churchId: string;
+    administrator: boolean;
+    modes: Map<string, Mode>;
+    /** Specific people are chosen as readers only by who may list the Church's people */
+    choosesPeople: boolean;
+};
 
 async function editorOf(context: ChurchContext, tx: Prisma.TransactionClient = db): Promise<Editor> {
     if (context.actor.via !== "session") throw ApiError.forbidden("This requires a signed-in session", "SESSION_REQUIRED");
     const churchId = context.church.id;
     const current = await resolveChurchContext(context.actor, { id: churchId }, tx);
-    if (can(current, "church:administer")) return { churchId, administrator: true, modes: new Map() };
+    const choosesPeople = can(current, "church:people");
+    if (can(current, "church:administer")) return { churchId, administrator: true, modes: new Map(), choosesPeople };
     const rows = current.link
         ? await tx.knowledgeDelegate.findMany({
               where: { linkId: current.link.id, ...notDeleted, link: { active: true }, category: { churchId, ...notDeleted } },
@@ -92,13 +99,13 @@ async function editorOf(context: ChurchContext, tx: Prisma.TransactionClient = d
           })
         : [];
     if (!rows.length) throw ApiError.forbidden();
-    return { churchId, administrator: false, modes: new Map(rows.map((row) => [row.categoryId, row.mode as Mode])) };
+    return { churchId, administrator: false, modes: new Map(rows.map((row) => [row.categoryId, row.mode as Mode])), choosesPeople };
 }
 
-/** How the actor may edit the Church's knowledge: as an administrator, or the categories delegated to them. */
+/** How the actor may edit the Church's knowledge: as an administrator, or the categories delegated to them, and for whom. */
 export async function knowledgeEditor(context: ChurchContext) {
-    const { administrator, modes } = await editorOf(context);
-    return { administrator, modes: Object.fromEntries(modes) };
+    const { administrator, modes, choosesPeople } = await editorOf(context);
+    return { administrator, modes: Object.fromEntries(modes), choosesPeople };
 }
 
 /** The Churches where knowledge categories are delegated to the actor (their own), for their menu. */
@@ -124,6 +131,18 @@ export async function delegatedChurches(actor: { userId: string }, query: Pagina
 /** Refuses an editor the category is not delegated to. */
 function assertCategory(editor: Editor, categoryId: string) {
     if (!editor.administrator && !editor.modes.has(categoryId)) throw ApiError.forbidden();
+}
+type Audience = { visibility: string; targets: string[] };
+const samePeople = (one: Audience, other: Audience) =>
+    one.visibility === other.visibility && [...one.targets].sort().join() === [...other.targets].sort().join();
+/**
+ * An editor who may not list the Church's people neither offers a source to specific people nor changes the readers of one
+ * that already is: its audience stays as it was.
+ */
+function assertAudience(editor: Editor, next: Audience, previous: Audience | null) {
+    if (editor.choosesPeople || (next.visibility !== "persons" && previous?.visibility !== "persons")) return;
+    if (!previous || !samePeople(next, previous))
+        throw ApiError.forbidden("Ask a Church administrator to choose the people who read this source", "KNOWLEDGE_AUDIENCE_PEOPLE");
 }
 /** Whether this editor's changes to the category go live without an administrator's approval. */
 const publishesDirectly = (editor: Editor, categoryId: string) => editor.administrator || editor.modes.get(categoryId) === "direct";
@@ -222,6 +241,8 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
                       status: true,
                       published: true,
                       approval: true,
+                      visibility: true,
+                      targets: true,
                   },
               })
             : null;
@@ -230,6 +251,7 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
         assertCategory(editor, input.categoryId);
         if (expected && +expected !== previous?.updatedAt.getTime()) throw ApiError.preconditionFailed();
         const { question, visibility, categoryId, title, published, priority = 0, targets = [], startsAt, endsAt } = input;
+        assertAudience(editor, { visibility, targets }, previous);
         const url = input.url ?? null;
         const urlChanged = url !== (previous?.url ?? null);
         // A web page's text is its last snapshot, never typed: kept while its address stays the same.
@@ -243,8 +265,10 @@ export async function saveSource(context: ChurchContext, input: SourceInput, id?
         const kinds = [!!fileKey, !!url, !url && !!text].filter(Boolean).length;
         if (kinds !== 1 || (fileKey && question) || (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)))
             throw ApiError.badRequest();
+        // Readers someone else chose are kept even after one of them left the Church
         if (
             visibility === "persons" &&
+            editor.choosesPeople &&
             (!targets.length || (await tx.link.count({ where: { churchId, active: true, personId: { in: targets } } })) !== targets.length)
         )
             throw ApiError.badRequest();

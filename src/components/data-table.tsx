@@ -39,6 +39,11 @@ const rowId = (row: object, index: number) => ("id" in row && typeof row.id === 
  */
 export type DataTableColumn<TData extends RowData> = ColumnDef<typeof features, TData>;
 
+/** The text of a cell that may be a sentence, or a name someone wrote: it wraps, where a cell otherwise keeps one line. */
+export function ProseCell({ className, ...props }: React.ComponentProps<"div">) {
+    return <div className={cn("min-w-48 wrap-anywhere whitespace-normal", className)} {...props} />;
+}
+
 /** The current `sort` of the list query (`"name:asc"`) and the column ids the service can sort by (its `sortQuery` fields) */
 type ServerSort = { value: string; fields: readonly string[] };
 

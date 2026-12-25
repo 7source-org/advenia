@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { useApiRequest } from "@/hooks/use-api-request";
+import { RowVerb } from "@/components/row-verb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -83,7 +84,7 @@ export function AssistantGroups({
                         {groups.map((group) => (
                             <li key={group.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                                 <div className="min-w-0">
-                                    <p className="font-medium">{group.name}</p>
+                                    <p className="font-medium wrap-anywhere">{group.name}</p>
                                     <p className="truncate font-mono text-xs text-muted-foreground">{group.providerId}</p>
                                     <p className="text-xs text-muted-foreground">
                                         {t("restrictions", { ministries: group.ministryIds.length, operations: group.operations.length })}
@@ -94,7 +95,7 @@ export function AssistantGroups({
                                         {t(group.enabled ? "enabled" : "disabled")}
                                     </Badge>
                                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setEditing(group)}>
-                                        {t("edit", { name: group.name })}
+                                        <RowVerb of={group.name}>{t("edit")}</RowVerb>
                                     </Button>
                                     <Button
                                         type="button"
@@ -102,7 +103,7 @@ export function AssistantGroups({
                                         variant="outline"
                                         disabled={busy}
                                         onClick={() => change(group, { enabled: !group.enabled })}>
-                                        {t(group.enabled ? "disable" : "enable", { name: group.name })}
+                                        <RowVerb of={group.name}>{t(group.enabled ? "disable" : "enable")}</RowVerb>
                                     </Button>
                                 </div>
                             </li>
@@ -124,7 +125,7 @@ export function AssistantGroups({
                                     {found.map((group) => (
                                         <li key={group.providerId} className="flex flex-wrap items-center justify-between gap-2 p-3">
                                             <div className="min-w-0">
-                                                <p className="font-medium">{group.name || group.providerId}</p>
+                                                <p className="font-medium wrap-anywhere">{group.name || group.providerId}</p>
                                                 <p className="truncate font-mono text-xs text-muted-foreground">
                                                     {group.size === null ? group.providerId : t("size", { count: group.size })}
                                                 </p>
@@ -145,7 +146,7 @@ export function AssistantGroups({
                                                             ),
                                                         )
                                                     }>
-                                                    {t("register", { name: group.name || group.providerId })}
+                                                    <RowVerb of={group.name || group.providerId}>{t("register")}</RowVerb>
                                                 </Button>
                                             )}
                                         </li>

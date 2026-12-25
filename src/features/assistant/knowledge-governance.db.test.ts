@@ -14,6 +14,7 @@ import {
     deleteKnowledge,
     previewKnowledge,
     saveDelegate,
+    knowledgeEditor,
     approveSource,
     knowledgeHistory,
     refreshSource,
@@ -23,7 +24,7 @@ import {
     getChurchAssistant,
 } from "./service";
 import { churchUsageReport } from "./usage-reports";
-import { regularLogin, linkLogin, queuedJobs, actorFor } from "@test/db/factories";
+import { regularLogin, linkLogin, queuedJobs, actorFor, personWithoutLogin, deactivateLink, ministryRow } from "@test/db/factories";
 import { resolveChurchContext } from "@/features/churches/service";
 import { createUpload } from "@/features/uploads/service";
 import { db } from "@/lib/db";
@@ -215,6 +216,47 @@ it("keeps a delegated editor's submission out of live answers until approved and
     );
     expect(JSON.stringify(history)).not.toContain("Council meeting");
     await expect(knowledgeHistory(editor, { page: 1, pageSize: 50, sort: "createdAt:desc" })).rejects.toMatchObject({ status: 403 });
+});
+
+it("keeps the readers of a source for specific people when its editor may not list the Church's people", async () => {
+    const { context, category, source } = await setup();
+    const { person } = await personWithoutLogin(context.church, { name: "Rosa Lima" });
+    const { person: other } = await personWithoutLogin(context.church);
+    const people = { ...source, visibility: "persons" as const, targets: [person.id] };
+    const editor = await delegate(context, category.id, "direct");
+    const refusal = { status: 403, code: "KNOWLEDGE_AUDIENCE_PEOPLE" };
+    expect(await knowledgeEditor(editor)).toMatchObject({ administrator: false, choosesPeople: false });
+    expect(await knowledgeEditor(context)).toMatchObject({ administrator: true, choosesPeople: true });
+
+    await expect(saveSource(editor, people)).rejects.toMatchObject(refusal);
+    const open = await saveSource(editor, source);
+    await expect(patchSource(editor, open.id, { visibility: "persons", targets: [person.id] })).rejects.toMatchObject(refusal);
+
+    const kept = await saveSource(context, people);
+    for (const patch of [
+        { visibility: "church" as const },
+        { visibility: "church" as const, targets: [] },
+        { targets: [person.id, other.id] },
+        { targets: [other.id] },
+    ])
+        await expect(patchSource(editor, kept.id, patch)).rejects.toMatchObject(refusal);
+    const readers = { visibility: "persons", targets: [person.id], targetNames: [{ id: person.id, name: "Rosa Lima" }] };
+    expect(await patchSource(editor, kept.id, { title: "Agenda" })).toMatchObject({ title: "Agenda", ...readers });
+    // Someone who left the Church since then doesn't stop the editor, who could not take them out
+    await deactivateLink(await db.link.findFirstOrThrow({ where: { personId: person.id } }));
+    expect(await patchSource(editor, kept.id, { title: "Minutes" })).toMatchObject({ title: "Minutes", targets: [person.id] });
+});
+
+it("lets a delegated editor who leads a Ministry choose specific people", async () => {
+    const { context, category, source } = await setup();
+    const { person } = await personWithoutLogin(context.church);
+    const editor = await delegate(context, category.id, "direct");
+    const music = await ministryRow(context.church, "Music");
+    await db.ministryLeader.create({ data: { ministryId: music.id, linkId: editor.link!.id } });
+    const leader = await resolveChurchContext(editor.actor, { id: context.church.id });
+    expect(await knowledgeEditor(leader)).toMatchObject({ administrator: false, choosesPeople: true });
+    const saved = await saveSource(leader, { ...source, visibility: "persons", targets: [person.id] });
+    expect(await patchSource(leader, saved.id, { visibility: "church", targets: [] })).toMatchObject({ visibility: "church", targets: [] });
 });
 
 it("refuses an upload past the Church's document, file size or storage quota and reports usage against them", async () => {

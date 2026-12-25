@@ -3,41 +3,28 @@ import { createContext, startTransition, use, useId, useOptimistic, useState, us
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
 import type { z } from "zod";
-import type { delegateView, knowledgeHistoryEntry, KnowledgeUsage } from "@/features/assistant/schemas";
+import type { knowledgeHistoryEntry, KnowledgeUsage } from "@/features/assistant/schemas";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useApiRequest } from "@/hooks/use-api-request";
-import { ActionFailure, toastFailure } from "@/components/action-failure";
+import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog } from "@/components/confirm-dialog";
-import { CallbackDataTable, ClientDataTable, type DataTableColumn } from "@/components/data-table";
+import { CallbackDataTable, ClientDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
+import { PendingButton } from "@/components/pending-button";
+import { RowVerb } from "@/components/row-verb";
 import { PersonSearch } from "./person-search";
 import type { ConfirmResult } from "@/hooks/use-confirm";
-import type { KnowledgeCategory } from "./knowledge-api";
+import type { KnowledgeCategory, KnowledgeDelegate, KnowledgePage } from "./knowledge-api";
+import { KnowledgeHeader, Moment } from "./knowledge-parts";
 
-export type KnowledgeDelegate = z.infer<typeof delegateView>;
 type HistoryEntry = z.infer<typeof knowledgeHistoryEntry>;
-type Page<T> = { data: T[]; pagination: { page: number; pageSize: number; total: number } };
 const modes = ["direct", "approval"] as const;
 type Mode = (typeof modes)[number];
 const historyPageSize = 10;
-
-type HeaderKey =
-    "category" | "actions" | "source" | "status" | "priorityColumn" | "updated" | "delegate" | "publishing" | "when" | "change" | "by";
-
-/** The title of a column of the Knowledge tables. */
-export function KnowledgeHeader({ column }: { column: HeaderKey }) {
-    const t = useTranslations("Knowledge");
-    return t(column);
-}
-
-/** A moment, in the person's language and time zone. */
-export function Moment({ value }: { value: string }) {
-    const format = useFormatter();
-    return format.dateTime(new Date(value), "tableTime");
-}
 
 type DelegateActs = {
     /** The titles of the categories, by id */
@@ -49,7 +36,7 @@ type DelegateActs = {
 const DelegatesContext = createContext<DelegateActs | null>(null);
 
 function DelegateCategory({ delegate }: { delegate: KnowledgeDelegate }) {
-    return use(DelegatesContext)!.titles.get(delegate.categoryId) ?? "";
+    return <ProseCell>{use(DelegatesContext)!.titles.get(delegate.categoryId)}</ProseCell>;
 }
 
 function DelegateMode({ delegate }: { delegate: KnowledgeDelegate }) {
@@ -89,13 +76,17 @@ function WithdrawButton({ delegate }: { delegate: KnowledgeDelegate }) {
     const { withdraw } = use(DelegatesContext)!;
     return (
         <Button size="sm" variant="ghost" onClick={() => withdraw(delegate)}>
-            {t("withdraw", { name: delegate.name })}
+            <RowVerb of={delegate.name}>{t("withdraw")}</RowVerb>
         </Button>
     );
 }
 
 const delegateColumns: DataTableColumn<KnowledgeDelegate>[] = [
-    { accessorKey: "name", header: () => <KnowledgeHeader column="delegate" /> },
+    {
+        accessorKey: "name",
+        header: () => <KnowledgeHeader column="delegate" />,
+        cell: ({ row }) => <ProseCell>{row.original.name}</ProseCell>,
+    },
     {
         id: "category",
         header: () => <KnowledgeHeader column="category" />,
@@ -164,19 +155,17 @@ export function KnowledgeDelegates({
             <DelegatesContext value={{ titles, changeMode, withdraw: setWithdraw }}>
                 <ClientDataTable columns={delegateColumns} data={delegates} emptyMessage={t("noDelegates")} />
             </DelegatesContext>
-            {adding && (
-                <DelegateDialog
+            <FormDialog open={adding} onOpenChange={setAdding} className="sm:max-w-md">
+                <DelegateForm
                     root={root}
                     churchId={churchId}
                     categories={categories}
-                    onClose={() => setAdding(false)}
                     onSaved={() => {
-                        setAdding(false);
                         toast.success(t("saved"));
                         onChanged();
                     }}
                 />
-            )}
+            </FormDialog>
             <ConfirmDialog
                 open={!!withdraw}
                 onOpenChange={(open) => !open && setWithdraw(undefined)}
@@ -188,32 +177,35 @@ export function KnowledgeDelegates({
     );
 }
 
-function DelegateDialog({
+function DelegateForm({
     root,
     churchId,
     categories,
-    onClose,
     onSaved,
 }: {
     root: string;
     churchId: string;
     categories: KnowledgeCategory[];
-    onClose: () => void;
     onSaved: () => void;
 }) {
     const t = useTranslations("Knowledge");
     const request = useApiRequest();
     const id = useId();
-    const [categoryId, setCategoryId] = useState(categories[0]?.id ?? "");
+    const [first] = useState(categories[0]?.id ?? "");
+    const [categoryId, setCategoryId] = useState(first);
     const [person, setPerson] = useState<{ id: string; name: string }>();
     const [mode, setMode] = useState<Mode>("approval");
     const [missing, setMissing] = useState(false);
     const [saving, setSaving] = useState(false);
     const [failure, setFailure] = useState<{ error: string; code?: string }>();
+    const { close } = useDialogForm({ dirty: !!person || categoryId !== first || mode !== "approval", saving });
 
     async function submit(event: React.FormEvent) {
         event.preventDefault();
-        if (!person || !categoryId) return setMissing(true);
+        if (!person || !categoryId) {
+            setMissing(true);
+            return document.getElementById(`${id}-person`)?.focus();
+        }
         setFailure(undefined);
         setSaving(true);
         const result = await request(`${root}delegates`, {
@@ -221,80 +213,69 @@ function DelegateDialog({
             body: { categoryId, personId: person.id, mode },
         });
         setSaving(false);
-        if (result.ok) onSaved();
-        else setFailure(result);
+        if (!result.ok) return setFailure(result);
+        close();
+        onSaved();
     }
 
     return (
-        <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="sm:max-w-md">
-                <form method="post" noValidate onSubmit={submit} className="grid gap-4">
-                    <DialogHeader>
-                        <DialogTitle>{t("newDelegate")}</DialogTitle>
-                    </DialogHeader>
-                    <Field>
-                        <FieldLabel htmlFor={`${id}-category`}>{t("category")}</FieldLabel>
-                        <Select
-                            items={Object.fromEntries(categories.map((category) => [category.id, category.title]))}
-                            value={categoryId || null}
-                            onValueChange={(value) => setCategoryId(value ?? "")}>
-                            <SelectTrigger id={`${id}-category`} className="w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {categories.map((category) => (
-                                    <SelectItem key={category.id} value={category.id}>
-                                        {category.title}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </Field>
-                    <Field data-invalid={missing && !person}>
-                        <FieldLabel htmlFor={`${id}-person`}>{t("delegate")}</FieldLabel>
-                        <PersonSearch id={`${id}-person`} churchId={churchId} onChoose={setPerson} />
-                        {person ? (
-                            <Badge variant="secondary" className="justify-self-start">
-                                {person.name}
-                            </Badge>
-                        ) : (
-                            missing && (
-                                <p role="alert" className="text-destructive text-sm">
-                                    {t("delegateRequired")}
-                                </p>
-                            )
-                        )}
-                    </Field>
-                    <Field>
-                        <FieldLabel htmlFor={`${id}-mode`}>{t("publishing")}</FieldLabel>
-                        <Select
-                            items={Object.fromEntries(modes.map((value) => [value, t(`modes.${value}`)]))}
-                            value={mode}
-                            onValueChange={(value) => value && setMode(value as Mode)}>
-                            <SelectTrigger id={`${id}-mode`} className="w-full">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {modes.map((value) => (
-                                    <SelectItem key={value} value={value}>
-                                        {t(`modes.${value}`)}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </Field>
-                    <ActionFailure failure={failure} />
-                    <DialogFooter>
-                        <Button type="button" variant="outline" onClick={onClose}>
-                            {t("cancel")}
-                        </Button>
-                        <Button type="submit" disabled={saving} aria-busy={saving}>
-                            {t("saveDelegate")}
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
+        <form method="post" noValidate onSubmit={submit} className="grid gap-4">
+            <DialogHeader>
+                <DialogTitle>{t("newDelegate")}</DialogTitle>
+            </DialogHeader>
+            <Field>
+                <FieldLabel htmlFor={`${id}-category`}>{t("category")}</FieldLabel>
+                <Select
+                    items={Object.fromEntries(categories.map((category) => [category.id, category.title]))}
+                    value={categoryId || null}
+                    onValueChange={(value) => setCategoryId(value ?? "")}>
+                    <SelectTrigger id={`${id}-category`} className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {categories.map((category) => (
+                            <SelectItem key={category.id} value={category.id}>
+                                {category.title}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </Field>
+            <Field data-invalid={missing && !person}>
+                <FieldLabel htmlFor={`${id}-person`}>{t("delegate")}</FieldLabel>
+                <PersonSearch id={`${id}-person`} churchId={churchId} onChoose={setPerson} />
+                {person ? (
+                    <Badge variant="secondary" className="justify-self-start">
+                        {person.name}
+                    </Badge>
+                ) : (
+                    missing && (
+                        <p role="alert" className="text-destructive text-sm">
+                            {t("delegateRequired")}
+                        </p>
+                    )
+                )}
+            </Field>
+            <Field>
+                <FieldLabel htmlFor={`${id}-mode`}>{t("publishing")}</FieldLabel>
+                <Select
+                    items={Object.fromEntries(modes.map((value) => [value, t(`modes.${value}`)]))}
+                    value={mode}
+                    onValueChange={(value) => value && setMode(value as Mode)}>
+                    <SelectTrigger id={`${id}-mode`} className="w-full">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {modes.map((value) => (
+                            <SelectItem key={value} value={value}>
+                                {t(`modes.${value}`)}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </Field>
+            <FormDialogFooter submitLabel={t("saveDelegate")} failure={failure} />
+        </form>
     );
 }
 
@@ -327,12 +308,12 @@ const historyColumns: DataTableColumn<HistoryEntry>[] = [
 export function KnowledgeHistory({ root }: { root: string }) {
     const t = useTranslations("Knowledge");
     const request = useApiRequest();
-    const [page, setPage] = useState<Page<HistoryEntry>>();
+    const [page, setPage] = useState<KnowledgePage<HistoryEntry>>();
     const [loading, setLoading] = useState(false);
 
     async function load(number: number) {
         setLoading(true);
-        const result = await request<Page<HistoryEntry>>(`${root}history?page=${number}&pageSize=${historyPageSize}`);
+        const result = await request<KnowledgePage<HistoryEntry>>(`${root}history?page=${number}&pageSize=${historyPageSize}`);
         setLoading(false);
         if (result.ok) setPage(result.data);
         else toastFailure(result);
@@ -344,9 +325,9 @@ export function KnowledgeHistory({ root }: { root: string }) {
                 <h3 id="knowledge-history" className="font-medium">
                     {t("history")}
                 </h3>
-                <Button variant="outline" onClick={() => load(page?.pagination.page ?? 1)} disabled={loading} aria-busy={loading}>
+                <PendingButton variant="outline" onClick={() => load(page?.pagination.page ?? 1)} pending={loading}>
                     {t(page ? "refreshHistory" : "showHistory")}
-                </Button>
+                </PendingButton>
             </div>
             {page && (
                 <div aria-busy={loading}>

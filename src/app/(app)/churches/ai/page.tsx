@@ -12,10 +12,12 @@ export async function generateMetadata() {
 export default async function Page() {
     const actor = await requireActor();
     if (!can(actor, "instance:manage-ai")) notFound();
-    const [settings, guides, index] = await Promise.all([getAI(actor), guidesStatus(actor), knowledgeIndexStatus(actor)]);
+    const [ai, guides, index] = await Promise.all([getAI(actor), guidesStatus(actor), knowledgeIndexStatus(actor)]);
+    const { enabled, primary, localOnly, hosted, custom, routes, safeguards, usage, retention, knowledgeQuota, models } = ai;
+    const settings = { enabled, primary, localOnly, hosted, custom, routes, safeguards, usage, retention, knowledgeQuota, models };
     return (
         <>
-            <AISettings initial={{ ...settings, updatedAt: settings.updatedAt.toISOString() }} index={index} />
+            <AISettings initial={{ ...settings, updatedAt: ai.updatedAt.toISOString() }} index={index} />
             <GuidesCard
                 status={{
                     ...guides,

@@ -2,6 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
+import type { z } from "zod";
+import type { aiSchema } from "@/features/assistant/schemas";
 import { AISettings } from "./settings";
 
 vi.mock("next/navigation", async (original) => ({
@@ -10,7 +12,7 @@ vi.mock("next/navigation", async (original) => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-type Settings = Parameters<typeof AISettings>[0]["initial"];
+type Settings = z.infer<typeof aiSchema>;
 const index = { serving: null, routed: null, building: null, stopped: null, progress: null, estimate: null };
 const model = (id: string) => ({ id, kind: "ollama" as const, model: "sample", passed: {}, formats: [], hasKey: false, local: true });
 const notice = { en: "", "pt-BR": "", "es-419": "" };

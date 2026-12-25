@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import type { ComponentProps, ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Knowledge } from "@/components/assistant/knowledge";
+import { AdministratorKnowledge } from "@/components/assistant/administrator-knowledge";
 import { formats } from "@/i18n/formats";
 import messages from "../../../messages/en.json";
 import { PositionsTable } from "./[church]/ministries/[ministryId]/positions-table";
@@ -89,10 +89,17 @@ const positions = (...names: string[]) => (
     </>
 );
 const knowledge = (...names: string[]) => (
-    <Knowledge
+    <AdministratorKnowledge
         churchId="c1"
-        categories={pageOf(names.map((title) => ({ id: title, title, updatedAt: at.toISOString() })))}
-        choices={[{ id: "x", title: "Council", updatedAt: at.toISOString() }]}
+        categories={names.map((title) => ({ id: title, title, updatedAt: at.toISOString() }))}
+        categoryTotal={names.length}
+        delegates={[]}
+        usage={{
+            documents: 0,
+            storedBytes: 0,
+            embeddingTokens: 0,
+            quota: { documents: null, fileMegabytes: null, totalMegabytes: null, embeddingTokens: null },
+        }}
         sources={
             pageOf(
                 names.map((name) => ({
@@ -110,7 +117,7 @@ const knowledge = (...names: string[]) => (
                     file: false,
                     updatedAt: at.toISOString(),
                 })),
-            ) as unknown as ComponentProps<typeof Knowledge>["sources"]
+            ) as unknown as ComponentProps<typeof AdministratorKnowledge>["sources"]
         }
         sort="title:asc"
         ministries={[]}

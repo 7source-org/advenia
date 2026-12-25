@@ -13,6 +13,7 @@ import { newUserContext, newInstanceAdministrator } from "../setup/users";
 import { expectAccessible } from "../setup/axe";
 import { createReadKey } from "../setup/api-keys";
 import { startFakeAI } from "../setup/fake-ai";
+import { expectWrapped, LONG_SENTENCE } from "../setup/long-text";
 import { startFakeDocs } from "../setup/fake-docs";
 import { version } from "../../../package.json";
 import { publishAssignments } from "../setup/notifications";
@@ -2511,7 +2512,7 @@ test.describe("Private WhatsApp", () => {
         const phone = "2547" + stamp;
         const owner = "254700000001@s.whatsapp.net";
         const sound = "1203630" + stamp + "@g.us";
-        const name = "Sound team " + stamp;
+        const name = LONG_SENTENCE + " " + stamp;
         const instanceName = "advenia-" + church.id;
         const handoff = "I sent you my reply in a private chat.";
         const sent: { number: string; text: string }[] = [];
@@ -2606,7 +2607,7 @@ test.describe("Private WhatsApp", () => {
                 await page.goto(`/${church.slug}/assistant`);
                 await page.getByRole("button", { name: "Find the number's groups" }).click();
                 await page.getByRole("button", { name: "Register " + name }).click();
-                await expect(page.getByRole("list", { name: "Registered groups" })).toContainText(name);
+                await expectWrapped(page.getByRole("list", { name: "Registered groups" }).getByRole("listitem"), name);
                 expect((await api.post(groups, { data: { providerId: sound } })).status()).toBe(409);
                 await page.getByRole("button", { name: "Restrict " + name }).click();
                 const dialog = page.getByRole("dialog");
@@ -2816,7 +2817,7 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
         expect((await api.get(root + "/sources/" + randomUUID())).status()).toBe(404);
         expect((await api.get(root + "/sources?sort=text:asc")).status()).toBe(400);
         const data = {
-            title: "Minutes",
+            title: LONG_SENTENCE,
             categoryId: source.categoryId,
             visibility: "church",
             published: true,
@@ -2863,8 +2864,17 @@ test("Church knowledge includes drafts in previews and cites conflicting publish
         await expect
             .poll(async () => (await sources()).filter((item: { status: string }) => item.status === "ready").length, { timeout: 60000 })
             .toBe(6);
+        const choir = "Choir " + id;
+        expect((await api.post(base + "/ministries", { data: { name: choir } })).status()).toBe(201);
+        const unused = await (await api.post(root + "/categories", { data: { title: "Unused" } })).json();
         await page.goto("/" + church.slug + "/assistant?sort=title:asc");
         await expect(page.getByRole("cell", { name: /^Guide\.md/ })).toBeVisible();
+        await expectWrapped(page.getByRole("row").filter({ hasText: LONG_SENTENCE }), LONG_SENTENCE);
+        // No list is sent twice: neither the Ministries, for the sources and the groups, nor the categories
+        const sent = await (await api.get("/" + church.slug + "/assistant")).text();
+        // The row drawn in the table carries the id too, beside the data
+        const html = sent.replace(`data-row="${unused.id}"`, "");
+        expect([choir, unused.id].map((once) => html.split(once).length - 1)).toEqual([1, 1]);
         const editOffice = page.getByRole("button", { name: "Edit Office.txt" });
         await editOffice.click();
         await expect(dialog.getByLabel("Source title")).toHaveValue("Office.txt");
@@ -2975,6 +2985,9 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         // The delegate manages only their category, from the Church's Knowledge page; their change awaits approval.
         const text = { title: "Retreat", visibility: "church", published: true, priority: 50, text: "The youth retreat is in May." };
         expect((await member.context.request.post(root + "/sources", { data: { ...text, categoryId: council } })).status()).toBe(403);
+        // Their page brings each category once in the list to choose from and once in how it publishes, and no other category
+        const html = await (await member.context.request.get("/" + church.slug + "/knowledge")).text();
+        expect([youth, council].map((category) => html.split(category).length - 1)).toEqual([2, 0]);
         const delegatePage = await member.context.newPage();
         await delegatePage.goto("/" + church.slug);
         await delegatePage.getByRole("link", { name: "Knowledge", exact: true }).click();
@@ -3014,6 +3027,43 @@ test("Church knowledge is delegated, approved, kept within quotas, read from web
         await delegatePage.reload();
         await expect(delegatePage.getByRole("cell", { name: /^Retreat/ })).toBeVisible();
         await expect(delegatePage.getByRole("button", { name: "Edit Retreat" })).toHaveCount(0);
+
+        // Who may not list the Church's people doesn't choose them as readers either: neither on screen nor through the API.
+        await test.step("a source for specific people keeps its readers when a delegated editor saves it", async () => {
+            expect(await (await member.context.request.get(root + "/editor")).json()).toMatchObject({ choosesPeople: false });
+            const kept = { ...text, title: "Counselling", categoryId: youth, published: false, visibility: "persons", targets: [personId] };
+            const refused = await member.context.request.post(root + "/sources", { data: kept });
+            expect([refused.status(), (await refused.json()).error.code]).toEqual([403, "KNOWLEDGE_AUDIENCE_PEOPLE"]);
+            const source = await (await api.post(root + "/sources", { data: kept })).json();
+            const item = root + "/sources/" + source.id;
+            for (const data of [{ visibility: "church" }, { targets: [randomUUID()] }])
+                expect((await member.context.request.patch(item, { data })).status()).toBe(403);
+
+            await delegatePage.reload();
+            await delegatePage.getByRole("button", { name: "New source" }).click();
+            await dialog.getByRole("combobox", { name: "Who can read this source?" }).click();
+            await expect(delegatePage.getByRole("option", { name: "Whole Church" })).toBeVisible();
+            await expect(delegatePage.getByRole("option", { name: "Specific people" })).toHaveCount(0);
+            await delegatePage.keyboard.press("Escape");
+            await dialog.getByRole("button", { name: "Cancel" }).click();
+            await expect(dialog).toHaveCount(0);
+
+            await delegatePage.getByRole("button", { name: "Edit Counselling" }).click();
+            const readers = dialog.getByRole("group", { name: "Who can read this source?" });
+            await expect(readers).toContainText("Specific people");
+            await expect(readers.getByRole("listitem")).toHaveText([/Martha Delegate/]);
+            await expect(dialog.getByRole("combobox", { name: "Who can read this source?" })).toHaveCount(0);
+            await expectAccessible(delegatePage, { label: "a source that keeps its readers", colorSchemes: ["light", "dark"] });
+            await dialog.getByLabel("Source title").fill("Counselling hours");
+            await dialog.getByRole("button", { name: "Save source" }).click();
+            await expect(dialog).toHaveCount(0);
+            expect(await (await api.get(item)).json()).toMatchObject({
+                title: "Counselling hours",
+                visibility: "persons",
+                targets: [personId],
+            });
+            expect((await api.delete(item)).status()).toBe(204);
+        });
 
         // A web page: read through the SSRF-safe transport and cited with its link, next to a text source without one.
         expect(

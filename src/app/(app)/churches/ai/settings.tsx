@@ -33,7 +33,8 @@ import type { ActionResult } from "@/lib/action";
 import { failureOf } from "@/lib/form-refusal";
 import { KnowledgeIndexCard, KnowledgeQuotaForm } from "./knowledge";
 
-type Settings = z.infer<typeof aiSchema>;
+/** The Instance's settings, without what this screen does not show */
+type Settings = Omit<z.infer<typeof aiSchema>, "chargeWarning" | "localizedChargeWarning" | "available" | "knowledgeIndex">;
 type Profile = Settings["models"][number];
 /** Sends a change of the Instance's settings over the version a card gives */
 type Send = (change: Change, version: string) => Promise<ActionResult<Settings>>;

@@ -1,59 +1,41 @@
-import { Knowledge } from "@/components/assistant/knowledge";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { ChurchBudget, ChurchRetention, ChurchSafeguards, IdentityForm } from "@/components/assistant-settings";
+import { AdministratorKnowledge } from "@/components/assistant/administrator-knowledge";
 import { ConfirmationPolicies } from "@/components/assistant/confirmation-policies";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { AssistantGroups } from "@/components/assistant/assistant-groups";
-import { getChurchAssistant, getKnowledgeUsage, listDelegates, listGroups } from "@/features/assistant/service";
+import { getChurchAssistant, listGroups } from "@/features/assistant/service";
 import { listMinistries } from "@/features/ministries/service";
 import { can } from "@/lib/auth/permissions";
 import { currentChurch } from "../current-church";
-import { knowledgeLists, withVersion } from "../knowledge/sources";
+import { ChurchKnowledge } from "../knowledge/church-knowledge";
+import { type SearchParams, withVersion } from "../knowledge/sources";
 
 export async function generateMetadata() {
     return { title: (await getTranslations("Assistant"))("churchTitle") };
 }
-export default async function Page({
-    params,
-    searchParams,
-}: {
-    params: Promise<{ church: string }>;
-    searchParams: Promise<Record<string, string | string[] | undefined>>;
-}) {
+export default async function Page({ params, searchParams }: { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> }) {
     const context = await currentChurch((await params).church);
     if (!can(context, "church:administer")) notFound();
     const t = await getTranslations("Assistant");
     const usage = await getTranslations("AssistantUsage");
-    const {
-        updatedAt,
-        instanceEnabled,
-        knowledgeStatus,
-        instanceSafeguards,
-        instanceBudget,
-        instanceRetention,
-        currency,
-        month,
-        policies,
-        confirmationMinutes,
-        retention,
-        ...identity
-    } = await getChurchAssistant(context);
-    const [groups, ministries] = await Promise.all([
+    // Each service checks the access again: none waits for another
+    const [assistant, groups, ministryPage] = await Promise.all([
+        getChurchAssistant(context),
         listGroups(context, { page: 1, pageSize: 100 }),
         listMinistries(context, { page: 1, pageSize: 100 }),
     ]);
-    const initial = { ...identity, policies, confirmationMinutes, retention };
-    const knowledge = identity.knowledge
-        ? await Promise.all([
-              knowledgeLists(context, await searchParams),
-              listDelegates(context, { page: 1, pageSize: 100 }),
-              getKnowledgeUsage(context),
-          ])
-        : null;
+    const { instanceEnabled, instanceSafeguards, instanceBudget, instanceRetention, currency, month } = assistant;
+    const { enabled, knowledge, name, greeting, tone, instructions, information, support } = assistant;
+    const version = assistant.updatedAt.toISOString();
+    // One list for the sources and the groups: the browser receives the same object once
+    const ministries = ministryPage.data.map((ministry) => ({ id: ministry.id, name: ministry.name }));
     const format = await getFormatter();
     return (
         <>
@@ -62,19 +44,20 @@ export default async function Page({
                 <p>{t("rules")}</p>
                 <IdentityForm
                     churchId={context.church.id}
-                    initial={initial}
-                    version={updatedAt.toISOString()}
-                    knowledgeStatus={knowledgeStatus}
+                    initial={{ enabled, knowledge, name, greeting, tone, instructions, information, support }}
+                    version={version}
+                    knowledgeStatus={assistant.knowledgeStatus}
                     instanceEnabled={instanceEnabled}
                 />
                 {knowledge && (
-                    <Knowledge
-                        churchId={context.church.id}
-                        {...knowledge[0]}
-                        delegates={knowledge[1].data.map(withVersion)}
-                        usage={knowledge[2]}
-                        ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
-                    />
+                    <Suspense fallback={<Skeleton className="h-96 max-w-4xl" />}>
+                        <ChurchKnowledge
+                            context={context}
+                            searchParams={searchParams}
+                            ministries={ministries}
+                            Screen={AdministratorKnowledge}
+                        />
+                    </Suspense>
                 )}
                 <Card className="max-w-2xl">
                     <CardHeader>
@@ -103,35 +86,25 @@ export default async function Page({
                         </Link>
                     </CardContent>
                 </Card>
-                <ChurchBudget
-                    churchId={context.church.id}
-                    values={initial.budget}
-                    instance={instanceBudget}
-                    version={updatedAt.toISOString()}
-                />
+                <ChurchBudget churchId={context.church.id} values={assistant.budget} instance={instanceBudget} version={version} />
                 <ConfirmationPolicies
                     churchId={context.church.id}
-                    policies={policies}
-                    minutes={confirmationMinutes}
-                    version={updatedAt.toISOString()}
+                    policies={assistant.policies}
+                    minutes={assistant.confirmationMinutes}
+                    version={version}
                 />
-                <ChurchRetention
-                    churchId={context.church.id}
-                    values={retention}
-                    instance={instanceRetention}
-                    version={updatedAt.toISOString()}
-                />
+                <ChurchRetention churchId={context.church.id} values={assistant.retention} instance={instanceRetention} version={version} />
                 <AssistantGroups
                     churchId={context.church.id}
                     available={groups.available}
-                    groups={groups.data.map((group) => ({ ...group, updatedAt: group.updatedAt.toISOString() }))}
-                    ministries={ministries.data.map((ministry) => ({ id: ministry.id, name: ministry.name }))}
+                    groups={groups.data.map(withVersion)}
+                    ministries={ministries}
                 />
                 <ChurchSafeguards
                     churchId={context.church.id}
-                    values={initial.safeguards}
+                    values={assistant.safeguards}
                     instance={instanceSafeguards}
-                    version={updatedAt.toISOString()}
+                    version={version}
                 />
             </div>
             <WelcomePhrase subject="administration" />
