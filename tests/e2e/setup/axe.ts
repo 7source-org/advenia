@@ -15,7 +15,7 @@ type Options = {
 
 /**
  * Waits until the page is still, then expects no WCAG 2.2 AA violation. "Still" means no toast on screen, nothing
- * `aria-busy` and no running animation or transition: axe measures contrast and names mid-transition otherwise. A
+ * `aria-busy`, no running animation or transition and a title: axe measures contrast and names mid-transition otherwise. A
  * failure lists each violation with the HTML of the elements it found, so the message alone shows what to fix.
  */
 export async function expectAccessible(page: Page, { label, colorSchemes, include }: Options = {}) {
@@ -29,6 +29,8 @@ export async function expectAccessible(page: Page, { label, colorSchemes, includ
                 .getAnimations()
                 .every(({ playState, effect }) => playState !== "running" || effect?.getTiming().iterations === Infinity),
         );
+        // A change of the address, such as another tab, leaves the page without its title for an instant
+        await expect(page, "the page has no title").toHaveTitle(/\S/);
         const builder = new AxeBuilder({ page }).withTags(WCAG_TAGS);
         const { violations } = await (include ? builder.include(include) : builder).analyze();
         expect(
