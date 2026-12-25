@@ -12,7 +12,7 @@ import { PdfViewer } from "./pdf-viewer";
  */
 export function SchedulesPreview({ path }: { path: string }) {
     const t = useTranslations("Reports.preview");
-    const requestFile = useFileRequest();
+    const requestFile = useFileRequest(useTranslations("Reports.download")("tooMany"));
     const place = useRef<HTMLDivElement>(null);
     const [attempt, setAttempt] = useState(0);
     const [file, setFile] = useState<Promise<Uint8Array> | null>(null);

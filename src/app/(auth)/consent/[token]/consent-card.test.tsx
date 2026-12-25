@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ComponentProps } from "react";
+import { type ComponentProps, createElement } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
@@ -59,9 +59,16 @@ describe("ConsentCard", () => {
     it.each(["Consent", "Refuse"])("%s, once the notice changed: shows the new one, says so and sends nothing again", async (name) => {
         answerConsentAction.mockResolvedValue({ ok: false, error: "Read it again", code: "CONSENT_NOTICE_CHANGED" });
         const minor = { ...props.data, minor: true };
-        const { rerender } = renderWithIntl(<ConsentCard {...props} data={minor} notice="Old text" />);
+        const { rerender } = renderWithIntl(<ConsentCard {...props} data={minor} notice="Old text" whatChanged={null} />);
         refresh.mockImplementation(() =>
-            rerender(<ConsentCard {...props} data={{ ...minor, notice: { ...minor.notice, version: 2 } }} notice="New text" />),
+            rerender(
+                <ConsentCard
+                    {...props}
+                    data={{ ...minor, notice: { ...minor.notice, version: 2 } }}
+                    notice="New text"
+                    whatChanged={createElement("p", null, "A new contact")}
+                />,
+            ),
         );
         const press = async () => {
             await userEvent.click(await screen.findByRole("button", { name }));
@@ -72,6 +79,7 @@ describe("ConsentCard", () => {
 
         const changed = await screen.findByText(/The privacy notice changed while the page was open, so nothing was sent\. Version 2/);
         await waitFor(() => expect(changed).toHaveFocus());
+        expect(changed).toContainElement(screen.getByText("A new contact"));
         expect(screen.getByText("New text")).toBeInTheDocument();
         expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
         expect(screen.getByRole("checkbox")).toBeChecked();
@@ -82,6 +90,25 @@ describe("ConsentCard", () => {
             "request-token",
             { language: "en", version: 2, guardianConfirmed: true },
             name === "Consent",
+        );
+    });
+
+    it("asks a Guardian to confirm before anything is sent: the box says so and takes the focus", async () => {
+        answerConsentAction.mockResolvedValue({ ok: true, data: { manageToken: null } });
+        renderWithIntl(<ConsentCard {...props} data={{ ...props.data, minor: true }} />);
+        await userEvent.click(screen.getByRole("button", { name: "Consent" }));
+
+        const box = screen.getByRole("checkbox", { name: "I confirm I am their Guardian" });
+        await waitFor(() => expect(box).toHaveFocus());
+        expect(box).toHaveAccessibleDescription("Confirm you are this minor’s Guardian.");
+        expect(answerConsentAction).not.toHaveBeenCalled();
+
+        await userEvent.keyboard(" ");
+        await userEvent.click(screen.getByRole("button", { name: "Consent" }));
+        expect(answerConsentAction).toHaveBeenCalledExactlyOnceWith(
+            "request-token",
+            expect.objectContaining({ guardianConfirmed: true }),
+            true,
         );
     });
 

@@ -542,8 +542,11 @@ test("A Guardian asked on WhatsApp chooses the minor's destinations through the 
         const section = page.getByRole("region", { name: "WhatsApp messages" });
         await section.getByRole("checkbox", { name: "My number" }).check();
         const save = section.getByRole("button", { name: "Save choice" });
-        await expect(save).toBeDisabled();
-        await section.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
+        const confirmation = section.getByRole("checkbox", { name: "I confirm I am their Guardian" });
+        await save.click();
+        await expect(confirmation).toBeFocused();
+        await expect(confirmation).toHaveAccessibleDescription("Confirm you are this minor’s Guardian.");
+        await confirmation.check();
         await expectAccessible(page, { colorSchemes: ["light", "dark"] });
         await save.click();
         await expect(page.getByText("Choice saved.", { exact: true })).toBeVisible();

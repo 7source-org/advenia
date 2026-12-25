@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
+import { type ReactNode, createElement } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
@@ -92,7 +92,11 @@ it("a new Privacy notice meanwhile: shows it, says so and keeps the password, wh
     actions.acceptInvitationAction.mockResolvedValue({ ok: false, error: "Read it again", code: "CONSENT_NOTICE_CHANGED" });
     const page = (version: number) => (
         <InvitationFrame token="a-token" church="Central" description="Ana invited you.">
-            <AcceptWithPasswordForm {...accepting} consent={{ ...consent, version }} />
+            <AcceptWithPasswordForm
+                {...accepting}
+                consent={{ ...consent, version }}
+                whatChanged={createElement("p", null, `Changes of ${version}`)}
+            />
         </InvitationFrame>
     );
     const { rerender } = renderWithIntl(page(3));
@@ -103,6 +107,7 @@ it("a new Privacy notice meanwhile: shows it, says so and keeps the password, wh
 
     const changed = await screen.findByText(/privacy notice changed while the page was open, so nothing was sent\. Version 4/);
     await waitFor(() => expect(changed).toHaveFocus());
+    expect(changed).toContainElement(screen.getByText("Changes of 4"));
     expect(actions.acceptInvitationAction).toHaveBeenCalledOnce();
     await press("Accept and sign in");
     expect(actions.acceptInvitationAction).toHaveBeenLastCalledWith("a-token", {

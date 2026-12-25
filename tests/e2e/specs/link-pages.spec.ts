@@ -152,6 +152,8 @@ test("a Privacy notice published while its page was open is shown before Consent
     await expect(page.locator(":focus")).toContainText(
         "The privacy notice changed while the page was open, so nothing was sent. Version 2",
     );
+    await expect(page.locator(":focus")).toContainText("What changed in version 2");
+    await expect(page.locator(":focus").getByText("A new contact", { exact: true })).toBeVisible();
     await expect(page.getByText(/^Version 2/)).toBeVisible();
     expect((await (await api.get(`${base}/persons/${person.id}`)).json()).consent.state).toBe("pending");
     await expectAccessible(page, { label: "notice changed", colorSchemes });
@@ -173,6 +175,7 @@ test("a Privacy notice published while its page was open is shown before Consent
     await publish("Another contact");
     await page.getByRole("button", { name: "Accept and sign in" }).click();
     await expect(page.locator(":focus")).toContainText("privacy notice changed while the page was open, so nothing was sent. Version 3");
+    await expect(page.locator(":focus").getByText("Another contact", { exact: true })).toBeVisible();
     await expect(page.getByLabel("Choose a password")).toHaveValue("a-long-password");
     await page.getByRole("button", { name: "Accept and sign in" }).click();
     await expect(page).toHaveURL(new RegExp(`/${church.slug}$`));

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { FileDownload } from "@/components/file-download";
+import { ReportDownload } from "@/components/report-download";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { AssignmentHistory } from "@/features/reports/schemas";
 import { assignmentHistory } from "@/features/reports/service";
@@ -41,7 +41,7 @@ export default async function HistoryPage() {
                     <h1 className="type-title">{t("title")}</h1>
                     <p className="max-w-prose text-muted-foreground">{t("description")}</p>
                 </div>
-                <FileDownload path="/api/v1/me/assignment-history" format="csv" fallbackName="assignment-history.csv" />
+                <ReportDownload path="/api/v1/me/assignment-history" format="csv" fallbackName="assignment-history.csv" />
             </div>
             {tooMany || !history ? (
                 <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">

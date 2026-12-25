@@ -297,8 +297,14 @@ test("A Guardian receives and confirms a minor's consent request", async ({ requ
     await page.goto(message.link!);
     await expect(page.getByText(/Young Reader/)).toBeVisible();
     const consent = page.getByRole("button", { name: "Consent", exact: true });
-    await expect(consent).toBeDisabled();
-    await page.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
+    // Pressed too early, the button says what is missing, there, and sends nothing
+    const confirmation = page.getByRole("checkbox", { name: "I confirm I am their Guardian" });
+    await consent.click();
+    await expect(confirmation).toBeFocused();
+    await expect(confirmation).toHaveAccessibleDescription("Confirm you are this minor’s Guardian.");
+    await expectAccessible(page, { label: "not confirmed", colorSchemes: ["light", "dark"] });
+    await confirmation.check();
+    await expect(page.getByText("Confirm you are this minor’s Guardian.")).toHaveCount(0);
     await expectAccessible(page);
     await withoutConnection(page, () => consent.click());
     await expect(page.getByRole("checkbox", { name: "I confirm I am their Guardian" })).toBeChecked();
@@ -307,6 +313,62 @@ test("A Guardian receives and confirms a minor's consent request", async ({ requ
     expect(
         (await (await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).json()).consent,
     ).toMatchObject({ givenBy: "guardian", state: "given" });
+    await visitor.close();
+    await administrator.context.close();
+});
+
+test("A private link's page: choices before the notices, what the Church changed, and refusals explained in place", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await readyChurch(request, browser, baseURL!);
+    const api = administrator.context.request;
+    const email = `private-link-${unique()}@example.com`;
+    await api.post(`/api/v1/churches/${church.id}/persons`, { data: { name: "Link Reader", email } });
+    const requested = new URL((await waitForEmail(email, { subject: /your consent/ })).link!).pathname;
+    const visitor = await browser.newContext({
+        baseURL,
+        storageState: { cookies: [], origins: [] },
+        viewport: { width: 390, height: 844 },
+    });
+    const given = await visitor.request.post(`/api/v1${requested}/give`, { data: { version: 1, language: "en" } });
+    const { manageToken } = await given.json();
+    const page = await visitor.newPage();
+    const path = `/consent-management/${manageToken}`;
+    await page.goto(path);
+
+    // The same notice, once
+    const same = page.getByRole("heading", { name: "The notice you consented to, which is still the current one" });
+    await expect(same).toBeVisible();
+    await expect(page.getByText(/^Version 1, published on/)).toHaveCount(1);
+    const remove = page.getByRole("button", { name: "Remove my data from this Church", exact: true });
+    expect((await remove.boundingBox())!.y).toBeLessThan((await same.boundingBox())!.y);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Download (JSON)" }).click()]);
+    expect(file.suggestedFilename()).toBe("church-data.json");
+
+    const summary = "Data kept for <b>12</b> months\nNew contact";
+    expect((await api.post(`/api/v1/churches/${church.id}/privacy-notice/publish`, { data: { summary } })).status()).toBe(201);
+    const read = await (await visitor.request.get(`/api/v1${path}`)).json();
+    expect(read).toMatchObject({ notice: { version: 2, summary }, consentedNotice: { version: 1, summary: null } });
+    await page.reload();
+    await expect(page.getByText("What changed in version 2")).toBeVisible();
+    // Text, never HTML, with its lines
+    await expect(page.getByText("Data kept for <b>12</b> months")).toHaveText(/^Data kept for <b>12<\/b> months\nNew contact$/, {
+        useInnerText: true,
+    });
+    await expect(page.getByRole("heading", { name: "The notice you consented to", exact: true })).toBeVisible();
+    await expectAccessible(page, { label: "two notices", colorSchemes: ["light", "dark"] });
+
+    // The link ends while its page is open
+    expect((await visitor.request.post(`/api/v1${path}/revoke`)).ok()).toBe(true);
+    await page.getByRole("button", { name: "Download (JSON)" }).click();
+    await expect(page.getByText("This consent link is no longer valid. Ask the church for a new one.")).toBeVisible();
+    await expect(page).toHaveURL(path);
+    await page.getByRole("link", { name: "See my data", exact: true }).click();
+    await expect(page.getByText(/^This link is no longer valid\. Use the link in the latest message/)).toBeVisible();
+    await expect(page.getByRole("link")).toHaveCount(0);
     await visitor.close();
     await administrator.context.close();
 });

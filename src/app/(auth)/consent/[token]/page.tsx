@@ -3,6 +3,7 @@ import { getSession, sessionActor } from "@/lib/auth";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
+import { NoticeChanges } from "@/components/privacy/notice-changes";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { getConsentPage, getRequestedWhatsAppAuthorization } from "@/features/privacy/service";
 import { withMessages } from "@/i18n/area-messages";
@@ -20,13 +21,17 @@ async function ConsentPage({ params }: { params: Promise<{ token: string }> }) {
     const t = await getTranslations("Consent");
     const { data: opened, refused } = await readLink(async () => {
         const [session, headerStore, language] = await Promise.all([getSession(), headers(), noticeLanguage()]);
-        const data = await getConsentPage(
-            session ? sessionActor(session.user, session.session.id) : null,
-            token,
-            language,
-            headerStore.get("accept-language") ?? undefined,
-        );
-        return { data, authorization: await getRequestedWhatsAppAuthorization(null, token) };
+        // Each one checks the token before it reads
+        const [data, authorization] = await Promise.all([
+            getConsentPage(
+                session ? sessionActor(session.user, session.session.id) : null,
+                token,
+                language,
+                headerStore.get("accept-language") ?? undefined,
+            ),
+            getRequestedWhatsAppAuthorization(null, token),
+        ]);
+        return { data, authorization };
     });
     if (!opened) {
         return (
@@ -48,6 +53,7 @@ async function ConsentPage({ params }: { params: Promise<{ token: string }> }) {
                     notice: { church: data.notice.church, language: data.notice.language, version: data.notice.version },
                 }}
                 notice={<PrivacyNoticeView notice={data.notice} />}
+                whatChanged={<NoticeChanges notice={data.notice} />}
                 authorization={authorization}
             />
         </AccessFrame>

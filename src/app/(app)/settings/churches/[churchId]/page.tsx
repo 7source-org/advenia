@@ -28,7 +28,11 @@ async function MyChurchPage({ params }: { params: Promise<{ churchId: string }> 
             <h1 className="type-title">{details.data.church.name}</h1>
             <MyChurchActions details={details} />
             {!details.data.link.minor && (
-                <OwnWhatsAppAuthorization churchId={details.data.church.id} church={details.data.church.name} initial={authorization} />
+                <OwnWhatsAppAuthorization
+                    churchId={details.data.church.id}
+                    church={details.data.church.name}
+                    authorization={authorization}
+                />
             )}
             {details.consentedNotice && (
                 <section className="space-y-3">

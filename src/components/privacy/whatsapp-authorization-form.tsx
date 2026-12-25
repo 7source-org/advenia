@@ -4,11 +4,11 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
+import { GuardianConfirmation, useGuardianConfirmation } from "@/components/privacy/guardian-confirmation";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Field, FieldLabel } from "@/components/ui/field";
 import type { AuthorizeWhatsApp, WhatsAppAuthorization } from "@/features/privacy/schemas";
+import { usePageValue } from "@/hooks/use-page-value";
 import type { ActionResult } from "@/lib/action";
 
 type Destination = WhatsAppAuthorization["destinations"][number];
@@ -46,66 +46,63 @@ export function WhatsAppAuthorizationForm({
     church,
     name,
     minor,
-    initial,
+    authorization: fromPage,
     save,
 }: {
     church: string;
     name: string;
     minor: boolean;
-    initial: WhatsAppAuthorization;
+    authorization: WhatsAppAuthorization;
     save: (input: AuthorizeWhatsApp) => Promise<ActionResult<WhatsAppAuthorization>>;
 }) {
     const t = useTranslations("WhatsAppAuthorization");
-    const consent = useTranslations("Consent");
     const label = useDestinationLabel(name, minor);
-    const [authorization, setAuthorization] = useState(initial);
-    const [guardianConfirmed, setGuardianConfirmed] = useState(false);
+    const [authorization, setAuthorization] = usePageValue(fromPage);
+    const guardian = useGuardianConfirmation(minor);
     const [pending, start] = useTransition();
-    const change = (destination: Destination) =>
+    /** Whose button was pressed last */
+    const [changing, setChanging] = useState<Destination["recipient"]>();
+    const change = (destination: Destination) => {
+        if (!guardian.given()) return;
+        setChanging(destination.recipient);
         start(async () => {
             const authorized = !destination.authorized;
-            const result = await save({ recipient: destination.recipient, authorized, ...(minor && { guardianConfirmed }) });
+            const result = await save({
+                recipient: destination.recipient,
+                authorized,
+                ...(minor && { guardianConfirmed: guardian.confirmed }),
+            });
             if (!result.ok) return void toastFailure(result);
             setAuthorization(result.data);
             toast.success(t(authorized ? "authorized" : "withdrawn"));
         });
+    };
     return (
         <section aria-labelledby="whatsapp-authorization" className="space-y-3">
             <h2 id="whatsapp-authorization" className="text-lg font-semibold">
                 {t("title")}
             </h2>
             <p className="text-sm text-muted-foreground">{t(authorization.required ? "description" : "descriptionInactive", { church })}</p>
+            {minor && <GuardianConfirmation {...guardian.box} />}
             <ul className="flex flex-col gap-3">
                 {authorization.destinations.map((destination) => (
                     <li key={destination.recipient} className="flex flex-wrap items-center gap-3">
                         <span>{label(destination)}</span>
                         <AuthorizationState destination={destination} />
                         {destination.numberEnding && (
-                            <Button
+                            <PendingButton
                                 size="sm"
                                 variant="outline"
-                                disabled={pending || (minor && !guardianConfirmed)}
+                                pending={pending && changing === destination.recipient}
+                                disabled={pending}
                                 onClick={() => change(destination)}>
                                 {t(destination.authorized ? "withdraw" : "authorize")}
                                 <span className="sr-only"> {label(destination)}</span>
-                            </Button>
+                            </PendingButton>
                         )}
                     </li>
                 ))}
             </ul>
-            {minor && (
-                <Field orientation="horizontal">
-                    <Checkbox
-                        id="whatsapp-authorization-guardian"
-                        aria-labelledby="whatsapp-authorization-guardian-label"
-                        checked={guardianConfirmed}
-                        onCheckedChange={(checked) => setGuardianConfirmed(checked === true)}
-                    />
-                    <FieldLabel id="whatsapp-authorization-guardian-label" htmlFor="whatsapp-authorization-guardian">
-                        {consent("guardianConfirmation")}
-                    </FieldLabel>
-                </Field>
-            )}
         </section>
     );
 }

@@ -567,7 +567,11 @@ export async function getPrivacyPage(where: { slug: string } | { id: string }, l
             slug: true,
             defaultLanguage: true,
             ...contactSelect,
-            privacyNoticeVersions: { orderBy: { number: "desc" }, take: 1, select: { number: true, publishedAt: true, texts: true } },
+            privacyNoticeVersions: {
+                orderBy: { number: "desc" },
+                take: 1,
+                select: { number: true, publishedAt: true, summary: true, texts: true },
+            },
         },
     });
     if (!row) throw churchNotFound();
@@ -592,6 +596,7 @@ export async function getPrivacyPage(where: { slug: string } | { id: string }, l
             language: shown,
             languages,
             html: texts[shown] ?? "",
+            summary: current.summary,
             dataProtectionContact: contactFromColumns(row),
         },
     };
@@ -2008,7 +2013,7 @@ async function consentedNoticeOf(link: ConsentLink, notice: PrivacyNotice): Prom
     if (!link.consentVersion) return null;
     const version = await db.privacyNoticeVersion.findUnique({
         where: { churchId_number: { churchId: link.churchId, number: link.consentVersion } },
-        select: { number: true, publishedAt: true, texts: true },
+        select: { number: true, publishedAt: true, summary: true, texts: true },
     });
     if (!version) return null;
     const texts = noticeTextsSchema.parse(version.texts);
@@ -2021,6 +2026,7 @@ async function consentedNoticeOf(link: ConsentLink, notice: PrivacyNotice): Prom
         language: originalLanguage,
         languages: locales.filter((locale) => Boolean(texts[locale])),
         html: sanitizeNoticeHtml(texts[originalLanguage] ?? ""),
+        summary: version.summary,
     };
 }
 

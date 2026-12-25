@@ -1,13 +1,12 @@
 "use client";
 
 import { DownloadIcon } from "lucide-react";
-import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PendingButton } from "@/components/pending-button";
 import type { Button } from "@/components/ui/button";
-import type { ReportFileFormat } from "@/features/reports/schemas";
-import { useFileRequest } from "@/hooks/use-file-request";
+import type { ReportFormat } from "@/features/reports/schemas";
+import { type TooMany, useFileRequest } from "@/hooks/use-file-request";
 
 /** The file name the route sent (`Content-Disposition: attachment; filename*=UTF-8''...`). */
 function attachmentNameOf(response: Response, fallback: string) {
@@ -17,20 +16,18 @@ function attachmentNameOf(response: Response, fallback: string) {
 
 type Props = {
     path: string;
-    format: ReportFileFormat;
+    format: ReportFormat;
     fallbackName: string;
-    /** What the button and its refusals say, where the file is not a Report */
-    texts?: { label: string; failed: string; tooMany: string };
+    /** What the button and its refusals say. From the server, `tooMany` is a text */
+    texts: { label: string; failed: string; tooMany: TooMany };
 } & Pick<React.ComponentProps<typeof Button>, "variant" | "size">;
 
 /**
- * Downloads the Report on screen (or the Assignment history, or a notice-board sheet) from its `/api/v1` route; `path`
- * carries its filters and order.
+ * Downloads a file from its `/api/v1` route (`path`, with its query), so that a refusal is told here instead of opening the
+ * route's answer. A Report is a `ReportDownload`.
  */
 export function FileDownload({ path, format, fallbackName, texts, variant = "outline", size = "sm" }: Props) {
-    const t = useTranslations("Reports.download");
-    const requestFile = useFileRequest(texts?.tooMany);
-    const failed = texts?.failed ?? t("failed");
+    const requestFile = useFileRequest(texts.tooMany);
     const [busy, setBusy] = useState(false);
 
     async function download() {
@@ -38,7 +35,7 @@ export function FileDownload({ path, format, fallbackName, texts, variant = "out
         try {
             const { response, error } = await requestFile(path, format);
             if (!response) {
-                toast.error(error ?? failed);
+                toast.error(error ?? texts.failed);
                 return;
             }
             const url = URL.createObjectURL(await response.blob());
@@ -48,7 +45,7 @@ export function FileDownload({ path, format, fallbackName, texts, variant = "out
             link.click();
             URL.revokeObjectURL(url);
         } catch {
-            toast.error(failed);
+            toast.error(texts.failed);
         } finally {
             setBusy(false);
         }
@@ -57,7 +54,7 @@ export function FileDownload({ path, format, fallbackName, texts, variant = "out
     return (
         <PendingButton variant={variant} size={size} onClick={download} pending={busy}>
             <DownloadIcon />
-            {texts?.label ?? t(format)}
+            {texts.label}
         </PendingButton>
     );
 }

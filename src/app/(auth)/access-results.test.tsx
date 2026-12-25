@@ -42,6 +42,7 @@ const management = (
         {...({
             token: "a-token",
             data: { church: "Central", person, consent: { state: "given" }, whatsAppDestinations: null },
+            notices: null,
             authorization: {},
         } as unknown as ComponentProps<typeof ManagementCard>)}
     />

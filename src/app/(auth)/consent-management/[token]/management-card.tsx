@@ -3,6 +3,7 @@ import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { FileDownload } from "@/components/file-download";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
@@ -15,15 +16,13 @@ import { WhatsAppDestinationsForm } from "./whatsapp-destinations-form";
 export function ManagementCard({
     token,
     data,
-    consentedNotice,
-    currentNotice,
+    notices,
     authorization,
 }: {
     token: string;
     data: Pick<ConsentManagement, "person" | "consent" | "whatsAppDestinations"> & { church: string };
-    /** The Privacy notices, rendered by the page: here they would bring the phone library */
-    consentedNotice: ReactNode;
-    currentNotice: ReactNode;
+    /** The Privacy notices, rendered by the page: here they would bring the phone library. Long, so they come last */
+    notices: ReactNode;
     authorization: WhatsAppAuthorization;
 }) {
     const t = useTranslations("ConsentManagement");
@@ -37,33 +36,22 @@ export function ManagementCard({
     return (
         <AccessCard title={t("title")} description={t("description", { name: data.person.name, church })}>
             <p>{consent(`states.${data.consent.state}`)}</p>
-            <section className="space-y-3">
-                <h2 className="text-lg font-semibold">{t("consentedNotice")}</h2>
-                {consentedNotice}
-            </section>
-            <section className="space-y-3">
-                <h2 className="text-lg font-semibold">{t("currentNotice")}</h2>
-                {currentNotice}
-            </section>
-            {showsWhatsAppAuthorization(authorization) && (
-                <WhatsAppAuthorizationForm
-                    church={church}
-                    name={data.person.name}
-                    minor={data.whatsAppDestinations !== null}
-                    initial={authorization}
-                    save={(input) => call(authorizeManagedWhatsAppAction, token, input)}
-                />
-            )}
-            {data.whatsAppDestinations && (
-                <WhatsAppDestinationsForm token={token} name={data.person.name} initial={data.whatsAppDestinations} />
-            )}
             <div className="flex flex-wrap gap-2">
-                <Link className={buttonVariants({ variant: "outline" })} href={`/consent-management/${token}/data`}>
+                {/* Never read ahead of the click: the service counts each reading */}
+                <Link className={buttonVariants({ variant: "outline" })} href={`/consent-management/${token}/data`} prefetch={false}>
                     {t("seeData")}
                 </Link>
-                <a className={buttonVariants({ variant: "outline" })} href={`/api/v1/consent-management/${token}/data`}>
-                    {t("download")}
-                </a>
+                <FileDownload
+                    path={`/api/v1/consent-management/${token}/data`}
+                    format="json"
+                    fallbackName="church-data.json"
+                    size="default"
+                    texts={{
+                        label: t("download"),
+                        failed: t("downloadFailed"),
+                        tooMany: (seconds) => t("tooManyReadings", { minutes: Math.ceil(seconds / 60) }),
+                    }}
+                />
                 <Button variant="outline" onClick={() => setDialog("revoke")}>
                     {t("revoke")}
                 </Button>
@@ -72,6 +60,19 @@ export function ManagementCard({
             <Button variant="destructive" className="self-start" onClick={() => setDialog("remove")}>
                 {t("remove")}
             </Button>
+            {showsWhatsAppAuthorization(authorization) && (
+                <WhatsAppAuthorizationForm
+                    church={church}
+                    name={data.person.name}
+                    minor={data.whatsAppDestinations !== null}
+                    authorization={authorization}
+                    save={(input) => call(authorizeManagedWhatsAppAction, token, input)}
+                />
+            )}
+            {data.whatsAppDestinations && (
+                <WhatsAppDestinationsForm token={token} name={data.person.name} destinations={data.whatsAppDestinations} />
+            )}
+            {notices}
             <ConfirmDialog
                 open={dialog === "revoke"}
                 onOpenChange={(open) => !open && setDialog(null)}

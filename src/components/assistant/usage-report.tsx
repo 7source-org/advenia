@@ -1,5 +1,5 @@
 import { getFormatter, getTranslations } from "next-intl/server";
-import { FileDownload } from "@/components/file-download";
+import { ReportDownload } from "@/components/report-download";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ChurchUsageReport, InstanceUsageReport, UsageFigures } from "@/features/assistant/schemas";
@@ -95,7 +95,7 @@ export async function UsageReport({
                 <UsagePeriodForm from={report.from} to={report.to} />
                 <div className="mt-7 flex flex-wrap gap-2">
                     {(["pdf", "xlsx", "csv"] as const).map((file) => (
-                        <FileDownload key={file} path={path + query} format={file} fallbackName={`assistant-usage.${file}`} />
+                        <ReportDownload key={file} path={path + query} format={file} fallbackName={`assistant-usage.${file}`} />
                     ))}
                 </div>
             </div>

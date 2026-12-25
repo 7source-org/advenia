@@ -318,6 +318,7 @@ test.describe("Privacy notice (API)", () => {
         const first = await api.post(`${base}/publish`, { data: {} });
         expect(first.status()).toBe(201);
         expect(await first.json()).toMatchObject({ number: 1, summary: null, fromReadyText: true, retentionMonths: 24 });
+        expect((await (await anonymous.get(base)).json()).summary).toBeNull();
         await api.put(`${base}/draft`, { data: { texts: { en: "<p>Version two</p>" } } });
         const second = await api.post(`${base}/publish`, { data: { summary: "Shorter" } });
         expect((await second.json()).number).toBe(2);
@@ -329,7 +330,8 @@ test.describe("Privacy notice (API)", () => {
         expect((await api.get(`${base}/versions/3`)).status()).toBe(404);
 
         const current = await (await anonymous.get(base)).json();
-        expect(current).toMatchObject({ version: 2, language: "en", html: "<p>Version two</p>", dataProtectionContact: secretary });
+        expect(current).toMatchObject({ version: 2, language: "en", html: "<p>Version two</p>", summary: "Shorter" });
+        expect(current.dataProtectionContact).toEqual(secretary);
         expect((await (await anonymous.get(`${base}?language=es-419`)).json()).html).toBe("<p>Versión uno</p>");
         await anonymous.dispose();
         await administrator.context.close();

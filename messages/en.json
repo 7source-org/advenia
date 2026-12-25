@@ -491,7 +491,8 @@
         "next": "Next"
     },
     "ApiDocs": {
-        "metaTitle": "API"
+        "metaTitle": "API",
+        "loading": "Loading the API reference…"
     },
     "ApiKeys": {
         "metaTitle": "API keys",
@@ -2090,6 +2091,8 @@
         "notPublished": "Nothing published yet.",
         "notPublishedPublic": "{name} hasn't published its privacy notice yet.",
         "versionPublished": "Version {version}, published on {date}",
+        "changesIn": "What changed in version {version}",
+        "otherVersionsBetween": "There were other versions between the one you consented to and this one, so other things may have changed.",
         "contactTitle": "Data protection contact",
         "contactWhy": "Ask them anything about your data in this church.",
         "contactName": "Name or role",
@@ -2347,8 +2350,12 @@
         "description": "{name} · {church}",
         "consentedNotice": "The notice you consented to",
         "currentNotice": "Current privacy notice",
+        "sameNotice": "The notice you consented to, which is still the current one",
         "seeData": "See my data",
         "download": "Download (JSON)",
+        "downloadFailed": "Your data could not be downloaded. Check your connection and try again.",
+        "tooManyReadings": "This data was opened or downloaded too many times. Try again in {minutes, plural, one {# minute} other {# minutes}}.",
+        "tooManyReadingsTitle": "This data can't be shown right now",
         "revoke": "Revoke consent",
         "revokeExplanation": "Revoking stops the Church from using your data and deactivates your Link. Your data stays until removal.",
         "remove": "Remove my data from this Church",

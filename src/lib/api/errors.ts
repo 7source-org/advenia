@@ -54,6 +54,11 @@ export class ApiError extends Error {
     }
 }
 
+/** How long a refusal for too many requests says to wait; null for any other error. */
+export function secondsToWait(error: unknown): number | null {
+    return error instanceof ApiError && error.status === 429 ? Number(error.headers?.["Retry-After"]) : null;
+}
+
 /** What a client is told of an unexpected error: never its own text. */
 export const INTERNAL_FAILURE = { code: "INTERNAL_ERROR", message: "Internal error, try again later" };
 

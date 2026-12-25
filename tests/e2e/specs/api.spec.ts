@@ -146,7 +146,7 @@ test("API reference loads the spec without browser errors or third-party request
 
     await page.goto("/api-docs");
 
-    await expect(page.getByText("/api/health/ready").first()).toBeVisible();
+    await expect(page.locator("div[lang='en']").getByText("/api/health/ready").first()).toBeVisible();
     expect(errors).toEqual([]);
     expect(external).toEqual([]);
 });

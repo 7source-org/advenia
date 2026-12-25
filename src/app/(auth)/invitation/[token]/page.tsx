@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
+import { NoticeChanges } from "@/components/privacy/notice-changes";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
 import { buttonVariants } from "@/components/ui/button";
 import type { InvitationDetails } from "@/features/persons/schemas";
@@ -75,11 +76,12 @@ type WayToAcceptProps = { token: string; invitation: InvitationDetails; signedIn
 async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) {
     const { churchName: church, email, notice, minor } = invitation;
     const consent = notice && !minor ? { version: notice.version, language: notice.language } : undefined;
+    const whatChanged = notice && <NoticeChanges notice={notice} />;
     switch (invitationCase(invitation, signedInAs)) {
         case "acceptWithPassword":
-            return <AcceptWithPassword token={token} church={church} consent={consent} />;
+            return <AcceptWithPassword token={token} church={church} consent={consent} whatChanged={whatChanged} />;
         case "acceptAsInvitee":
-            return <AcceptAsInvitee token={token} church={church} consent={consent} email={email} />;
+            return <AcceptAsInvitee token={token} church={church} consent={consent} whatChanged={whatChanged} email={email} />;
         case "switchAccount":
             return <SwitchAccount email={email} signedInAs={signedInAs!} />;
         case "signInFirst": {

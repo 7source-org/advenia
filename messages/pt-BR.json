@@ -491,7 +491,8 @@
         "next": "Próxima"
     },
     "ApiDocs": {
-        "metaTitle": "API"
+        "metaTitle": "API",
+        "loading": "Carregando a referência da API…"
     },
     "ApiKeys": {
         "metaTitle": "Chaves de API",
@@ -2090,6 +2091,8 @@
         "notPublished": "Nada publicado ainda.",
         "notPublishedPublic": "A {name} ainda não publicou o seu aviso de privacidade.",
         "versionPublished": "Versão {version}, publicada em {date}",
+        "changesIn": "O que mudou na versão {version}",
+        "otherVersionsBetween": "Houve outras versões entre a que você consentiu e esta, então outras coisas podem ter mudado.",
         "contactTitle": "Contato de proteção de dados",
         "contactWhy": "Pergunte a ele o que quiser sobre os seus dados nesta igreja.",
         "contactName": "Nome ou função",
@@ -2347,8 +2350,12 @@
         "description": "{name} · {church}",
         "consentedNotice": "O aviso que você consentiu",
         "currentNotice": "Aviso de privacidade atual",
+        "sameNotice": "O aviso que você consentiu, que ainda é o atual",
         "seeData": "Ver meus dados",
         "download": "Baixar (JSON)",
+        "downloadFailed": "Não foi possível baixar seus dados. Verifique sua conexão e tente de novo.",
+        "tooManyReadings": "Estes dados foram abertos ou baixados vezes demais. Tente de novo em {minutes, plural, one {# minuto} other {# minutos}}.",
+        "tooManyReadingsTitle": "Não é possível mostrar estes dados agora",
         "revoke": "Revogar consentimento",
         "revokeExplanation": "Revogar interrompe o uso dos seus dados pela igreja e desativa seu vínculo. Os dados ficam até a remoção.",
         "remove": "Remover meus dados desta igreja",

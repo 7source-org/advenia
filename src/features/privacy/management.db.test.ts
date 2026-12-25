@@ -2,6 +2,7 @@ import { queuedEmails } from "@test/db/emails";
 import { expect, it } from "vitest";
 import { resolveChurchContext } from "@/features/churches/service";
 import { getPerson, updatePerson } from "@/features/persons/service";
+import { secondsToWait } from "@/lib/api/errors";
 import { apiKeyActorFor, createChurchRow, linkLogin, regularLogin } from "@test/db/factories";
 import { managedPerson, publishedNotice } from "@test/db/privacy";
 import {
@@ -36,14 +37,25 @@ it("reads proof, the consented and current notices and the complete data even af
     expect(await getConsentManagement(null, manageToken)).toMatchObject({
         person: { name: "Reader" },
         consent: { state: "given", version: 1 },
-        notice: { version: 2 },
-        consentedNotice: { version: 1 },
+        notice: { version: 2, summary: "New notice" },
+        // Its own, not the current one's
+        consentedNotice: { version: 1, summary: null },
     });
     expect(await getManagedData(null, manageToken)).toMatchObject({
         identity: { name: "Reader" },
         notes: "Their Church notes",
         link: { active: false },
     });
+});
+
+it("gives the data ten times an hour and refuses the eleventh, saying how long to wait", async () => {
+    const { manageToken } = await setup();
+    for (let reading = 0; reading < 10; reading++) await getManagedData(null, manageToken);
+    const refused: unknown = await getManagedData(null, manageToken).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ status: 429, code: "TOO_MANY_REQUESTS" });
+    const wait = secondsToWait(refused);
+    expect(wait).toBeGreaterThan(3500);
+    expect(wait).toBeLessThanOrEqual(3600);
 });
 
 it("revokes immediately, keeps the data and invalidates every use of the manage link", async () => {

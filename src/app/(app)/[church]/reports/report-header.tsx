@@ -1,7 +1,7 @@
 import { useFormatter } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import type { ReportKind } from "@/features/reports/schemas";
-import { FileDownload } from "@/components/file-download";
+import { ReportDownload } from "@/components/report-download";
 
 /** A Report's title and description, with its downloads beside them (`path`: its route, with the filters on screen). */
 export async function ReportHeader({ path, kind }: { path: string; kind: ReportKind }) {
@@ -14,7 +14,7 @@ export async function ReportHeader({ path, kind }: { path: string; kind: ReportK
             </div>
             <div className="flex flex-wrap gap-2">
                 {(["pdf", "xlsx", "csv"] as const).map((format) => (
-                    <FileDownload key={format} path={path} format={format} fallbackName={`${kind}.${format}`} />
+                    <ReportDownload key={format} path={path} format={format} fallbackName={`${kind}.${format}`} />
                 ))}
             </div>
         </div>

@@ -314,9 +314,11 @@ describe("the public Privacy notice", () => {
             language: "en",
             languages: ["en", "pt-BR"],
             html: "<p>English two</p>",
+            // As the Church wrote it, whatever the language read
+            summary: "English changed",
             dataProtectionContact: { name: "Secretaria", email: "privacidade@example.com", phone: null },
         });
-        expect(inSpanish).toMatchObject({ language: "pt-BR", html: current.texts["pt-BR"] });
+        expect(inSpanish).toMatchObject({ language: "pt-BR", html: current.texts["pt-BR"], summary: "English changed" });
         expect(unknown.language).toBe("pt-BR");
     });
 
@@ -327,7 +329,7 @@ describe("the public Privacy notice", () => {
         expect(await getPrivacyPage({ slug: church.slug })).toMatchObject({ church: { id: church.id }, notice: null });
 
         await publishNotice(context, {});
-        expect((await getPrivacyPage({ slug: church.slug })).notice?.version).toBe(1);
+        expect((await getPrivacyPage({ slug: church.slug })).notice).toMatchObject({ version: 1, summary: null });
 
         await db.church.update({ where: { id: church.id }, data: { deletedAt: new Date() } });
         await failure(getPrivacyNotice(church.id), 404, "CHURCH_NOT_FOUND");

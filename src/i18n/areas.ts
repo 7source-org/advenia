@@ -9,6 +9,8 @@ export type Namespace = keyof typeof messages;
  */
 export const areaNamespaces = {
     layout: ["Common", "Errors"],
+    // What cannot be loaded there is told by `ActionFailure`
+    "api-docs/page": ["UnsavedChanges"],
     "(app)/layout": [
         "UnsavedChanges",
         "Validation",

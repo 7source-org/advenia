@@ -1,6 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import type { AcceptInvitationInput } from "@/features/persons/schemas";
@@ -14,13 +14,15 @@ export type Accepting = {
     church: string;
     /** The notice shown, which accepting consents to; none for a minor, whose Guardian answers apart */
     consent?: AcceptInvitationInput["consent"];
+    /** What the Church says that changed in that notice, for whoever had the one before on the page */
+    whatChanged?: ReactNode;
 };
 
 /**
  * Accepts the Invitation and opens the Church. `pending` until its page arrives. `noticeChanges`: how many times the Privacy
  * notice was found changed, each of which loaded the new one.
  */
-export function useAcceptInvitation({ token, church, consent }: Accepting) {
+export function useAcceptInvitation({ token, church, consent }: Omit<Accepting, "whatChanged">) {
     const t = useTranslations("Invitation");
     const router = useRouter();
     const call = useServerAction();

@@ -182,6 +182,12 @@ export const privacyNoticeSchema = z.object({
     languages: z.array(z.enum(locales)),
     /** Sanitised HTML (`h2`, `h3`, `p`, `br`, `strong`, `em`, `ul`, `ol`, `li` and `a` with http, https or mailto) */
     html: z.string(),
+    summary: z
+        .string()
+        .nullable()
+        .describe(
+            "What changed in this version, in the Church's own words: plain text, written once and not translated. `null` for version 1. It covers this version alone, not the ones before it",
+        ),
     dataProtectionContact: dataProtectionContactSchema.nullable(),
 });
 

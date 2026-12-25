@@ -23,7 +23,7 @@ export function AcceptWithPasswordForm(accepting: Accepting) {
             <form method="post" onSubmit={form.handleSubmit(({ password }) => accept(password))} noValidate>
                 <FieldGroup>
                     <NewPasswordFields label={t("password")} hint={t("passwordHint", { min: PASSWORD_MIN_LENGTH })} />
-                    <NoticeChanged times={noticeChanges} consent={accepting.consent} />
+                    <NoticeChanged times={noticeChanges} consent={accepting.consent} whatChanged={accepting.whatChanged} />
                     <PendingButton type="submit" pending={pending} pendingLabel={t("accepting")}>
                         {t("accept")}
                     </PendingButton>

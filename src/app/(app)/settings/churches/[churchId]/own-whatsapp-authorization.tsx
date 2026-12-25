@@ -8,21 +8,21 @@ import { authorizeOwnWhatsAppAction } from "../actions";
 export function OwnWhatsAppAuthorization({
     churchId,
     church,
-    initial,
+    authorization,
 }: {
     churchId: string;
     church: string;
-    initial: WhatsAppAuthorization;
+    authorization: WhatsAppAuthorization;
 }) {
     const call = useServerAction();
-    if (!showsWhatsAppAuthorization(initial)) return null;
+    if (!showsWhatsAppAuthorization(authorization)) return null;
     return (
         <div className="print-hidden">
             <WhatsAppAuthorizationForm
                 church={church}
                 name=""
                 minor={false}
-                initial={initial}
+                authorization={authorization}
                 save={(input) => call(authorizeOwnWhatsAppAction, churchId, input)}
             />
         </div>
