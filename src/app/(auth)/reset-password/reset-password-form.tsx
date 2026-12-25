@@ -16,6 +16,7 @@ import { authClient } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard, LinkUnavailable } from "../access-card";
+import { useHydrated } from "../access-input";
 import { AccessResult } from "../access-result";
 import { NewPasswordFields } from "../new-password-fields";
 
@@ -56,6 +57,7 @@ export function ResetPasswordForm({ token, title, signedInAs, welcome }: ResetPa
     const router = useRouter();
     // Pending until the next page arrives
     const [pending, start] = useTransition();
+    const hydrated = useHydrated();
     const [refused, setRefused] = useState(false);
     const schema = useMemo(() => newPasswordSchema(tValidation), [tValidation]);
     const form = useForm<NewPasswordInput>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
@@ -87,7 +89,7 @@ export function ResetPasswordForm({ token, title, signedInAs, welcome }: ResetPa
                             )}
                             <NewPasswordFields label={t("password")} />
                             <ActionFailure failure={failureOf(form)} />
-                            <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")}>
+                            <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")} disabled={!hydrated}>
                                 {t("submit")}
                             </PendingButton>
                         </FieldGroup>

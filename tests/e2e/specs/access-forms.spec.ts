@@ -75,6 +75,27 @@ test.describe("typed before the page is interactive", () => {
     }
 });
 
+// The browser alone would send the form to the page's own address, which comes back empty and says nothing
+test("sending before the page is interactive neither reloads it nor loses the passwords", async ({ browser, baseURL }) => {
+    const admin = await asAdmin(browser, baseURL!);
+    const { church, path } = await invitationFor(`sent-early-${unique()}@example.com`, admin.request, browser, baseURL!);
+    const context = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    const page = await context.newPage();
+    const release = await holdScripts(page);
+    const documents: string[] = [];
+    page.on("request", (request) => request.isNavigationRequest() && documents.push(request.method()));
+    await page.goto(path, { waitUntil: "commit" });
+    await page.getByLabel("Choose a password").fill("a-long-password");
+    await page.getByLabel("Confirm password").fill("a-long-password");
+    await page.getByLabel("Confirm password").press("Enter");
+    release();
+
+    await page.getByRole("button", { name: "Accept and sign in" }).click();
+    await expect(page).toHaveURL(new RegExp(`/${church.slug}$`));
+    expect(documents).toEqual(["GET"]);
+    await Promise.all([context.close(), admin.close()]);
+});
+
 test("from an Invitation, an expired second step says so and the way back ends at the Invitation", async ({ browser, baseURL, page }) => {
     const invitee = await newUserContext(browser, baseURL!);
     const headers = { Origin: baseURL! };

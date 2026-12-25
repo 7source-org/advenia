@@ -13,7 +13,7 @@ export function AcceptAsInvitee({ email, ...accepting }: Accepting & { email: st
     return (
         <>
             <p className="text-sm break-words text-muted-foreground">{t("acceptAs", { email })}</p>
-            <NoticeChanged times={noticeChanges} consent={accepting.consent} />
+            <NoticeChanged times={noticeChanges} consent={accepting.consent} whatChanged={accepting.whatChanged} />
             <ActionFailure failure={failure} />
             <PendingButton type="button" pending={pending} pendingLabel={t("accepting")} onClick={() => accept()}>
                 {t("acceptWithLogin")}

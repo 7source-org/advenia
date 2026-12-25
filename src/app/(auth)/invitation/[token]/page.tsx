@@ -80,7 +80,7 @@ async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) 
     const whatChanged = notice && <NoticeChanges notice={notice} />;
     switch (invitationCase(invitation, signedInAs)) {
         case "acceptWithPassword":
-            return <AcceptWithPassword token={token} church={church} consent={consent} email={email} />;
+            return <AcceptWithPassword token={token} church={church} consent={consent} whatChanged={whatChanged} email={email} />;
         case "acceptAsInvitee":
             return <AcceptAsInvitee token={token} church={church} consent={consent} whatChanged={whatChanged} email={email} />;
         case "switchAccount":

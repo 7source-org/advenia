@@ -139,6 +139,6 @@ describe("answering from a Response link", () => {
 
         expect(await screen.findByText("No connection. Try again.")).toBeInTheDocument();
         expect(refresh).not.toHaveBeenCalled();
-        expect(screen.getByRole("button", { name: "Confirm" })).toBeEnabled();
+        expect(await screen.findByRole("button", { name: "Confirm" })).toBeEnabled();
     });
 });

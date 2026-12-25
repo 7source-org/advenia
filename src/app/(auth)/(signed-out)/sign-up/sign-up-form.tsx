@@ -17,6 +17,7 @@ import { type SignUpInput, signUpSchema } from "@/lib/auth/schemas";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard } from "../../access-card";
 import { AccessField } from "../../access-field";
+import { useHydrated } from "../../access-input";
 import { NewPasswordFields } from "../../new-password-fields";
 import { useCallbackUrl } from "../../use-callback-url";
 
@@ -35,6 +36,7 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
 
     // Pending until the next page arrives
     const [pending, start] = useTransition();
+    const hydrated = useHydrated();
     async function submit({ name, email, password }: SignUpInput) {
         const { error } = await signUp.email({ name, email, password });
         if (error) return applyRefusal(form, authRefusal(error), { USER_ALREADY_EXISTS: "email" });
@@ -66,7 +68,7 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
                         <NewPasswordFields label={t("password")} />
                         <ActionFailure failure={failureOf(form)} />
                         <Field>
-                            <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")}>
+                            <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")} disabled={!hydrated}>
                                 {t("submit")}
                             </PendingButton>
                             <FieldDescription className="text-center">

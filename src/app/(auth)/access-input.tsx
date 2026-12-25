@@ -1,7 +1,21 @@
 "use client";
 
-import { type ComponentProps, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef } from "react";
+import { type ComponentProps, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useSyncExternalStore } from "react";
 import { Input } from "@/components/ui/input";
+
+const never = () => () => {};
+
+/**
+ * Whether this form is interactive in the browser. A submit button stays disabled until then so pressing it or Enter
+ * does not send a native POST to the page's own address and reload it empty.
+ */
+export function useHydrated() {
+    return useSyncExternalStore(
+        never,
+        () => true,
+        () => false,
+    );
+}
 
 type AccessInputProps = Omit<ComponentProps<typeof Input>, "value" | "defaultValue" | "onChange"> & {
     value: string;

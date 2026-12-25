@@ -102,7 +102,12 @@ it("a new Privacy notice meanwhile: shows it, says so and keeps the password, wh
     actions.acceptInvitationAction.mockResolvedValue({ ok: false, error: "Read it again", code: "CONSENT_NOTICE_CHANGED" });
     const page = (version: number) => (
         <InvitationFrame token="a-token" church="Central" description="Ana invited you.">
-            <AcceptWithPasswordForm {...accepting} consent={{ ...consent, version }} email="rosa@example.com" />
+            <AcceptWithPasswordForm
+                {...accepting}
+                consent={{ ...consent, version }}
+                whatChanged={createElement("p", null, `Changes of ${version}`)}
+                email="rosa@example.com"
+            />
         </InvitationFrame>
     );
     const { rerender } = renderWithIntl(page(3));

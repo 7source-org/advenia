@@ -96,10 +96,12 @@ it.each(Object.entries(pages))(
         );
         const container = document.body.appendChild(document.createElement("div"));
         container.innerHTML = renderToString(app);
-        // Only the server's HTML is there: a person types, or a password manager fills in
+        // Only the server's HTML is there: a person types, or a password manager fills in, and cannot trigger a native POST
+        expect(screen.getByRole("button", { name: button })).toBeDisabled();
         for (const [label, text] of Object.entries(typed)) (screen.getByLabelText(label) as HTMLInputElement).value = text;
 
         await act(async () => void (root = hydrateRoot(container, app)));
+        expect(screen.getByRole("button", { name: button })).toBeEnabled();
         const kept = Object.keys(typed).map((label) => [label, (screen.getByLabelText(label) as HTMLInputElement).value]);
         expect(Object.fromEntries(kept)).toEqual(typed);
         await userEvent.click(screen.getByRole("button", { name: button }));

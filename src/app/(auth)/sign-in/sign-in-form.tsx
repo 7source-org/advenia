@@ -17,6 +17,7 @@ import type { SocialProvider } from "@/lib/auth/constants";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard } from "../access-card";
 import { AccessField } from "../access-field";
+import { useHydrated } from "../access-input";
 import { useCallbackUrl } from "../use-callback-url";
 import { useArrival } from "./use-arrival";
 
@@ -64,6 +65,7 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
 
     // Pending until the next page arrives
     const [signingIn, startSigningIn] = useTransition();
+    const hydrated = useHydrated();
     async function submit(values: SignInInput) {
         const { data, error } = await signIn.email(values);
         if (error) {
@@ -108,7 +110,11 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
                     />
                     <ActionFailure failure={failureOf(form) ?? arrival.failure} />
                     <Field>
-                        <PendingButton type="submit" pending={signingIn} pendingLabel={t("submitting")} disabled={leavingTo !== undefined}>
+                        <PendingButton
+                            type="submit"
+                            pending={signingIn}
+                            pendingLabel={t("submitting")}
+                            disabled={leavingTo !== undefined || !hydrated}>
                             {t("submit")}
                         </PendingButton>
 

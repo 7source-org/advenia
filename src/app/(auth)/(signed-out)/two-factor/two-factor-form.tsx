@@ -14,7 +14,7 @@ import { appCode } from "@/lib/auth/app-code";
 import { authClient } from "@/lib/auth/client";
 import { withCallbackUrl } from "@/lib/auth/redirect";
 import { AccessCard } from "../../access-card";
-import { AccessInput } from "../../access-input";
+import { AccessInput, useHydrated } from "../../access-input";
 import { useCallbackUrl } from "../../use-callback-url";
 
 /** The refusals that end the sign-in, by code: a wrong code answers 401 too, and may be typed again. */
@@ -42,6 +42,7 @@ export function TwoFactorForm() {
     const input = useRef<HTMLInputElement>(null);
     // Pending until the next page arrives
     const [pending, start] = useTransition();
+    const hydrated = useHydrated();
 
     function refuse(refusal: { error: string; code?: string }) {
         setFailure(refusal);
@@ -109,7 +110,7 @@ export function TwoFactorForm() {
                     </Field>
                     {!wrongCode && <ActionFailure failure={failure} />}
                     <Field>
-                        <PendingButton type="submit" pending={pending} pendingLabel={t("verifying")}>
+                        <PendingButton type="submit" pending={pending} pendingLabel={t("verifying")} disabled={!hydrated}>
                             {t("verify")}
                         </PendingButton>
                         <Button

@@ -228,8 +228,16 @@ paths:
   plain link, whose refusal would open JSON.
 - What the page read and an answer given here changes (not a field) is `usePageValue` (`src/hooks/use-page-value.ts`), never
   `useState(prop)`, which a refresh does not reach.
-- Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; one `h1` per page; new screens go into the list of
-  `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast.
+- Accessibility (WCAG 2.2 AA): icon-only buttons have `aria-label`; new screens go into the list of
+  `tests/e2e/specs/accessibility.spec.ts` (axe, light and dark). Theme changes keep 4.5:1 text contrast, under the pointer
+  too: a button's hover never thins its background (`bg-primary-hover`, not `bg-primary/80`).
+- One `h1` per page and no level skipped, which every `expectAccessible` checks. `CardTitle` is an `h2`; in a section with a
+  title of its own, `render={<h3 />}`. A page's title is `type-title` and a section's may be `type-heading`.
+- `DialogContent` and `AlertDialogContent` never pass the window's height and scroll inside: a dialog sets its width, never
+  `max-h-…` or `overflow-y-auto` (architecture test). One that fills a phone's screen says `max-h-none`.
+- Set once in the base layer of `src/app/globals.css`, never in a component: balanced titles (`h1` to `h6`), the answer and the colour of a tap,
+  and the page that does not bounce with a mouse. What takes a drag of its own says `touch-none`. The colour of the browser's
+  bar is `src/components/theme-color.tsx`.
 - Nothing fixed covers the end of a page: `main` leaves room for the assistant's launcher (`app-shell.tsx`), and toasts show at the
   top (`ui/sonner.tsx`). A box that scrolls over the page takes `overscroll-contain`.
 - Motion: name the properties that animate (lint refuses `transition-all` without a written reason), and never animate

@@ -17,6 +17,7 @@ import { type ForgotPasswordInput, forgotPasswordSchema } from "@/lib/auth/schem
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { AccessCard } from "../access-card";
 import { AccessField } from "../access-field";
+import { useHydrated } from "../access-input";
 import { useCallbackUrl } from "../use-callback-url";
 import { AccessResult } from "../access-result";
 
@@ -29,6 +30,7 @@ export function ForgotPasswordForm() {
     const signInPage = withCallbackUrl("/sign-in", useCallbackUrl());
     const tValidation = useTranslations("Validation");
     const [sentTo, setSentTo] = useState<string | null>(null);
+    const hydrated = useHydrated();
     const schema = useMemo(() => forgotPasswordSchema(tValidation), [tValidation]);
     const form = useForm<ForgotPasswordInput>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
 
@@ -89,7 +91,11 @@ export function ForgotPasswordForm() {
                     />
                     <ActionFailure failure={failureOf(form)} />
                     <Field>
-                        <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("submitting")}>
+                        <PendingButton
+                            type="submit"
+                            pending={form.formState.isSubmitting}
+                            pendingLabel={t("submitting")}
+                            disabled={!hydrated}>
                             {t("submit")}
                         </PendingButton>
                         <FieldDescription className="text-center">
