@@ -73,7 +73,7 @@ test("a phone-only Person opts out only after confirming, without signing in", a
 
         await expectAccessible(page, { colorSchemes: ["light", "dark"] });
         await page.getByRole("button", { name: "Turn off WhatsApp" }).click();
-        await expect(page.getByRole("status")).toHaveText("WhatsApp notifications are off.");
+        await expect(page.getByRole("heading", { level: 1, name: "WhatsApp notifications are off" })).toBeFocused();
         expect(await (await state()).json()).toMatchObject({ receiveWhatsApp: false });
         expect(await (await recipient.request.post(api + token + "/confirm")).json()).toMatchObject({ receiveWhatsApp: false });
         expect(await (await recipient.request.get(api + other)).json()).toMatchObject({ receiveWhatsApp: true });

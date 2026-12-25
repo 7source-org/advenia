@@ -149,11 +149,7 @@ test("moving inside the app keeps the shell's messages and brings the page's", a
     expect(missing).toEqual([]);
 });
 
-test("a link page in another language than the reader's receives, besides the frame's, only its own messages", async ({
-    request,
-    browser,
-    baseURL,
-}) => {
+test("a link page is whole in the language of its Person, and receives only its area's messages", async ({ request, browser, baseURL }) => {
     const administrator = await newInstanceAdministrator(request, browser, baseURL!);
     const church = await createChurchRunBy(request, administrator);
     const person = await (
@@ -167,8 +163,8 @@ test("a link page in another language than the reader's receives, besides the fr
     const page = await visitor.newPage();
     const missing = missingMessages(page);
     await page.goto(path);
-    await expect(page.locator("html")).toHaveAttribute("lang", "pt-BR");
-    await expect(page.locator("[lang='es-419']").getByRole("button")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("lang", "es-419");
+    await expect(page.getByRole("button", { name: "Cambiar idioma" })).toBeVisible();
     expect(missing).toEqual([]);
     expect(await namespacesSent(visitor.request, path)).toEqual([...outsideTheShell, "StopReminders"].sort());
     await Promise.all([visitor.close(), administrator.context.close()]);

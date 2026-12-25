@@ -1,10 +1,8 @@
-import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import type { ReactNode } from "react";
 import { AddedMessages } from "./added-messages";
 import { type Area, type Namespace, areaNamespaces } from "./areas";
-import type { Locale } from "./config";
-import { messagesFor } from "./messages";
+import type { messagesFor } from "./messages";
 
 type Catalog = Awaited<ReturnType<typeof messagesFor>>;
 
@@ -29,15 +27,4 @@ export function withMessages<Props extends object>(area: Area, Screen: (props: P
             </AddedMessages>
         );
     };
-}
-
-type MessagesInLanguageProps = { area: Area; locale: Locale; children: ReactNode };
-
-/** For a page in the language of the person it is about, not of its reader: takes nothing from the layouts, so its area lists all it uses. */
-export async function MessagesInLanguage({ area, locale, children }: MessagesInLanguageProps) {
-    return (
-        <NextIntlClientProvider locale={locale} messages={messagesOf(area, await messagesFor(locale))}>
-            {children}
-        </NextIntlClientProvider>
-    );
 }

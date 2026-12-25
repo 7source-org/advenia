@@ -1,20 +1,24 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
 
 type AccessCardProps = {
     /** The page's `h1` */
     title: string;
+    /** For an `AccessResult`, which moves the focus to the title */
+    titleRef?: Ref<HTMLHeadingElement>;
     description?: ReactNode;
     children?: ReactNode;
 };
 
 /** The card of the sign-in, Invitation and link pages: its title, what the page is about and what the person does there. */
-export function AccessCard({ title, description, children }: AccessCardProps) {
+export function AccessCard({ title, titleRef, description, children }: AccessCardProps) {
     return (
         <Card className="w-full">
             <CardHeader>
-                <h1 className="type-title">{title}</h1>
-                {description && <CardDescription className="break-words">{description}</CardDescription>}
+                <h1 ref={titleRef} tabIndex={titleRef ? -1 : undefined} className="type-title wrap-anywhere outline-none">
+                    {title}
+                </h1>
+                {description && <CardDescription className="wrap-anywhere">{description}</CardDescription>}
             </CardHeader>
             {children && <CardContent className="flex flex-col gap-6">{children}</CardContent>}
         </Card>

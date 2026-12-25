@@ -117,7 +117,7 @@ test("a reminder reaches the Person by e-mail with the Ministry's note, a Respon
             const person = await (await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${personId}`)).json();
             expect(person.receiveReminders).toBe(true);
             await page.getByRole("button", { name: "Stop reminders" }).click();
-            await expect(page.getByRole("status")).toHaveText(/Reminders are off/);
+            await expect(page.getByRole("heading", { level: 1, name: "Reminders are off" })).toBeFocused();
             const after = await (await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${personId}`)).json();
             expect(after.receiveReminders).toBe(false);
         } finally {

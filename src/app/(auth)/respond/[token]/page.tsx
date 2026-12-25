@@ -1,25 +1,19 @@
 import type { Metadata } from "next";
-import { cache } from "react";
-import { getFormatter, getTranslations } from "next-intl/server";
+import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { announcedHour } from "@/components/format-service-hours";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import type { ResponseLink } from "@/features/response-links/schemas";
 import type { Locale } from "@/i18n/config";
-import { MessagesInLanguage } from "@/i18n/area-messages";
+import { withMessages } from "@/i18n/area-messages";
 import { assignmentWhen } from "@/lib/email/templates";
-import { getResponseLink } from "@/features/response-links/service";
+import { readResponseLink } from "@/i18n/link-pages";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
 import { ResponseCard } from "./response-card";
 
-/** The Response link of the token, or that it is not valid; read once per request (metadata and page). */
-const viewOf = cache((token: string) => readLink(() => getResponseLink(null, token)));
-
-export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
-    const { data: view } = await viewOf((await params).token);
-    const t = view ? await getTranslations({ locale: view.language, namespace: "ResponseLink" }) : await getTranslations("ResponseLink");
-    return linkMetadata(t("title"));
+export async function generateMetadata(): Promise<Metadata> {
+    return linkMetadata((await getTranslations("ResponseLink"))("title"));
 }
 
 /** "Saturday, November 4 · 09:00–10:30" in the Service's time zone, or its announced local hours while under review. */
@@ -47,31 +41,31 @@ async function deadlineOf(date: string | null, locale: Locale) {
 }
 
 /** A Response link: shows the Assignment in its Person's language; only the Confirm or Decline button answers. */
-export default async function RespondPage({ params }: { params: Promise<{ token: string }> }) {
+async function RespondPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
-    const { data: view } = await viewOf(token);
+    const [{ data: view }, t, locale] = await Promise.all([
+        readLink(() => readResponseLink(token)),
+        getTranslations("ResponseLink"),
+        getLocale(),
+    ]);
     if (!view) {
-        const t = await getTranslations("ResponseLink");
         return (
             <AccessFrame>
                 <LinkUnavailable title={t("title")} description={t("invalid")} />
             </AccessFrame>
         );
     }
-    const locale = view.language;
     return (
         <AccessFrame>
-            <MessagesInLanguage area="(auth)/respond/[token]/page" locale={locale}>
-                <div lang={locale}>
-                    <ResponseCard
-                        token={token}
-                        initial={view}
-                        when={view.assignment ? await whenOf(view.assignment, locale) : null}
-                        deadline={await deadlineOf(view.assignment?.confirmationDeadline ?? null, locale)}
-                        welcome={<WelcomePhrase subject="schedules" language={locale} className="pt-2" />}
-                    />
-                </div>
-            </MessagesInLanguage>
+            <ResponseCard
+                token={token}
+                view={view}
+                when={view.assignment ? await whenOf(view.assignment, locale) : null}
+                deadline={await deadlineOf(view.assignment?.confirmationDeadline ?? null, locale)}
+                welcome={<WelcomePhrase subject="schedules" className="pt-2" />}
+            />
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/respond/[token]/page", RespondPage);

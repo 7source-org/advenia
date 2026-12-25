@@ -22,8 +22,6 @@ const screens = readdirSync(path.join(root, "src/app"), { recursive: true, encod
 const sourceOf = (screen: string) => read(`src/app/${screen}.tsx`);
 const folderOf = (screen: string) => screen.slice(0, screen.lastIndexOf("/") + 1);
 const isLayout = (screen: string) => /(^|\/)layout$/.test(screen);
-/** In the language of the person it is about: nothing comes from the layouts */
-const standsAlone = (screen: string) => sourceOf(screen).includes("<MessagesInLanguage");
 
 const namespacesIn = once((file) => [...read(file).matchAll(/\buseTranslations\(\s*["'](\w+)/g)].map(([, namespace]) => namespace!));
 
@@ -48,11 +46,9 @@ function areaFor(screen: string): string {
 }
 
 const inherited = (screen: string) =>
-    standsAlone(screen)
-        ? []
-        : Object.keys(areas)
-              .filter((area) => area !== screen && isLayout(area) && screen.startsWith(folderOf(area)))
-              .flatMap((area) => areas[area]!);
+    Object.keys(areas)
+        .filter((area) => area !== screen && isLayout(area) && screen.startsWith(folderOf(area)))
+        .flatMap((area) => areas[area]!);
 
 describe("Messages by area", () => {
     it("finds the namespaces of what a page loads on demand and of its hooks", () => {
@@ -63,7 +59,7 @@ describe("Messages by area", () => {
 
     it("every namespace a client file uses is provided by the page or layout that shows it", () => {
         const missing = screens.flatMap((screen) => {
-            const provided: readonly string[] = standsAlone(screen) ? (areas[screen] ?? []) : namespacesAround(screen);
+            const provided: readonly string[] = namespacesAround(screen);
             return [...usedUnder(screen)]
                 .filter(([namespace]) => !provided.includes(namespace))
                 .map(([namespace, files]) => {
@@ -89,10 +85,7 @@ describe("Messages by area", () => {
 
     it("each area is given by its own file", () => {
         const given = screens.flatMap((screen) =>
-            [...sourceOf(screen).matchAll(/(?:withMessages\(|<MessagesInLanguage area=|messagesOf\()"([^"]+)"/g)].map(([, area]) => [
-                screen,
-                area,
-            ]),
+            [...sourceOf(screen).matchAll(/(?:withMessages\(|messagesOf\()"([^"]+)"/g)].map(([, area]) => [screen, area]),
         );
         expect(given).toEqual(
             Object.keys(areas)
@@ -108,6 +101,6 @@ describe("Messages by area", () => {
             .filter((file) => /\.tsx$/.test(file) && !file.endsWith(".test.tsx"))
             .map((file) => `src/${file.split(path.sep).join("/")}`)
             .filter((file) => read(file).includes("<NextIntlClientProvider"));
-        expect(providers.sort()).toEqual(["src/app/layout.tsx", "src/i18n/added-messages.tsx", "src/i18n/area-messages.tsx"]);
+        expect(providers.sort()).toEqual(["src/app/layout.tsx", "src/i18n/added-messages.tsx"]);
     });
 });

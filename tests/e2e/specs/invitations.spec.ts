@@ -72,7 +72,7 @@ test.describe("Invitations (UI)", () => {
         await page.goto(path);
         await page.getByRole("button", { name: "Decline" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
-        await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeFocused();
 
         const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
         expect((await read.json()).invitation).toMatchObject({ state: "declined" });
@@ -125,7 +125,7 @@ test.describe("Invitations (UI)", () => {
         await expect(page.getByRole("button", { name: "Accept", exact: true })).toBeVisible();
         await page.getByRole("button", { name: "Decline" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
-        await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeFocused();
 
         const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
         expect(await read.json()).toMatchObject({ hasLogin: false, invitation: { state: "declined" } });

@@ -15,6 +15,7 @@ import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { authClient } from "@/lib/auth/client";
 import { type ForgotPasswordInput, forgotPasswordSchema } from "@/lib/auth/schemas";
 import { AccessCard } from "../access-card";
+import { AccessResult } from "../access-result";
 
 /** The window of the server's limit on these requests, for a refusal that does not say how long is left. */
 const RETRY_AFTER_SECONDS = 60;
@@ -43,9 +44,9 @@ export function ForgotPasswordForm() {
         setSentTo(email);
     }
 
-    return (
-        <AccessCard title={t("title")} description={sentTo ? t("sent", { email: sentTo }) : t("description")}>
-            {sentTo ? (
+    if (sentTo) {
+        return (
+            <AccessResult title={t("sentTitle")} description={t("sent", { email: sentTo })}>
                 <div className="flex flex-col gap-3">
                     <PendingButton
                         type="button"
@@ -61,39 +62,42 @@ export function ForgotPasswordForm() {
                         {t("backToSignIn")}
                     </Link>
                 </div>
-            ) : (
-                <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
-                    <FieldGroup>
-                        <Controller
-                            name="email"
-                            control={form.control}
-                            render={({ field, fieldState }) => (
-                                <Field data-invalid={fieldState.invalid}>
-                                    <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
-                                    <Input
-                                        {...field}
-                                        id="email"
-                                        type="email"
-                                        autoComplete="email"
-                                        // Back from "Use another email", whose button is gone
-                                        autoFocus={form.formState.isSubmitted}
-                                        aria-invalid={fieldState.invalid}
-                                    />
-                                    {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
-                                </Field>
-                            )}
-                        />
-                        <Field>
-                            <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("submitting")}>
-                                {t("submit")}
-                            </PendingButton>
-                            <FieldDescription className="text-center">
-                                <Link href="/sign-in">{t("backToSignIn")}</Link>
-                            </FieldDescription>
-                        </Field>
-                    </FieldGroup>
-                </form>
-            )}
+            </AccessResult>
+        );
+    }
+    return (
+        <AccessCard title={t("title")} description={t("description")}>
+            <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate>
+                <FieldGroup>
+                    <Controller
+                        name="email"
+                        control={form.control}
+                        render={({ field, fieldState }) => (
+                            <Field data-invalid={fieldState.invalid}>
+                                <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
+                                <Input
+                                    {...field}
+                                    id="email"
+                                    type="email"
+                                    autoComplete="email"
+                                    // Back from "Use another email", whose button is gone
+                                    autoFocus={form.formState.isSubmitted}
+                                    aria-invalid={fieldState.invalid}
+                                />
+                                {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
+                            </Field>
+                        )}
+                    />
+                    <Field>
+                        <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("submitting")}>
+                            {t("submit")}
+                        </PendingButton>
+                        <FieldDescription className="text-center">
+                            <Link href="/sign-in">{t("backToSignIn")}</Link>
+                        </FieldDescription>
+                    </Field>
+                </FieldGroup>
+            </form>
         </AccessCard>
     );
 }

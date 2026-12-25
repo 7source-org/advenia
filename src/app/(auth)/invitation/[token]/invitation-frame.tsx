@@ -6,7 +6,8 @@ import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Button } from "@/components/ui/button";
 import { FieldGroup } from "@/components/ui/field";
 import { useServerAction } from "@/hooks/use-server-action";
-import { AccessCard, LinkUnavailable } from "../../access-card";
+import { AccessCard } from "../../access-card";
+import { AccessResult } from "../../access-result";
 import { declineInvitationAction } from "./actions";
 
 const AnswerContext = createContext<ReturnType<typeof useTransition> | null>(null);
@@ -45,7 +46,7 @@ export function InvitationFrame({ token, church, description, children }: Invita
         return result;
     }
 
-    if (declined) return <LinkUnavailable title={t("declinedTitle")} description={t("declinedDescription")} />;
+    if (declined) return <AccessResult title={t("declinedTitle")} description={t("declinedDescription")} />;
 
     return (
         <AnswerContext value={answer}>

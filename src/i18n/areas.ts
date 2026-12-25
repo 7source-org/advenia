@@ -96,10 +96,10 @@ export const areaNamespaces = {
     "(auth)/forgot-password/page": ["Validation", "AuthErrors", "ForgotPassword"],
     "(auth)/invitation/[token]/page": ["Validation", "AuthErrors", "NewPassword", "Invitation"],
     "(auth)/reset-password/page": ["Validation", "AuthErrors", "NewPassword", "ResetPassword"],
-    "(auth)/respond/[token]/page": ["Common", "UnsavedChanges", "Errors", "ResponseLink"],
+    "(auth)/respond/[token]/page": ["ResponseLink"],
     "(auth)/sign-in/page": ["Validation", "AuthErrors", "SignIn"],
-    "(auth)/stop-reminders/[token]/page": ["Common", "UnsavedChanges", "Errors", "StopReminders"],
-    "(auth)/whatsapp-opt-out/[token]/page": ["Common", "UnsavedChanges", "Errors", "WhatsAppOptOut"],
+    "(auth)/stop-reminders/[token]/page": ["StopReminders"],
+    "(auth)/whatsapp-opt-out/[token]/page": ["WhatsAppOptOut"],
     "(public)/layout": ["UnsavedChanges", "Theme", "Language"],
 } as const satisfies Record<string, readonly Namespace[]>;
 

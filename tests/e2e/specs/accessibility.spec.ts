@@ -584,7 +584,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(page.getByRole("heading", { level: 1, name: "Stop reminders" })).toBeVisible();
             await expectAccessible(page, { label: "stop reminders" });
             await page.getByRole("button", { name: "Stop reminders" }).click();
-            await expect(page.getByRole("status")).toHaveText(/Reminders are off/);
+            await expect(page.getByRole("heading", { level: 1, name: "Reminders are off" })).toBeFocused();
             await expectAccessible(page, { label: "reminders stopped" });
             await page.goto(`/stop-reminders/${person.id}.forged`);
             await expect(page.getByText("This link is not valid")).toBeVisible();

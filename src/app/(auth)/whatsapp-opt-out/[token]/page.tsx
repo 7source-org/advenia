@@ -1,43 +1,25 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { cache } from "react";
-import { getWhatsAppOptOut } from "@/features/whatsapp/service";
-import { MessagesInLanguage } from "@/i18n/area-messages";
+import { withMessages } from "@/i18n/area-messages";
+import { readWhatsAppOptOut } from "@/i18n/link-pages";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
 import { WhatsAppOptOutCard } from "./whatsapp-opt-out-card";
 
-type PageProps = { params: Promise<{ token: string }> };
-
-const viewOf = cache((token: string) => readLink(() => getWhatsAppOptOut(null, token)));
-
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-    const { data: view } = await viewOf((await params).token);
-    const t = view
-        ? await getTranslations({ locale: view.language, namespace: "WhatsAppOptOut" })
-        : await getTranslations("WhatsAppOptOut");
-    return linkMetadata(t("title"));
+export async function generateMetadata(): Promise<Metadata> {
+    return linkMetadata((await getTranslations("WhatsAppOptOut"))("title"));
 }
 
-export default async function WhatsAppOptOutPage({ params }: PageProps) {
+/** Turns WhatsApp off from a message's link, in its Person's language; only the button does it. */
+async function WhatsAppOptOutPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
-    const { data: view } = await viewOf(token);
-    if (!view) {
-        const t = await getTranslations("WhatsAppOptOut");
-        return (
-            <AccessFrame>
-                <LinkUnavailable title={t("title")} description={t("invalid")} />
-            </AccessFrame>
-        );
-    }
+    const [{ data: view }, t] = await Promise.all([readLink(() => readWhatsAppOptOut(token)), getTranslations("WhatsAppOptOut")]);
     return (
         <AccessFrame>
-            <MessagesInLanguage area="(auth)/whatsapp-opt-out/[token]/page" locale={view.language}>
-                <div lang={view.language}>
-                    <WhatsAppOptOutCard token={token} initial={view} />
-                </div>
-            </MessagesInLanguage>
+            {view ? <WhatsAppOptOutCard token={token} view={view} /> : <LinkUnavailable title={t("title")} description={t("invalid")} />}
         </AccessFrame>
     );
 }
+
+export default withMessages("(auth)/whatsapp-opt-out/[token]/page", WhatsAppOptOutPage);

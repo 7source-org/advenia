@@ -2,13 +2,10 @@ import { getLocale, getNow, getTimeZone } from "next-intl/server";
 import { KeptWhileOpen } from "@/components/kept-while-open";
 import type { WelcomeSubject } from "@/features/welcome-phrases/schemas";
 import { fullReference, welcomePhraseAt } from "@/features/welcome-phrases/service";
-import type { Locale } from "@/i18n/config";
 import { cn } from "@/lib/utils";
 
 type WelcomePhraseProps = {
     subject: WelcomeSubject;
-    /** Of a page written in someone else's language than the reader's, as a Response link; default: the reader's */
-    language?: Locale;
     className?: string;
 };
 
@@ -21,8 +18,8 @@ type WelcomePhraseProps = {
  *
  * No heading or landmark; screen readers skip the emoji and printing leaves it out.
  */
-export async function WelcomePhrase({ subject, language: pageLanguage, className }: WelcomePhraseProps) {
-    const [language, timeZone, now] = await Promise.all([pageLanguage ?? getLocale(), getTimeZone(), getNow()]);
+export async function WelcomePhrase({ subject, className }: WelcomePhraseProps) {
+    const [language, timeZone, now] = await Promise.all([getLocale(), getTimeZone(), getNow()]);
     const { phrase, emoji, verse, reference, translation } = welcomePhraseAt(now, subject, { language, timeZone });
     const source = fullReference(reference, translation);
 

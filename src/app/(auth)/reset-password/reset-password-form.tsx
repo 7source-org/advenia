@@ -15,17 +15,24 @@ import { useAuthRefusal } from "@/hooks/use-auth-refusal";
 import { authClient } from "@/lib/auth/client";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 import { AccessCard, LinkUnavailable } from "../access-card";
+import { AccessResult } from "../access-result";
 import { NewPasswordFields } from "../new-password-fields";
 
+type PasswordLinkUnavailableProps = {
+    title: string;
+    /** `LinkUnavailable` when the page opens with it, `AccessResult` when sending the password is what told */
+    card?: typeof LinkUnavailable | typeof AccessResult;
+};
+
 /** A password link that is not valid, known on opening it or only when the password is sent. */
-export function PasswordLinkUnavailable({ title }: { title: string }) {
+export function PasswordLinkUnavailable({ title, card: Card = LinkUnavailable }: PasswordLinkUnavailableProps) {
     const t = useTranslations("ResetPassword");
     return (
-        <LinkUnavailable title={title} description={t("invalidLink")}>
+        <Card title={title} description={t("invalidLink")}>
             <Link href="/forgot-password" className={buttonVariants()}>
                 {t("requestNew")}
             </Link>
-        </LinkUnavailable>
+        </Card>
     );
 }
 
@@ -61,7 +68,7 @@ export function ResetPasswordForm({ token, title, signedInAs, welcome }: ResetPa
         router.replace("/sign-in");
     }
 
-    if (refused) return <PasswordLinkUnavailable title={title} />;
+    if (refused) return <PasswordLinkUnavailable title={title} card={AccessResult} />;
 
     return (
         <>

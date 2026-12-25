@@ -8,13 +8,14 @@ import { PendingButton } from "@/components/pending-button";
 import { FieldGroup } from "@/components/ui/field";
 import { PASSWORD_MIN_LENGTH, type NewPasswordInput, newPasswordSchema } from "@/lib/auth/schemas";
 import { NewPasswordFields } from "../../new-password-fields";
+import { NoticeChanged } from "./notice-changed";
 import { type Accepting, useAcceptInvitation } from "./use-accept-invitation";
 
 /** Nobody has a login with the invitee's e-mail: accepting creates it, with the password chosen here. */
 export function AcceptWithPasswordForm(accepting: Accepting) {
     const t = useTranslations("Invitation");
     const tValidation = useTranslations("Validation");
-    const { accept, pending } = useAcceptInvitation(accepting);
+    const { accept, pending, noticeChanges } = useAcceptInvitation(accepting);
     const schema = useMemo(() => newPasswordSchema(tValidation), [tValidation]);
     const form = useForm<NewPasswordInput>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
     return (
@@ -22,6 +23,7 @@ export function AcceptWithPasswordForm(accepting: Accepting) {
             <form method="post" onSubmit={form.handleSubmit(({ password }) => accept(password))} noValidate>
                 <FieldGroup>
                     <NewPasswordFields label={t("password")} hint={t("passwordHint", { min: PASSWORD_MIN_LENGTH })} />
+                    <NoticeChanged times={noticeChanges} consent={accepting.consent} />
                     <PendingButton type="submit" pending={pending} pendingLabel={t("accepting")}>
                         {t("accept")}
                     </PendingButton>

@@ -5,6 +5,8 @@ import { isTimeZone } from "./time-zone";
 // A user preference of null means "follow the defaults" — so changing a default reaches everyone who never chose.
 
 type LocaleSources = {
+    /** Of a page opened by a link: the one chosen on it, else that of the Person it is about */
+    linkLocale?: string | null;
     /** Signed-in user's preference (null = system default) */
     userLocale?: string | null;
     /** Default language of the Church of the URL, when the page is inside one the user can see */
@@ -17,7 +19,8 @@ type LocaleSources = {
     fallback: Locale;
 };
 
-export function resolveLocale({ userLocale, churchLocale, cookieLocale, acceptLanguage, fallback }: LocaleSources): Locale {
+export function resolveLocale({ linkLocale, userLocale, churchLocale, cookieLocale, acceptLanguage, fallback }: LocaleSources): Locale {
+    if (isLocale(linkLocale)) return linkLocale;
     if (isLocale(userLocale)) return userLocale;
     if (isLocale(churchLocale)) return churchLocale;
     if (isLocale(cookieLocale)) return cookieLocale;

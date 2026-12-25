@@ -7,31 +7,31 @@ import { PendingButton } from "@/components/pending-button";
 import type { WhatsAppOptOut } from "@/features/whatsapp/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { AccessCard } from "../../access-card";
+import { AccessResult } from "../../access-result";
 import { confirmWhatsAppOptOutAction } from "./actions";
 
-export function WhatsAppOptOutCard({ token, initial }: { token: string; initial: WhatsAppOptOut }) {
+export function WhatsAppOptOutCard({ token, view }: { token: string; view: WhatsAppOptOut }) {
     const t = useTranslations("WhatsAppOptOut");
     const call = useServerAction();
-    const [optedOut, setOptedOut] = useState(initial.optedOut);
+    const [turnedOff, setTurnedOff] = useState(false);
     const [pending, start] = useTransition();
 
     function confirm() {
         start(async () => {
             const result = await call(confirmWhatsAppOptOutAction, token);
-            if (result.ok) setOptedOut(result.data.optedOut);
-            else toastFailure(result.code ? result : { error: t("failed") });
+            if (result.ok) setTurnedOff(true);
+            else toastFailure(result);
         });
     }
 
+    if (turnedOff) return <AccessResult title={t("off")} />;
+    // Opened with them already off, the page did not change: the focus stays
+    if (view.optedOut) return <AccessCard title={t("off")} />;
     return (
-        <AccessCard title={t("title")} description={t(initial.guardian ? "guardianIntro" : "intro", { name: initial.person.name })}>
-            {!optedOut ? (
-                <PendingButton onClick={confirm} pending={pending}>
-                    {t("confirm")}
-                </PendingButton>
-            ) : (
-                <p role="status">{t("off")}</p>
-            )}
+        <AccessCard title={t("title")} description={t(view.guardian ? "guardianIntro" : "intro", { name: view.person.name })}>
+            <PendingButton onClick={confirm} pending={pending}>
+                {t("confirm")}
+            </PendingButton>
         </AccessCard>
     );
 }

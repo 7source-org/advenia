@@ -8,6 +8,7 @@ import { env } from "@/lib/env";
 import { REQUEST_PATH_HEADER } from "@/lib/request-id";
 import { formats } from "./formats";
 import { LOCALE_COOKIE, isLocale } from "./config";
+import { linkPageLanguage } from "./link-pages";
 import { resolveLocale, resolveTimeZone } from "./resolve";
 import { TIME_ZONE_COOKIE } from "./time-zone";
 import { messagesFor } from "./messages";
@@ -26,12 +27,13 @@ async function churchLanguage(session: Session, path: string | null): Promise<st
 }
 
 // Language and time zone of each request (no locale prefix in URLs). Resolution order in ./resolve.ts:
-// user preference → current Church's default language → switcher cookie / detected zone → browser language →
+// a link page's own language (./link-pages.ts) → user preference → current Church's default language → switcher cookie / detected zone → browser language →
 // APP_DEFAULT_*.
 export default getRequestConfig(async () => {
-    const [session, cookieStore, headerStore] = await Promise.all([getSession(), cookies(), headers()]);
+    const [session, cookieStore, headerStore, linkLocale] = await Promise.all([getSession(), cookies(), headers(), linkPageLanguage()]);
 
     const locale = resolveLocale({
+        linkLocale,
         userLocale: session?.user.locale,
         // Looked up only when it can matter: a signed-in person without a language preference
         churchLocale:

@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
 import { PrivacyNoticeView } from "@/components/privacy-notice-view";
@@ -59,7 +58,7 @@ async function Invited({ invitation: { name, email, notice, minor } }: { invitat
     const t = await getTranslations("Invitation");
     return (
         <>
-            <dl className="grid gap-1 text-sm break-words">
+            <dl className="grid gap-1 text-sm wrap-anywhere">
                 <dt className="text-muted-foreground">{t("name")}</dt>
                 <dd className="font-medium">{name}</dd>
                 <dt className="text-muted-foreground">{t("email")}</dt>
@@ -89,9 +88,10 @@ async function WayToAccept({ token, invitation, signedInAs }: WayToAcceptProps) 
             return (
                 <>
                     <p className="text-sm break-words text-muted-foreground">{t("hasLogin", { email })}</p>
-                    <Link href={`/sign-in?callbackUrl=${encodeURIComponent(here)}`} className={buttonVariants()}>
+                    {/* Loads a document (not `Link`): a language chosen on this page is not that of the next one, `<html>` included */}
+                    <a href={`/sign-in?callbackUrl=${encodeURIComponent(here)}`} className={buttonVariants()}>
                         {t("signIn")}
-                    </Link>
+                    </a>
                 </>
             );
         }

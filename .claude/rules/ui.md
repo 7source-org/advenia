@@ -209,6 +209,10 @@ paths:
 - A list with its open record beside it (`swaps/swap-queue.tsx`): below `lg` only one of the two shows, chosen by the id in the
   address with classes, never by measuring the window. Without an id a wide screen may show the first record, without
   `aria-current`, which a phone would read too. What acts on the record takes its id as `key`.
+- A page opened by a link (`src/app/(auth)/access-result.tsx`): the result of an answer replaces the content with `AccessResult`, whose
+  title takes the focus and is read once: no `role="status"`, no toast. When the content changed before the answer arrived, the
+  service refuses it with a code, the page reads itself again, and `ContentChanged`, beside the buttons, says what changed and that
+  nothing was sent. The person answers again; the page never does.
 - A record that opens over its list from the address (`?person=`, `people/person-dialog.tsx`): its link is a `NavigationLink`, since the
   server must read it. What the page already sent, another tab or the list behind it, changes the address with
   `window.history` (`usePersonAddress`) and is read there with `useSearchParams`, so it answers at once: closing uses `pushState`, tabs

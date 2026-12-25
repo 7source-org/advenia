@@ -1,6 +1,5 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { getSession, sessionActor } from "@/lib/auth";
-import { LOCALE_COOKIE, isLocale } from "@/i18n/config";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
@@ -10,6 +9,7 @@ import { withMessages } from "@/i18n/area-messages";
 import { LinkUnavailable } from "../../access-card";
 import { AccessFrame } from "../../access-frame";
 import { linkMetadata, readLink } from "../../link-page";
+import { noticeLanguage } from "../../notice-language";
 import { ManagementCard } from "./management-card";
 export async function generateMetadata(): Promise<Metadata> {
     return linkMetadata((await getTranslations("ConsentManagement"))("title"));
@@ -18,12 +18,11 @@ async function ConsentPage({ params }: { params: Promise<{ token: string }> }) {
     const { token } = await params;
     const t = await getTranslations("ConsentManagement");
     const { data: opened, refused } = await readLink(async () => {
-        const [session, cookieStore, headerStore] = await Promise.all([getSession(), cookies(), headers()]);
-        const cookieLanguage = cookieStore.get(LOCALE_COOKIE)?.value;
+        const [session, headerStore, language] = await Promise.all([getSession(), headers(), noticeLanguage()]);
         const data = await getConsentManagement(
             session ? sessionActor(session.user, session.session.id) : null,
             token,
-            !isLocale(session?.user.locale) && isLocale(cookieLanguage) ? cookieLanguage : undefined,
+            language,
             headerStore.get("accept-language") ?? undefined,
         );
         return { data, authorization: await getManagedWhatsAppAuthorization(null, token) };

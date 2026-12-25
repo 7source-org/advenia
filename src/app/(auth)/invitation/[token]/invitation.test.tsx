@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
@@ -78,14 +78,37 @@ it("cannot be declined while the acceptance is on its way, until the Church's pa
 });
 
 it("a refused acceptance says why and can be tried again, or declined", async () => {
-    actions.acceptInvitationAction.mockResolvedValue({ ok: false, error: "The notice changed.", code: "CONSENT_NOTICE_CHANGED" });
+    actions.acceptInvitationAction.mockResolvedValue({ ok: false, error: "The Church is inactive.", code: "CHURCH_INACTIVE" });
     show(<AcceptAsInvitee {...accepting} email="rosa@example.com" />);
 
     await press("Accept");
-    expect(await screen.findByText("The notice changed.")).toBeInTheDocument();
+    expect(await screen.findByText("The Church is inactive.")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Accept" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Decline" })).toBeEnabled();
     expect(router.replace).not.toHaveBeenCalled();
+});
+
+it("a new Privacy notice meanwhile: shows it, says so and keeps the password, which is not sent again", async () => {
+    actions.acceptInvitationAction.mockResolvedValue({ ok: false, error: "Read it again", code: "CONSENT_NOTICE_CHANGED" });
+    const page = (version: number) => (
+        <InvitationFrame token="a-token" church="Central" description="Ana invited you.">
+            <AcceptWithPasswordForm {...accepting} consent={{ ...consent, version }} />
+        </InvitationFrame>
+    );
+    const { rerender } = renderWithIntl(page(3));
+    router.refresh.mockImplementation(() => rerender(page(4)));
+    await userEvent.type(screen.getByLabelText("Choose a password"), "a-long-password");
+    await userEvent.type(screen.getByLabelText("Confirm password"), "a-long-password");
+    await press("Accept and sign in");
+
+    const changed = await screen.findByText(/privacy notice changed while the page was open, so nothing was sent\. Version 4/);
+    await waitFor(() => expect(changed).toHaveFocus());
+    expect(actions.acceptInvitationAction).toHaveBeenCalledOnce();
+    await press("Accept and sign in");
+    expect(actions.acceptInvitationAction).toHaveBeenLastCalledWith("a-token", {
+        password: "a-long-password",
+        consent: { ...consent, version: 4 },
+    });
 });
 
 it("a login that already has the Church reads the page again, whose link is now dead", async () => {
@@ -128,6 +151,7 @@ it("declines with the link alone, after asking, whichever way to accept it shows
     expect(actions.declineInvitationAction).not.toHaveBeenCalled();
     await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Decline" }));
     expect(await screen.findByRole("heading", { level: 1, name: "Invitation declined" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveFocus());
     expect(actions.declineInvitationAction).toHaveBeenCalledExactlyOnceWith("a-token");
     expect(screen.queryByTestId("way-to-accept")).not.toBeInTheDocument();
 });

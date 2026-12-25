@@ -126,11 +126,10 @@ test("a Response link has one only with the thanks, right after confirming, in t
         await expect(phraseOf(page)).toHaveCount(0);
 
         await page.getByRole("button", { name: "Confirmar" }).click();
-        await expect(page.getByRole("status")).toBeVisible();
-        await expect(page.locator("html")).toHaveAttribute("lang", "en");
+        await expect(page.getByRole("heading", { level: 1, name: "¡Gracias! Tu asignación está confirmada" })).toBeFocused();
+        await expect(page.locator("html")).toHaveAttribute("lang", "es-419");
         await expectPhraseOf(page, "schedules", { language: "es-419" });
         await expect(page.locator("[data-slot='card']").locator("[data-slot='welcome-phrase']")).toHaveCount(1);
-        await expect(page.locator("[lang='es-419']").locator("[data-slot='welcome-phrase']")).toHaveCount(1);
         await expectAccessible(page, { colorSchemes });
 
         // Opened again, already confirmed
@@ -141,18 +140,15 @@ test("a Response link has one only with the thanks, right after confirming, in t
         await page.goto(declined!);
         await page.getByRole("button", { name: "Rechazar" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Rechazar" }).click();
-        await expect(page.getByRole("status")).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "Rechazaste esta asignación" })).toBeFocused();
         await expect(phraseOf(page)).toHaveCount(0);
 
         // Open while its Service is cancelled: the confirmation is refused, and the link no longer applies
         await page.goto(cancelled!);
         expect((await administrator.context.request.post(`${base}/services/${services[2].id}/cancel`)).ok()).toBe(true);
         await page.getByRole("button", { name: "Confirmar" }).click();
-        await expect(page.locator("[data-sonner-toast]")).toBeVisible();
-        await expect(phraseOf(page)).toHaveCount(0);
-        await page.reload();
+        await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
         await expect(page.getByRole("button", { name: "Confirmar" })).toHaveCount(0);
-        await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
         await expect(phraseOf(page)).toHaveCount(0);
     } finally {
         await Promise.all([administrator.context.close(), visitor.close()]);

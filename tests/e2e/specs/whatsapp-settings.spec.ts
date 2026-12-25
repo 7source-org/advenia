@@ -471,7 +471,7 @@ test("A phone-only adult is asked for Consent on WhatsApp through the UI and API
         await answer.goto(`/consent/${latest}`);
         await expect(answer.getByRole("heading", { name: "Your consent", exact: true })).toBeVisible();
         await answer.getByRole("button", { name: "Consent", exact: true }).click();
-        await expect(answer.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+        await expect(answer.getByText("Your consent was recorded", { exact: true })).toBeVisible();
         expect((await (await api.get(`${base}/persons/${person.id}`)).json()).consent).toMatchObject({
             state: "given",
             channel: "whatsapp",
@@ -532,7 +532,7 @@ test("A Guardian asked on WhatsApp chooses the minor's destinations through the 
         await expect(page.getByText(/Kamau Minor/)).toBeVisible();
         await page.getByRole("checkbox", { name: "I confirm I am their Guardian" }).check();
         await page.getByRole("button", { name: "Consent", exact: true }).click();
-        await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+        await expect(page.getByText("Your consent was recorded", { exact: true })).toBeVisible();
         await expect.poll(() => tokenIn("consent-management").length, { timeout: 30_000 }).toBe(1);
         const manageToken = tokenIn("consent-management")[0]!;
         const path = `/api/v1/consent-management/${manageToken}`;

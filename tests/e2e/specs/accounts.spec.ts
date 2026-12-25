@@ -85,7 +85,7 @@ test("a password link opened where another login is signed in changes only the l
 
     // The link is spent: a new one can be asked for without signing out
     await page.goto(link!);
-    await expect(page.getByText("This link is invalid or has expired.")).toBeVisible();
+    await expect(page.getByText("This link is invalid or has expired. Request a new one to choose your password.")).toBeVisible();
     await page.getByRole("link", { name: "Request a new link" }).click();
     await expect(page.getByRole("button", { name: "Send link" })).toBeVisible();
     await Promise.all([owner.context.close(), other.context.close(), renewed.close()]);

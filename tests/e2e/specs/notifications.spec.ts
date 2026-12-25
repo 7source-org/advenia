@@ -268,14 +268,14 @@ test("a Person without a login confirms and declines from Response links, and is
         await withoutConnection(page, () => page.getByRole("button", { name: "Confirm" }).click());
         await expect(page.getByText("Saturday, November 4")).toBeVisible();
         await page.getByRole("button", { name: "Confirm" }).click();
-        await expect(page.getByRole("status")).toHaveText("Thank you! Your Assignment is confirmed.");
+        await expect(page.getByRole("heading", { level: 1, name: "Thank you! Your Assignment is confirmed" })).toBeFocused();
 
         await page.goto(second!.url);
         await page.getByRole("button", { name: "Decline" }).click();
         const decline = page.getByRole("alertdialog").getByRole("button", { name: "Decline" });
         await withoutConnection(page, () => decline.click());
         await decline.click();
-        await expect(page.getByRole("status")).toHaveText("Your answer was recorded: you declined this Assignment.");
+        await expect(page.getByRole("heading", { level: 1, name: "You declined this Assignment" })).toBeFocused();
 
         // A rescheduled Service: the old link shows the new hours and asks again
         const moved = await api.patch(`${base}/services/${services[0].id}`, { data: { startTime: "18:00", endTime: "19:30" } });
@@ -284,7 +284,7 @@ test("a Person without a login confirms and declines from Response links, and is
         await expect(page.getByText("This Schedule changed after your e-mail was sent.")).toBeVisible();
         await expect(page.getByText("Not answered yet")).toBeVisible();
         await page.getByRole("button", { name: "Confirm" }).click();
-        await expect(page.getByRole("status")).toHaveText("Thank you! Your Assignment is confirmed.");
+        await expect(page.getByRole("heading", { level: 1, name: "Thank you! Your Assignment is confirmed" })).toBeFocused();
 
         // A cancelled Service: nothing left to answer
         expect((await api.post(`${base}/services/${services[1].id}/cancel`)).ok()).toBe(true);
@@ -397,7 +397,7 @@ test("a Person awaiting Consent hears only the Consent request, then one message
         const page = await visitor.newPage();
         await page.goto(consentRequest.link!);
         await page.getByRole("button", { name: "Consent", exact: true }).click();
-        await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+        await expect(page.getByText("Your consent was recorded", { exact: true })).toBeVisible();
 
         const release = await waitForEmail(email, { subject: schedule });
         expect(release.Text).toContain("Saturday, November 4");

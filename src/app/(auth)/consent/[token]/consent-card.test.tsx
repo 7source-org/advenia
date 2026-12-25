@@ -1,13 +1,20 @@
-import { screen } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { toast } from "sonner";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Toaster } from "@/components/ui/sonner";
 import { renderWithIntl } from "@test/helpers/render";
 import { ConsentCard } from "./consent-card";
 
 const answerConsentAction = vi.hoisted(() => vi.fn());
 vi.mock("./actions", () => ({ answerConsentAction, authorizeRequestedWhatsAppAction: vi.fn() }));
+/** What the server gives when the page is read again */
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", async (original) => ({
+    ...(await original<typeof import("next/navigation")>()),
+    useRouter: () => ({ refresh }),
+}));
 vi.mock("@/components/privacy/whatsapp-authorization-form", () => ({
     WhatsAppAuthorizationForm: () => null,
     showsWhatsAppAuthorization: () => false,
@@ -28,12 +35,54 @@ async function consent(manageToken: string | null) {
     answerConsentAction.mockResolvedValue({ ok: true, data: { manageToken } });
     renderWithIntl(<ConsentCard {...props} />);
     await userEvent.click(screen.getByRole("button", { name: "Consent" }));
-    await screen.findByText("Your consent was recorded.");
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Your consent was recorded" })).toHaveFocus());
 }
 
 describe("ConsentCard", () => {
     beforeEach(() => {
         vi.clearAllMocks();
+    });
+    afterEach(() => void toast.dismiss());
+
+    it("a refusal: its result replaces the notice and takes the focus", async () => {
+        answerConsentAction.mockResolvedValue({ ok: true, data: null });
+        renderWithIntl(<ConsentCard {...props} notice="Version 1" />);
+        await userEvent.click(screen.getByRole("button", { name: "Refuse" }));
+        await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Refuse" }));
+
+        const title = await screen.findByRole("heading", { level: 1, name: "Your refusal was recorded" });
+        await waitFor(() => expect(title).toHaveFocus());
+        expect(screen.queryByText("Version 1")).not.toBeInTheDocument();
+        expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it.each(["Consent", "Refuse"])("%s, once the notice changed: shows the new one, says so and sends nothing again", async (name) => {
+        answerConsentAction.mockResolvedValue({ ok: false, error: "Read it again", code: "CONSENT_NOTICE_CHANGED" });
+        const minor = { ...props.data, minor: true };
+        const { rerender } = renderWithIntl(<ConsentCard {...props} data={minor} notice="Old text" />);
+        refresh.mockImplementation(() =>
+            rerender(<ConsentCard {...props} data={{ ...minor, notice: { ...minor.notice, version: 2 } }} notice="New text" />),
+        );
+        const press = async () => {
+            await userEvent.click(await screen.findByRole("button", { name }));
+            if (name === "Refuse") await userEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name }));
+        };
+        await userEvent.click(screen.getByRole("checkbox"));
+        await press();
+
+        const changed = await screen.findByText(/The privacy notice changed while the page was open, so nothing was sent\. Version 2/);
+        await waitFor(() => expect(changed).toHaveFocus());
+        expect(screen.getByText("New text")).toBeInTheDocument();
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+        expect(screen.getByRole("checkbox")).toBeChecked();
+        expect(answerConsentAction).toHaveBeenCalledOnce();
+
+        await press();
+        expect(answerConsentAction).toHaveBeenLastCalledWith(
+            "request-token",
+            { language: "en", version: 2, guardianConfirmed: true },
+            name === "Consent",
+        );
     });
 
     it("shows the whole address of the private link and copies it", async () => {

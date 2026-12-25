@@ -41,7 +41,7 @@ test("Consent request from Mailpit: read the notice, consent, and see proof in t
     await expect(page.getByText("Privacy desk", { exact: true })).toBeVisible();
     await expectAccessible(page);
     await page.getByRole("button", { name: "Consent", exact: true }).click();
-    await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Your consent was recorded", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage consent" })).toHaveAttribute("href", /\/consent-management\//);
     await expectAccessible(page);
     // The whole address is shown, copied, and opens on its own
@@ -303,7 +303,7 @@ test("A Guardian receives and confirms a minor's consent request", async ({ requ
     await withoutConnection(page, () => consent.click());
     await expect(page.getByRole("checkbox", { name: "I confirm I am their Guardian" })).toBeChecked();
     await consent.click();
-    await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Your consent was recorded", { exact: true })).toBeVisible();
     expect(
         (await (await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`)).json()).consent,
     ).toMatchObject({ givenBy: "guardian", state: "given" });
@@ -354,9 +354,8 @@ test("Manage consent: notices, private JSON and print view, removal confirmation
             await removal.getByRole("textbox", { name: `Type ${church.name} to confirm removal` }).fill(church.name);
             await confirm.click();
         } else await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click();
-        await expect(
-            page.getByRole("status").filter({ hasText: action === "remove" ? "Your data was removed" : "Your consent was revoked" }),
-        ).toBeVisible();
+        const result = action === "remove" ? "Your data was removed from this Church" : "Your consent was revoked";
+        await expect(page.getByRole("heading", { level: 1, name: result })).toBeFocused();
         expect((await visitor.request.get(url)).status()).toBe(404);
         expect((await visitor.request.get(`${url}/data`)).status()).toBe(404);
         const current = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
@@ -474,7 +473,7 @@ test("A person with a Login who consents from the link is shown no private link"
     const page = await visitor.newPage();
     await page.goto(copied.url);
     await page.getByRole("button", { name: "Consent", exact: true }).click();
-    await expect(page.getByText("Your consent was recorded.", { exact: true })).toBeVisible();
+    await expect(page.getByText("Your consent was recorded", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Manage consent" })).toHaveAttribute("href", "/settings/churches");
     await expect(page.getByText(/Keep this private link/)).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(0);

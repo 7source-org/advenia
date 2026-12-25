@@ -70,6 +70,6 @@ export function proxy(request: NextRequest) {
 export const config = {
     // Everything except static files, Next assets and the endpoints that take files: Next buffers (and truncates at
     // 10 MB) the body of every request that goes through the proxy — uploads stream straight to storage instead, and
-    // voice notes straight to transcription
-    matcher: ["/((?!_next/static|_next/image|favicon.ico|api/v1/uploads$|api/v1/me/assistant/[^/]+/transcriptions$|.*\\.[\\w]+$).*)"],
+    // voice notes straight to transcription. A file is told by a short extension: a signed token ends in a dot and 43 characters.
+    matcher: ["/((?!_next/static|_next/image|favicon.ico|api/v1/uploads$|api/v1/me/assistant/[^/]+/transcriptions$|.*\\.\\w{1,11}$).*)"],
 };

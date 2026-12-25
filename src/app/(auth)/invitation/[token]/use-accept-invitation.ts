@@ -1,5 +1,6 @@
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useState } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import type { AcceptInvitationInput } from "@/features/persons/schemas";
@@ -15,12 +16,17 @@ export type Accepting = {
     consent?: AcceptInvitationInput["consent"];
 };
 
-/** Accepts the Invitation and opens the Church. `pending` until its page arrives. */
+/**
+ * Accepts the Invitation and opens the Church. `pending` until its page arrives. `noticeChanges`: how many times the Privacy
+ * notice was found changed, each of which loaded the new one.
+ */
 export function useAcceptInvitation({ token, church, consent }: Accepting) {
     const t = useTranslations("Invitation");
     const router = useRouter();
     const call = useServerAction();
     const [pending, start] = useAnswer();
+
+    const [noticeChanges, setNoticeChanges] = useState(0);
 
     const accept = (password?: string) =>
         start(async () => {
@@ -35,8 +41,15 @@ export function useAcceptInvitation({ token, church, consent }: Accepting) {
                 toast.error(t("alreadyLinked", { church }));
                 // eslint-disable-next-line advenia/refresh-with-reason -- a refused action revalidates nothing
                 router.refresh();
+            } else if (result.code === "CONSENT_NOTICE_CHANGED") {
+                // The new notice and what is said of it appear together
+                start(() => {
+                    setNoticeChanges((changes) => changes + 1);
+                    // eslint-disable-next-line advenia/refresh-with-reason -- a refused action revalidates nothing
+                    router.refresh();
+                });
             } else toastFailure(result);
         });
 
-    return { accept, pending };
+    return { accept, pending, noticeChanges };
 }

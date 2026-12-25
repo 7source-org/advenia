@@ -68,6 +68,26 @@ describe("Consent requests", () => {
     });
 });
 
+it("an answer to a notice published again meanwhile is refused, and counts for the new one once it is read", async () => {
+    const { context } = await setup();
+    const person = await registerPerson(context, { name: "Reading", email: "reading@example.com" });
+    const token = (await queuedEmails())
+        .find((e) => e.template === "consent-request")!
+        .props.url.split("/")
+        .at(-1)!;
+    const read = (await getConsentPage(null, token, "en")).notice;
+    await publishNotice(context, { summary: "Another contact" });
+
+    const stale = { language: read.language, version: read.version };
+    await expect(giveConsent(null, token, stale)).rejects.toMatchObject({ status: 409, code: "CONSENT_NOTICE_CHANGED" });
+    await expect(refuseConsent(null, token, stale)).rejects.toMatchObject({ status: 409, code: "CONSENT_NOTICE_CHANGED" });
+    expect(await getPerson(context, person.id)).toMatchObject({ active: true, consent: { state: "pending" } });
+
+    const { version } = (await getConsentPage(null, token, "en")).notice;
+    await giveConsent(null, token, { language: "en", version });
+    expect((await getPerson(context, person.id)).consent).toMatchObject({ state: "given", version: 2 });
+});
+
 it("resending kills the old link and expiry is reported without changing the stored state", async () => {
     const { context } = await setup();
     const p = await registerPerson(context, { name: "Pending", email: "pending@example.com" });
