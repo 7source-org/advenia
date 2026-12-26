@@ -71,7 +71,7 @@ it("the person invited: accepts with one button, sending no password", async () 
     actions.acceptInvitationAction.mockResolvedValue({ ok: true, data: { slug: "central" } });
     show(<AcceptAsInvitee {...accepting} email="rosa@example.com" />);
 
-    expect(screen.getByText(/You're signed in as rosa@example\.com\./)).toBeInTheDocument();
+    expect(screen.getByText(/You’re signed in as rosa@example\.com\./)).toBeInTheDocument();
     await press("Accept");
     expect(actions.acceptInvitationAction).toHaveBeenCalledExactlyOnceWith("a-token", { password: undefined, consent });
     expect(router.replace).toHaveBeenCalledWith("/central");
@@ -141,13 +141,13 @@ it("another account: signs out of it and reads the page again, which then offers
     signOut.mockResolvedValue({ error: null });
     show(<SwitchAccount email="rosa@example.com" signedInAs="ana@example.com" />);
 
-    expect(screen.getByText(/You're signed in as ana@example\.com\. Sign out, then sign in as rosa@example\.com/)).toBeInTheDocument();
+    expect(screen.getByText(/You’re signed in as ana@example\.com\. Sign out, then sign in as rosa@example\.com/)).toBeInTheDocument();
     await press("Sign out");
     await vi.waitFor(() => expect(router.refresh).toHaveBeenCalledOnce());
 });
 
 it.each([
-    ["Couldn't sign out. Try again.", { status: 500, statusText: "Internal Server Error" }],
+    ["Couldn’t sign out. Try again.", { status: 500, statusText: "Internal Server Error" }],
     ["No connection. Try again.", { status: 500, statusText: "Fetch Error" }],
 ])("a sign-out that fails says so and can be repeated: %s", async (text, error) => {
     signOut.mockResolvedValue({ error });

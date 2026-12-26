@@ -49,7 +49,7 @@ it("answers nothing for 204", async () => {
 it("gives a refusal its text, code and details", async () => {
     expect(await answered(refusal(403, { code: "FORBIDDEN", message: "Access denied", details: { a: 1 } }))).toEqual({
         ok: false,
-        error: "You don't have permission to do this",
+        error: "You don’t have permission to do this",
         code: "FORBIDDEN",
         details: { a: 1 },
     });

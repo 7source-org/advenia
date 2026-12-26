@@ -110,10 +110,10 @@ test("a Person opened, changed and closed shows the change, and Back returns to 
         }).observe(document.body, { subtree: true, childList: true, characterData: true });
     });
     await dialog.getByRole("button", { name: "Remove data" }).click();
-    const removal = page.getByRole("dialog", { name: "Remove Ana Quintela's data?" });
-    await removal.getByLabel("Type the person's name to confirm").fill("Ana Quintela");
+    const removal = page.getByRole("dialog", { name: "Remove Ana Quintela’s data?" });
+    await removal.getByLabel("Type the person’s name to confirm").fill("Ana Quintela");
     await removal.getByRole("button", { name: "Remove for good" }).click();
-    await expect(page.getByText("Ana Quintela's data was removed from the Church")).toBeVisible();
+    await expect(page.getByText("Ana Quintela’s data was removed from the Church")).toBeVisible();
     await expect(page).toHaveURL(list);
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.locator("html")).not.toHaveAttribute("data-seen");

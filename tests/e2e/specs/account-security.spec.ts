@@ -15,7 +15,7 @@ async function enroll(browser: Browser, baseURL: string) {
     await page.getByRole("dialog").getByLabel("Current password").fill(user.password);
     await page.getByRole("button", { name: "Continue" }).click();
     await expect(page.getByRole("img", { name: "QR code to set up the authenticator app" })).toBeVisible();
-    const secret = await page.getByLabel("Can't scan? Enter this key").inputValue();
+    const secret = await page.getByLabel("Can’t scan? Enter this key").inputValue();
     await page.getByLabel("Code from the app").fill(totp(secret));
     await page.getByRole("dialog").getByRole("button", { name: "Turn on" }).click();
     await expect(page.getByText("Two-factor authentication is on")).toBeVisible();

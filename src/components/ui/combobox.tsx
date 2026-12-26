@@ -2,7 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import * as React from "react";
-import { Combobox as ComboboxPrimitive } from "@base-ui/react";
+// Fix: import from the component subpath instead of the package root
+import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { cn } from "cn";
 
 import { Button } from "@/components/ui/button";

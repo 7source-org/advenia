@@ -34,7 +34,7 @@ test("a Church administrator exports the Church in three steps, is told when it 
 
     // Read: nothing goes on before the acknowledgement
     await expect(panel.getByText("minors' data included")).toBeVisible();
-    await expect(panel.getByText("The Church's audit log")).toBeVisible();
+    await expect(panel.getByText("The Church’s audit log")).toBeVisible();
     await expect(panel.getByText("Notifications and the Delivery log")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Continue" })).toBeDisabled();
     await panel.getByRole("checkbox", { name: "I have read and understood what is and is not exported" }).check();
@@ -156,7 +156,7 @@ test("the API exports a Church by session: request, follow, download, and every 
     expect(contents.status()).toBe(200);
     expect(await contents.json()).toMatchObject({
         acknowledgement: "I have read and understood what is and is not exported",
-        exported: expect.arrayContaining([{ key: "auditLog", text: "The Church's audit log" }]),
+        exported: expect.arrayContaining([{ key: "auditLog", text: "The Church’s audit log" }]),
     });
 
     expect(await answer(await api.post(base, { data: { password: PASSWORD } }))).toBe("400 CHURCH_EXPORT_NOT_ACKNOWLEDGED");

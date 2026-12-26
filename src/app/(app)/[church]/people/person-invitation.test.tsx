@@ -73,7 +73,7 @@ it("an inactive Person's pending Invitation can still be cancelled, but not sent
     expect(show(sent, { active: false }).buttons).toEqual(["Cancel invitation"]);
     expect(screen.getByText("Reactivate this person to invite them to Advenia.")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Cancel invitation" }));
-    const question = await screen.findByRole("alertdialog", { name: "Cancel Davi's invitation?" });
+    const question = await screen.findByRole("alertdialog", { name: "Cancel Davi’s invitation?" });
     expect(cancel).not.toHaveBeenCalled();
     await userEvent.click(within(question).getByRole("button", { name: "Cancel invitation" }));
     expect(cancel).toHaveBeenCalledExactlyOnceWith("c1", "p1");

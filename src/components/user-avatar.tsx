@@ -9,12 +9,26 @@ const initials = (name: string) =>
         .map((part) => part[0]?.toUpperCase())
         .join("");
 
-/** Profile picture with the initials as fallback (no picture, or still loading). */
-export function UserAvatar({ user, className }: { user: { name: string; image?: string | null }; className?: string }) {
+/**
+ * Profile picture with the initials as fallback (no picture, or still loading).
+ * Silent by default (beside a visible name); pass `alt` when the avatar stands alone.
+ */
+export function UserAvatar({
+    user,
+    alt,
+    className,
+}: {
+    user: { name: string; image?: string | null };
+    /** Accessible name when the avatar is shown without the person's name beside it */
+    alt?: string;
+    className?: string;
+}) {
     return (
-        <Avatar className={cn("size-8 rounded-lg", className)}>
-            {user.image && <AvatarImage src={user.image} alt={user.name} />}
-            <AvatarFallback className="rounded-lg">{initials(user.name)}</AvatarFallback>
+        <Avatar className={cn("size-8 rounded-lg", className)} aria-hidden={alt ? undefined : true}>
+            {user.image && <AvatarImage src={user.image} alt={alt ?? ""} />}
+            <AvatarFallback className="rounded-lg" role={alt ? "img" : undefined} aria-label={alt} aria-hidden={alt ? undefined : true}>
+                {alt ? <span aria-hidden="true">{initials(user.name)}</span> : initials(user.name)}
+            </AvatarFallback>
         </Avatar>
     );
 }

@@ -61,7 +61,7 @@ describe("the page of the data", () => {
     it("read too many times: says how long to wait and leads back to the choices", async () => {
         vi.mocked(service.getManagedData).mockRejectedValue(ApiError.tooManyRequests(1741));
         render(await ManagedDataPage(props));
-        expect(screen.getByRole("heading", { level: 1, name: "This data can't be shown right now" })).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 1, name: "This data can’t be shown right now" })).toBeInTheDocument();
         expect(screen.getByText(/too many times\. Try again in 30 minutes\./)).toBeInTheDocument();
         expect(screen.getByRole("link", { name: "Manage consent" })).toHaveAttribute("href", "/consent-management/a-token");
     });

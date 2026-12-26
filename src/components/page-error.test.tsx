@@ -15,7 +15,9 @@ it.each([
     const retry = vi.fn();
     renderWithIntl(<ErrorPage error={Object.assign(new Error("read failed"), { digest: "123" })} retry={retry} />);
     expect(screen.getByRole("heading", { level: 1, name: "Something went wrong" })).toBeVisible();
-    expect(screen.getByText("Code: 123")).toBeVisible();
+    const digest = screen.getByText("123", { exact: false });
+    expect(digest).toBeVisible();
+    expect(screen.getByText("123")).toHaveAttribute("translate", "no");
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledOnce();
 });

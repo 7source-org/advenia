@@ -6,7 +6,7 @@ import { newUserContext } from "../setup/users";
 const signedOut = { storageState: { cookies: [], origins: [] } };
 
 /** The Home's "Set up your church's privacy" card. */
-const setupCard = (page: Page) => page.locator("[data-slot='card']", { hasText: "Set up your church's privacy" });
+const setupCard = (page: Page) => page.locator("[data-slot='card']", { hasText: "Set up your church’s privacy" });
 
 test.describe("Privacy setup (UI)", () => {
     test("a Church administrator sets the Data protection contact from the Home's setup card, prefilled with their own", async ({
@@ -91,7 +91,7 @@ test.describe("Privacy setup (UI)", () => {
 
         await page.goto(`/${church.slug}`);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(church.name);
-        await expect(page.getByText("Set up your church's privacy")).toHaveCount(0);
+        await expect(page.getByText("Set up your church’s privacy")).toHaveCount(0);
         await page.goto(`/${church.slug}/settings`);
         await expect(page.getByText("Not set yet.")).toBeVisible();
         await expect(page.getByRole("button", { name: "Save contact" })).toHaveCount(0);
@@ -201,7 +201,7 @@ test.describe("Privacy notice (UI)", () => {
         // The setup card goes away
         await page.goto(`/${church.slug}`);
         await expect(page.getByRole("heading", { level: 1 })).toHaveText(church.name);
-        await expect(page.getByText("Set up your church's privacy")).toHaveCount(0);
+        await expect(page.getByText("Set up your church’s privacy")).toHaveCount(0);
 
         // Anyone reads it on the public page, without signing in
         const anonymous = await browser.newContext(signedOut);
@@ -224,7 +224,7 @@ test.describe("Privacy notice (UI)", () => {
         const reader = await anonymous.newPage();
 
         await reader.goto(`/${church.slug}/privacy`);
-        await expect(reader.getByText(`${church.name} hasn't published its privacy notice yet.`)).toBeVisible();
+        await expect(reader.getByText(`${church.name} hasn’t published its privacy notice yet.`)).toBeVisible();
 
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         const gone = await reader.goto(`/${church.slug}/privacy`);

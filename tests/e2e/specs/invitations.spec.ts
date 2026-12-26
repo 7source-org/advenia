@@ -62,7 +62,7 @@ test.describe("Invitations (UI)", () => {
 
         // The link is used up
         await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn’t valid" })).toBeVisible();
     });
 
     test("an invitee declines, and the Church's administrators see it declined", async ({ request, browser, baseURL }) => {
@@ -77,7 +77,7 @@ test.describe("Invitations (UI)", () => {
         const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
         expect((await read.json()).invitation).toMatchObject({ state: "declined" });
         await page.goto(path);
-        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn’t valid" })).toBeVisible();
     });
 
     test("an invitee with a login signs out of another account, signs in, accepts and lands on the Church as themselves", async ({
@@ -92,7 +92,7 @@ test.describe("Invitations (UI)", () => {
 
         // Another account signed in on the browser: sign out first
         await page.goto(path);
-        await expect(page.getByText(`You're signed in as ${other.user.email}.`)).toBeVisible();
+        await expect(page.getByText(`You’re signed in as ${other.user.email}.`)).toBeVisible();
         await page.getByRole("button", { name: "Sign out" }).click();
 
         // Signed out: sign in as that e-mail, back to the link
@@ -186,7 +186,7 @@ test.describe("Invitations (UI)", () => {
         await accept.click();
         await asked;
         await expect(accepting.getByText(`Welcome to ${church.name}!`)).toBeVisible();
-        await expect(accepting.getByRole("button", { name: "Accepting..." })).toHaveAttribute("aria-busy", "true");
+        await expect(accepting.getByRole("button", { name: "Accepting…" })).toHaveAttribute("aria-busy", "true");
         await expect(accepting.getByRole("button", { name: "Decline" })).toBeDisabled();
         arrive();
         await expect(accepting).toHaveURL(new RegExp(`/${church.slug}$`));
@@ -196,7 +196,7 @@ test.describe("Invitations (UI)", () => {
     test("an unknown link says so", async ({ browser }) => {
         const page = await inviteePage(browser);
         await page.goto("/invitation/no-such-token");
-        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn't valid" })).toBeVisible();
+        await expect(page.getByRole("heading", { level: 1, name: "This invitation link isn’t valid" })).toBeVisible();
     });
 });
 

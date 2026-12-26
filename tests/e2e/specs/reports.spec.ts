@@ -837,7 +837,7 @@ test("an administrator opens the Swap history, narrows it by outcome, sorts it a
         expect([...bytes.subarray(0, 3)]).toEqual(BOM);
         const lines = bytes.subarray(3).toString("utf8").trim().split("\n");
         expect(lines[0]).toBe(
-            "Requested at,Kind,Outcome,Void reason,Ministry,Requested by,Requester's Service,Requester's Service date,Requester's Position,Asked,Service asked for,Date of the Service asked for,Position asked for,Answered at,Reason",
+            "Requested at,Kind,Outcome,Void reason,Ministry,Requested by,Requester’s Service,Requester’s Service date,Requester’s Position,Asked,Service asked for,Date of the Service asked for,Position asked for,Answered at,Reason",
         );
         expect(lines).toHaveLength(2);
         expect(lines[1]).toContain(`,Swap,Refused,,${swapped.sound.name},Amara Okafor,Sabbath 2028-11-04,2028-11-04 09:00–10:30,General,`);

@@ -27,13 +27,13 @@ test("a person declares, edits and deletes when they can't serve from Settings",
     const { context } = await newUserContext(browser, baseURL!);
     const page = await context.newPage();
     await page.goto("/settings");
-    const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+    const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can’t serve", { exact: true }) });
     await expect(card.getByText("No Unavailability yet.")).toBeVisible();
 
     // A single day, all day, with a reason
     await card.getByRole("button", { name: "Add" }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("heading", { name: "When can't you serve?" })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "When can’t you serve?" })).toBeVisible();
     await expect(dialog.getByText("No detail needed: “personal reason” is enough.")).toBeVisible();
     await dialog.getByLabel("First day").fill("2030-03-14");
     await dialog.getByLabel("Reason (optional)").fill("Personal reason");
@@ -123,7 +123,7 @@ test("declaring over published Assignments offers to decline them: one unticked 
     try {
         const page = await person.context.newPage();
         await page.goto("/settings");
-        const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+        const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can’t serve", { exact: true }) });
         await card.getByRole("button", { name: "Add" }).click();
         const form = page.getByRole("dialog");
         await form.getByLabel("First day").fill("2030-03-14");
@@ -167,7 +167,7 @@ test("the offer keeps the Assignment that could not be declined, with why, once 
     try {
         const page = await person.context.newPage();
         await page.goto("/settings");
-        const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+        const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can’t serve", { exact: true }) });
         await card.getByRole("button", { name: "Add" }).click();
         const form = page.getByRole("dialog");
         await form.getByLabel("First day").fill("2030-03-14");
@@ -180,7 +180,7 @@ test("the offer keeps the Assignment that could not be declined, with why, once 
         expect((await administrator.context.request.post(`${services}/${scheduled[1]!.service.id}/cancel`)).ok()).toBe(true);
         await offer.getByRole("button", { name: "Decline 2" }).click();
 
-        await expect(offer.getByRole("alert")).toHaveText("1 Assignment couldn't be declined. See why beside it, or try again.");
+        await expect(offer.getByRole("alert")).toHaveText("1 Assignment couldn’t be declined. See why beside it, or try again.");
         const evening = offer.getByRole("checkbox");
         await expect(evening).toHaveAccessibleName(/Evening worship/);
         await expect(evening).toHaveAccessibleDescription("This Service was cancelled.");
@@ -420,7 +420,7 @@ test.describe("Recording an Unavailability for someone", () => {
             const dialog = page.getByRole("dialog", { name: pat.name });
             await expect(dialog.getByRole("tab", { name: "Unavailability" })).toHaveAttribute("aria-selected", "true");
             await dialog.getByRole("button", { name: "Record" }).click();
-            const form = page.getByRole("dialog", { name: `When can't ${pat.name} serve?` });
+            const form = page.getByRole("dialog", { name: `When can’t ${pat.name} serve?` });
             await expect(
                 form.getByText(`Recorded by the Church: it holds only in ${church.name}. Nothing is declined and nobody is told.`),
             ).toBeVisible();

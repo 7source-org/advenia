@@ -90,7 +90,7 @@ export function TwoFactorForm() {
                                 setCode(typed);
                                 if (wrongCode) setFailure(undefined);
                             }}
-                            // The code is all this page asks for, and whoever arrives has just pressed "Sign in"
+                            // eslint-disable-next-line advenia/no-autofocus -- the code is all this page asks for, and whoever arrives has just pressed "Sign in"
                             autoFocus
                             aria-invalid={!!wrongCode}
                         />

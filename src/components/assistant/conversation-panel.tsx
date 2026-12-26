@@ -294,6 +294,7 @@ function RenameForm({
                 aria-label={t("titleLabel")}
                 defaultValue={conversation.title}
                 maxLength={120}
+                // eslint-disable-next-line advenia/no-autofocus -- renaming a conversation mounts a single field in place of the button that was just pressed
                 autoFocus
                 readOnly={saving}
             />

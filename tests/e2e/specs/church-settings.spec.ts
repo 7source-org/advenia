@@ -139,7 +139,7 @@ test.describe("Church settings (UI)", () => {
 
         await page.goto(`/${church.slug}/settings`);
         // Not this Church's administrator: the settings are read-only for them
-        await expect(page.getByText("Only this Church's administrators can change these settings.")).toBeVisible();
+        await expect(page.getByText("Only this Church’s administrators can change these settings.")).toBeVisible();
         await expect(page.getByLabel("Name", { exact: true })).toHaveCount(0);
         await expect(page.getByText("Africa/Nairobi")).toBeVisible();
         await expect(page.getByRole("button", { name: "Save settings" })).toHaveCount(0);

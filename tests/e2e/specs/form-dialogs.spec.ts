@@ -85,7 +85,7 @@ test("a dialog stays open while it saves, and opens clean after a success", asyn
         await route.continue();
     });
     await dialog.getByRole("button", { name: "Send invite" }).click();
-    await expect(dialog.getByRole("button", { name: "Sending..." })).toBeFocused();
+    await expect(dialog.getByRole("button", { name: "Sending…" })).toBeFocused();
     await page.keyboard.press("Escape");
     await page.mouse.click(5, 5);
     await expect(dialog).toBeVisible();

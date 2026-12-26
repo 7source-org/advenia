@@ -101,7 +101,7 @@ describe("Consent and Privacy notice as Notifications", () => {
         // The Church's administrator never consented: only Lia hears of it
         expect(await dispatchAndDeliver()).toEqual(["sent"]);
         expect(sent[0]!.to).toBe("lia@example.com");
-        expect(sent[0]!.subject).toBe("Hope Church's privacy notice changed");
+        expect(sent[0]!.subject).toBe("Hope Church’s privacy notice changed");
         expect(sent[0]!.text).toContain("A clearer retention period");
         expect((await deliveriesOf(lia.person.id)).at(-1)).toEqual({
             kind: "privacyNotice",

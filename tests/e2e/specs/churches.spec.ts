@@ -26,8 +26,8 @@ test.describe("Church list (UI)", () => {
         await page.getByRole("option", { name: "Kenya" }).click();
         // Kenya has a single time zone: it is preselected
         await expect(dialog.getByRole("combobox", { name: "Time zone" })).toHaveValue("Africa/Nairobi");
-        await dialog.getByLabel("Administrator's e-mail").fill(administratorEmail);
-        await dialog.getByLabel("Administrator's name").fill("Marie Wanjiru");
+        await dialog.getByLabel("Administrator’s e-mail").fill(administratorEmail);
+        await dialog.getByLabel("Administrator’s name").fill("Marie Wanjiru");
         await dialog.getByRole("button", { name: "Create Church" }).click();
 
         await expect(page.getByText(`Church ${name} created`)).toBeVisible();
@@ -143,7 +143,7 @@ test.describe("Landing", () => {
         const page = await context.newPage();
 
         await page.goto("/");
-        await expect(page.getByRole("heading", { name: "You're not in a Church yet", level: 1 })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "You’re not in a Church yet", level: 1 })).toBeVisible();
         await expect(page.getByText(`Ask them to use this e-mail: ${user.email}`)).toBeVisible();
         await context.close();
     });

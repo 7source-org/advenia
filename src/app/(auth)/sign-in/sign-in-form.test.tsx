@@ -159,10 +159,10 @@ describe("SignInForm", () => {
         // Anyone can write an address: a code we don't know only ever gets the general text
         ["toString", "Could not sign in with that account. Try again."],
         ["BANNED_USER", "This account is deactivated. Contact an administrator."],
-        ["TOKEN_EXPIRED", "This confirmation link has expired. Sign in with your email and password and we'll send you a new one."],
+        ["TOKEN_EXPIRED", "This confirmation link has expired. Sign in with your email and password and we’ll send you a new one."],
         [
             "INVALID_TOKEN",
-            "This confirmation link isn't valid. Sign in with your email and password: if your e-mail still has to be confirmed, we'll send you a new link.",
+            "This confirmation link isn’t valid. Sign in with your email and password: if your e-mail still has to be confirmed, we’ll send you a new link.",
         ],
         ["INVALID_TWO_FACTOR_COOKIE", "The sign-in expired. Sign in again."],
         ["TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE", "Too many wrong codes. Sign in again."],

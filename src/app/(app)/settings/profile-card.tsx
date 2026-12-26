@@ -88,6 +88,7 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
                                             id="profile-phone"
                                             ref={field.ref}
                                             country={profile.phoneCountry ?? ""}
+                                            autoComplete="tel"
                                             value={field.value}
                                             onChange={field.onChange}
                                             onBlur={field.onBlur}
@@ -160,7 +161,7 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
 
     return (
         <div className="flex flex-wrap items-center gap-4">
-            <UserAvatar user={user} className="size-16" />
+            <UserAvatar user={user} alt={user.name} className="size-16" />
             <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap gap-2">
                     <input

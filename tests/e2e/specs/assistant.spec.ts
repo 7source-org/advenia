@@ -465,7 +465,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
             const log = popup.getByRole("log");
             await administrator.context.setOffline(true);
             await send("Who opens on Sabbath?");
-            await expect(page.getByText("Couldn't reach Daniel. Try again in a moment.").first()).toBeVisible();
+            await expect(page.getByText("Couldn’t reach Daniel. Try again in a moment.").first()).toBeVisible();
             await expect(composer).toHaveValue("Who opens on Sabbath?");
             await expect(log.getByText("Who opens on Sabbath?")).toHaveCount(0);
             await administrator.context.setOffline(false);
@@ -2661,7 +2661,7 @@ test.describe("Private WhatsApp", () => {
 
             await test.step("an administrator registers, restricts and later disables a group in the Church's assistant settings", async () => {
                 await page.goto(`/${church.slug}/assistant`);
-                await page.getByRole("button", { name: "Find the number's groups" }).click();
+                await page.getByRole("button", { name: "Find the number’s groups" }).click();
                 await page.getByRole("button", { name: "Register " + name }).click();
                 await expectWrapped(page.getByRole("list", { name: "Registered groups" }).getByRole("listitem"), name);
                 expect((await api.post(groups, { data: { providerId: sound } })).status()).toBe(409);

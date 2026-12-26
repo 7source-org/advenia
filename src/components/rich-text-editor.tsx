@@ -215,6 +215,7 @@ function LinkButton({ editor, active, disabled }: { editor: Editor; active: bool
     const [open, setOpen] = useState(false);
     const [href, setHref] = useState("");
     const inputId = useId();
+    const inputRef = useRef<HTMLInputElement>(null);
 
     function openDialog() {
         setHref((editor.getAttributes("link").href as string | undefined) ?? "");
@@ -245,7 +246,7 @@ function LinkButton({ editor, active, disabled }: { editor: Editor; active: bool
                 <LinkIcon />
             </Button>
             <Dialog open={open} onOpenChange={setOpen}>
-                <DialogContent className="sm:max-w-md">
+                <DialogContent className="sm:max-w-md" initialFocus={inputRef}>
                     <form method="post" onSubmit={save} className="flex flex-col gap-4">
                         <DialogHeader>
                             <DialogTitle>{t("linkTitle")}</DialogTitle>
@@ -254,11 +255,13 @@ function LinkButton({ editor, active, disabled }: { editor: Editor; active: bool
                         <Field>
                             <FieldLabel htmlFor={inputId}>{t("linkAddress")}</FieldLabel>
                             <Input
+                                ref={inputRef}
                                 id={inputId}
                                 value={href}
                                 onChange={(event) => setHref(event.target.value)}
-                                placeholder="https://"
-                                autoFocus
+                                inputMode="url"
+                                spellCheck={false}
+                                placeholder={t("linkPlaceholder")}
                             />
                         </Field>
                         <DialogFooter>

@@ -48,7 +48,7 @@ test("a password link opened where its own login is signed in shows the form and
     const page = await context.newPage();
     await page.goto((await waitForEmail(user.email, { subject: /Reset your/ })).link!);
     await expect(page).toHaveURL(/\/reset-password\?token=/);
-    await expect(page.getByText(`You're signed in as ${user.email}.`)).toBeVisible();
+    await expect(page.getByText(`You’re signed in as ${user.email}.`)).toBeVisible();
     await expectAccessible(page);
     await page.getByLabel("New password").fill("brand-new-password");
     await page.getByLabel("Confirm password").fill("brand-new-password");
@@ -70,14 +70,14 @@ test("a password link opened where another login is signed in changes only the l
     const { link } = await waitForEmail(owner.user.email, { subject: /Reset your/ });
     const page = await other.context.newPage();
     await page.goto(link!);
-    await expect(page.getByText(`You're signed in as ${other.user.email}.`)).toBeVisible();
+    await expect(page.getByText(`You’re signed in as ${other.user.email}.`)).toBeVisible();
     // The token alone does not say whose password it changes
     await expect(page.getByText(owner.user.email)).toHaveCount(0);
     await page.getByLabel("New password").fill("brand-new-password");
     await page.getByLabel("Confirm password").fill("brand-new-password");
     await page.getByRole("button", { name: "Save password" }).click();
 
-    await expect(page.getByText(`Password saved. You're still signed in as ${other.user.email}.`)).toBeVisible();
+    await expect(page.getByText(`Password saved. You’re still signed in as ${other.user.email}.`)).toBeVisible();
     await expect(page).toHaveURL("/");
     expect((await other.context.request.get("/api/v1/me")).status()).toBe(200);
     expect((await owner.context.request.get("/api/v1/me")).status()).toBe(401);
@@ -152,7 +152,7 @@ test("an invited user sets a password from the e-mail and signs in", async ({ pa
     await invitee.getByLabel("Password").fill("invited-password");
     await invitee.getByRole("button", { name: "Sign in" }).click();
     // Invited from the Users screen, they belong to no Church yet
-    await expect(invitee.getByRole("heading", { name: "You're not in a Church yet" })).toBeVisible();
+    await expect(invitee.getByRole("heading", { name: "You’re not in a Church yet" })).toBeVisible();
 });
 
 test("a deactivated user is signed out and can't sign in until reactivated", async ({ page, browser, baseURL }) => {

@@ -508,7 +508,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await publishAssignments(administrator.context.request, church, personId, ["2030-03-14", "2030-03-15"]);
             const page = await member.context.newPage();
             await page.goto("/settings");
-            const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can't serve", { exact: true }) });
+            const card = page.locator("[data-slot=card]").filter({ has: page.getByText("When I can’t serve", { exact: true }) });
             await card.getByRole("button", { name: "Add" }).click();
             await page.getByRole("dialog").getByLabel("First day").fill("2030-03-14");
             await page.getByRole("dialog").getByLabel("Last day (optional)").fill("2030-03-15");

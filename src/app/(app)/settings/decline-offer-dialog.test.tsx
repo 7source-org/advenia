@@ -114,7 +114,7 @@ describe("declining the chosen ones", () => {
         const user = await open();
         await press(user, "Decline 5");
 
-        expect(await screen.findByRole("alert")).toHaveTextContent("2 Assignments couldn't be declined");
+        expect(await screen.findByRole("alert")).toHaveTextContent("2 Assignments couldn’t be declined");
         expect(screen.getAllByRole("checkbox")).toHaveLength(2);
         const worship = screen.getByRole("checkbox", { name: /Worship/ });
         expect(worship).toBeChecked();

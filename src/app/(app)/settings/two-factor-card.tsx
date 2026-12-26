@@ -158,7 +158,6 @@ function PasswordStep({ purpose, onAccepted }: StepProps<{ totpURI?: string; bac
                             id="two-factor-password"
                             type="password"
                             autoComplete="current-password"
-                            autoFocus
                             aria-invalid={fieldState.invalid}
                         />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}

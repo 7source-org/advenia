@@ -609,7 +609,7 @@ test("a manager previews a Ministry month, refreshes a stale selection and publi
         const dialog = page.getByRole("dialog");
         await expect(dialog.getByText("Ready to publish (3)")).toBeVisible();
         await expect(dialog.getByText("Blocked Drafts (1)")).toBeVisible();
-        await expect(dialog.getByText("A Church administrator needs to resolve the Service's hours first.")).toBeVisible();
+        await expect(dialog.getByText("A Church administrator needs to resolve the Service’s hours first.")).toBeVisible();
 
         // Change one selected Draft while the dialog is open -> stale selection is rejected and refreshed.
         expect(

@@ -1,4 +1,4 @@
-import type { Combobox } from "@base-ui/react";
+import type { Combobox } from "@base-ui/react/combobox";
 import { useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/action";
 

@@ -86,7 +86,7 @@ export function ForgotPasswordForm() {
                         label={t("email")}
                         type="email"
                         autoComplete="username"
-                        // Back from "Use another email", whose button is gone
+                        // eslint-disable-next-line advenia/no-autofocus -- back from "Use another email", whose button is gone
                         autoFocus={form.formState.isSubmitted}
                     />
                     <ActionFailure failure={failureOf(form)} />

@@ -22,7 +22,7 @@ test.describe("Church lifecycle (UI)", () => {
 
         expect((await memberPage.goto(`/${church.slug}`))?.status()).toBe(404);
         await memberPage.goto("/");
-        await expect(memberPage.getByRole("heading", { name: "You're not in a Church yet", level: 1 })).toBeVisible();
+        await expect(memberPage.getByRole("heading", { name: "You’re not in a Church yet", level: 1 })).toBeVisible();
 
         await row.getByRole("button", { name: `Actions for ${church.name}` }).click();
         await page.getByRole("menuitem", { name: "Reactivate" }).click();

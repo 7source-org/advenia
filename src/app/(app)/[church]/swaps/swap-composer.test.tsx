@@ -33,10 +33,10 @@ const optionsOf = (assignmentId: string): ComposerOptions => ({
 });
 
 const SOURCE_GONE = "The Assignment you chose can no longer be swapped or handed over.";
-const TARGET_GONE = "The colleague's Assignment you chose is not available for a Swap with yours.";
+const TARGET_GONE = "The colleague’s Assignment you chose is not available for a Swap with yours.";
 const NOTHING_TO_OFFER = "You have no Assignment that can be swapped or handed over now.";
 
-const SWAP_STEP = "3. Choose a colleague's Assignment";
+const SWAP_STEP = "3. Choose a colleague’s Assignment";
 const NO_SWAP = "Nobody in this Ministry has an Assignment you can swap for this one.";
 
 const composer = (initial: Partial<ComposerData>) => (
@@ -184,7 +184,7 @@ it("says in place that the options could not be read, never that there is nobody
     const step = screen.getByRole("group", { name: SWAP_STEP });
     expect(await within(step).findByRole("alert")).toHaveTextContent("No connection. Try again.");
     expect(screen.queryByText(NO_SWAP)).not.toBeInTheDocument();
-    expect(screen.queryByText("Loading eligible options...")).not.toBeInTheDocument();
+    expect(screen.queryByText("Loading eligible options…")).not.toBeInTheDocument();
 
     await user.click(within(step).getByRole("button", { name: "Try again" }));
     expect(await within(step).findByRole("button", { name: /Bob/ })).toBeInTheDocument();

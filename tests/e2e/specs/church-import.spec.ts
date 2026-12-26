@@ -116,7 +116,7 @@ test("the Instance administrator imports a Church, which arrives deactivated wit
 
     // The password, then the address, are corrected without sending the file again
     await dialog.getByRole("button", { name: "Import Church" }).click();
-    await expect(dialog.getByText("This password doesn't open the file")).toBeVisible();
+    await expect(dialog.getByText("This password doesn’t open the file")).toBeVisible();
     await password.fill(PASSWORD);
     await dialog.getByRole("button", { name: "Import Church" }).click();
     await expect(dialog.getByText(`The address /${church.slug} of ${church.name} is already in use`)).toBeVisible();

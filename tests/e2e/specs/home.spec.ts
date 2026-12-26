@@ -668,7 +668,7 @@ test.describe("Church administrator attention queue and API parity", () => {
         const attentionSection = adminPage.getByRole("region", { name: "Church attention" });
         await expect(attentionSection).toBeVisible();
         // Row 1: Privacy setup card linking to /<church>/privacy-notice
-        await expect(attentionSection).toContainText("Set up your church's privacy");
+        await expect(attentionSection).toContainText("Set up your church’s privacy");
         await expect(attentionSection.getByRole("link", { name: "Review the notice" })).toHaveAttribute(
             "href",
             `/${church.slug}/privacy-notice`,

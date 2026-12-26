@@ -11,6 +11,7 @@ import nextConfig from "eslint-config-next";
 import prettier from "eslint-config-prettier";
 import globals from "globals";
 import { authErrorThroughHelper } from "./eslint/auth-error-through-helper.mjs";
+import { noAutofocus } from "./eslint/no-autofocus.mjs";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
 import { refreshWithReason } from "./eslint/refresh-with-reason.mjs";
@@ -56,6 +57,12 @@ const swrImport = {
     message: "Read through usePrivateRead (src/hooks/use-private-read.tsx), which keeps each person's and each Church's data apart.",
 };
 
+// Every Base UI primitive has its own subpath: importing from the package root pulls the barrel
+const baseUiRootImport = {
+    name: "@base-ui/react",
+    message: "Import from a component subpath (e.g. @base-ui/react/combobox) instead of the package root.",
+};
+
 // Text in the attributes people see or hear; react/jsx-no-literals reads only what is between the tags. An address to
 // follow as an example ("https://") is not text.
 const TEXT_ATTRIBUTES = "/^(aria-(label|description|roledescription|valuetext|placeholder)|title|alt|placeholder)$/";
@@ -91,6 +98,7 @@ const noDirectRoleChecks = [
 const advenia = {
     rules: {
         "auth-error-through-helper": authErrorThroughHelper,
+        "no-autofocus": noAutofocus,
         "no-query-in-loop": noQueryInLoop,
         "no-transition-all": noTransitionAll,
         "refresh-with-reason": refreshWithReason,
@@ -317,17 +325,23 @@ const config = [
     {
         files: ["src/**/*.{ts,tsx}"],
         ignores: ["src/hooks/use-server-action.ts", "src/app/**", "src/components/**", "src/features/**"],
-        rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck], patterns: [swrImport] }] },
+        rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck, baseUiRootImport], patterns: [swrImport] }] },
     },
     {
         files: ["src/hooks/use-private-read.tsx", "src/hooks/use-private-pages.ts"],
-        rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck] }] },
+        rules: { "no-restricted-imports": ["error", { paths: [unstableUpdateCheck, baseUiRootImport] }] },
     },
     {
         // what moves is named, in the shared UI primitives too (.claude/rules/ui.md)
         files: ["src/**/*.{ts,tsx}"],
         plugins: { advenia },
         rules: { "advenia/no-transition-all": "error" },
+    },
+    {
+        // autoFocus pulls focus away from where the reader expects it; uses that stay carry a written reason
+        files: ["src/**/*.tsx"],
+        plugins: { advenia },
+        rules: { "advenia/no-autofocus": "error" },
     },
     {
         // the cells of a table, and the focus on their buttons, outlive a render (.claude/rules/ui.md)
@@ -350,6 +364,7 @@ const config = [
                             message: "API-first: call a service in src/features/<feature>/service.ts instead.",
                         },
                         unstableUpdateCheck,
+                        baseUiRootImport,
                     ],
                     patterns: [swrImport],
                 },
@@ -363,6 +378,7 @@ const config = [
             "no-restricted-imports": [
                 "error",
                 {
+                    paths: [baseUiRootImport],
                     patterns: [
                         swrImport,
                         {

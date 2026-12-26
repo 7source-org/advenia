@@ -5,7 +5,7 @@ test.use({ storageState: { cookies: [], origins: [] } });
 
 /** A token that opens nothing on each page opened by one, with the page's `h1` */
 const unavailable = {
-    "/invitation/no-such-token": "This invitation link isn't valid",
+    "/invitation/no-such-token": "This invitation link isn’t valid",
     "/reset-password?token=no-such-token&error=INVALID_TOKEN": "Choose a new password",
     "/consent/no-such-token": "Your consent",
     "/consent-management/no-such-token": "Manage consent",

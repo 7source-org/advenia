@@ -14,9 +14,10 @@ type PhoneInputProps = Omit<React.ComponentProps<"input">, "value" | "onChange" 
  * A phone number of any country, starting at `country`'s prefix: typed national for that country, or international
  * with its own `+`. Once a valid number is typed it is shown as it reads (national for `country`, international
  * otherwise); the value stays the text typed, normalised to E.164 by the service.
- * The browser offers the reader's own number, so a field about someone else passes `autoComplete="off"`.
+ * Defaults to `autoComplete="off"` so the browser does not offer the reader's own number for someone else; pass
+ * `autoComplete="tel"` on the person's own profile.
  */
-export function PhoneInput({ value, onChange, onBlur, country, autoComplete = "tel", ...props }: PhoneInputProps) {
+export function PhoneInput({ value, onChange, onBlur, country, autoComplete = "off", ...props }: PhoneInputProps) {
     const international = value.trim().startsWith("+");
     const prefix = callingCodeOf(country);
 

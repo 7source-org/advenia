@@ -1,6 +1,6 @@
 "use client";
 
-import { ImageIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, ImageIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, type PointerEvent, type Ref, useEffect, useRef, useState } from "react";
 import { sendUpload } from "@/components/file-upload";
@@ -76,7 +76,8 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
     const t = useTranslations("PhotoField");
     const tErrors = useTranslations("Errors.codes");
     const input = useRef<HTMLInputElement>(null);
-    const drag = useRef<{ pointer: number; x: number; y: number } | null>(null);
+    const imgRef = useRef<HTMLImageElement>(null);
+    const drag = useRef<{ pointer: number; lastX: number; lastY: number; x: number; y: number } | null>(null);
     const [crop, setCrop] = useState<Crop | null>(null);
     const [uploading, setUploading] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
@@ -120,15 +121,24 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
     const move = (dx: number, dy: number) => setCrop((now) => now && clamp({ ...now, x: now.x + dx, y: now.y + dy }));
 
     function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+        if (!crop) return;
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { pointer: event.pointerId, x: event.clientX, y: event.clientY };
+        drag.current = { pointer: event.pointerId, lastX: event.clientX, lastY: event.clientY, x: crop.x, y: crop.y };
     }
 
     function onPointerMove(event: PointerEvent<HTMLDivElement>) {
         const from = drag.current;
+        if (!from || from.pointer !== event.pointerId || !crop) return;
+        const next = clamp({ ...crop, x: from.x + (event.clientX - from.lastX), y: from.y + (event.clientY - from.lastY) });
+        drag.current = { pointer: from.pointer, lastX: event.clientX, lastY: event.clientY, x: next.x, y: next.y };
+        if (imgRef.current) imgRef.current.style.transform = `translate(${next.x}px, ${next.y}px)`;
+    }
+
+    function finishDrag(event: PointerEvent<HTMLDivElement>) {
+        const from = drag.current;
         if (!from || from.pointer !== event.pointerId) return;
-        drag.current = { ...from, x: event.clientX, y: event.clientY };
-        move(event.clientX - from.x, event.clientY - from.y);
+        drag.current = null;
+        setCrop((now) => now && clamp({ ...now, x: from.x, y: from.y }));
     }
 
     function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
@@ -170,25 +180,25 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
                 <div className="flex flex-col items-start gap-3">
                     <div
                         tabIndex={0}
-                        role="img"
+                        role="group"
                         aria-label={t("frame")}
                         aria-describedby={`${id}-frame-hint`}
                         className="relative cursor-move touch-none overflow-hidden rounded-lg bg-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
                         style={{ width: FRAME, height: FRAME }}
                         onPointerDown={onPointerDown}
                         onPointerMove={onPointerMove}
-                        onPointerUp={() => (drag.current = null)}
-                        onPointerCancel={() => (drag.current = null)}
+                        onPointerUp={finishDrag}
+                        onPointerCancel={finishDrag}
                         onKeyDown={onKeyDown}>
                         {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL, positioned by hand */}
                         <img
+                            ref={imgRef}
                             src={crop.source}
                             alt=""
                             draggable={false}
-                            className="pointer-events-none absolute max-w-none select-none"
+                            className="pointer-events-none absolute top-0 left-0 max-w-none select-none"
                             style={{
-                                left: crop.x,
-                                top: crop.y,
+                                transform: `translate(${crop.x}px, ${crop.y}px)`,
                                 width: crop.image.naturalWidth * scale,
                                 height: crop.image.naturalHeight * scale,
                             }}
@@ -199,6 +209,20 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
                     <p id={`${id}-frame-hint`} className="text-sm text-muted-foreground">
                         {t("frameHint")}
                     </p>
+                    <div className="flex items-center gap-1">
+                        <Button type="button" variant="outline" size="icon-sm" aria-label={t("moveLeft")} onClick={() => move(-STEP, 0)}>
+                            <ArrowLeftIcon />
+                        </Button>
+                        <Button type="button" variant="outline" size="icon-sm" aria-label={t("moveUp")} onClick={() => move(0, -STEP)}>
+                            <ArrowUpIcon />
+                        </Button>
+                        <Button type="button" variant="outline" size="icon-sm" aria-label={t("moveDown")} onClick={() => move(0, STEP)}>
+                            <ArrowDownIcon />
+                        </Button>
+                        <Button type="button" variant="outline" size="icon-sm" aria-label={t("moveRight")} onClick={() => move(STEP, 0)}>
+                            <ArrowRightIcon />
+                        </Button>
+                    </div>
                     <div className="flex items-center gap-2">
                         <MinusIcon aria-hidden className="size-4 text-muted-foreground" />
                         <input
@@ -224,7 +248,7 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
                 </div>
             ) : (
                 <div className="flex flex-wrap items-center gap-3">
-                    <UserAvatar user={{ name: name || "?", image: shown }} className="size-14 text-lg" />
+                    <UserAvatar user={{ name: name || "?", image: shown }} alt={name || undefined} className="size-14 text-lg" />
                     <Button
                         ref={chooseRef}
                         type="button"

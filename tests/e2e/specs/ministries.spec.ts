@@ -50,7 +50,7 @@ test("a Church administrator creates Ministries, listed as cards in alphabetical
     await expect(dialog.getByRole("radio", { name: "People" })).toBeChecked();
     await expect(dialog.getByRole("radio", { name: "Red" })).toBeChecked();
     await dialog.getByRole("button", { name: "Create Ministry" }).click();
-    await expect(dialog.getByText("Enter the Ministry's name")).toBeVisible();
+    await expect(dialog.getByText("Enter the Ministry’s name")).toBeVisible();
     await dialog.getByLabel("Name").fill("Music");
     await dialog.getByLabel("Description (optional)").fill("Sabbath worship");
     await dialog.getByRole("radio", { name: "Music" }).check();
@@ -205,7 +205,7 @@ test.describe("Catalogue of default Ministries", () => {
         await dialog.getByLabel("Name", { exact: true }).fill(`Catálogo ${id}`);
         await dialog.getByRole("combobox", { name: "Country" }).fill("Kenya");
         await page.getByRole("option", { name: "Kenya" }).click();
-        await dialog.getByLabel("Administrator's e-mail").fill(`catalog-${id}@example.com`);
+        await dialog.getByLabel("Administrator’s e-mail").fill(`catalog-${id}@example.com`);
         await dialog.getByRole("button", { name: "Create Church" }).click();
         await expect(page.getByText(`Church Catálogo ${id} created`)).toBeVisible();
 
@@ -742,7 +742,7 @@ test.describe("Who serves in a Ministry", () => {
         await removeFromMusic.click();
         await question.getByRole("button", { name: "Remove person" }).click();
         await expect(page.getByText(`Carla ${suffix} no longer serves in Music`)).toBeVisible();
-        await expect(person.getByText("Doesn't serve in any Ministry yet.")).toBeVisible();
+        await expect(person.getByText("Doesn’t serve in any Ministry yet.")).toBeVisible();
         await person.getByRole("combobox", { name: "Add to a Ministry" }).click();
         await page.getByRole("option", { name: "Sound" }).click();
         await expect(page.getByText(`Carla ${suffix} now serves in Sound`)).toBeVisible();

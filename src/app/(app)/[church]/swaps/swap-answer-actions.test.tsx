@@ -62,13 +62,13 @@ it("accepts without asking, and ignores more clicks until the page of the answer
     renderWithIntl(actions());
     await userEvent.dblClick(button("Accept swap"));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
-    await userEvent.click(button("Accepting..."));
+    await userEvent.click(button("Accepting…"));
     await userEvent.click(button("Refuse"));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
 
     // The action's result comes before the page it brings back, where these buttons are gone
     await act(async () => answered(done));
-    await userEvent.click(button("Accepting..."));
+    await userEvent.click(button("Accepting…"));
     expect(acceptSwapAction).toHaveBeenCalledOnce();
 });
 

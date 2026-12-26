@@ -32,7 +32,7 @@ it("a page read again changes the numbers nobody touched here and keeps the choi
     const { rerender } = renderWithIntl(form({ minor: false, guardian: false }));
     await userEvent.click(box("My number"));
     rerender(form({ minor: true, guardian: false }));
-    expect(box("Ana's number")).toBeChecked();
+    expect(box("Ana’s number")).toBeChecked();
     expect(box("My number")).toBeChecked();
 
     chooseWhatsAppDestinationsAction.mockResolvedValue({ ok: true, data: { minor: true, guardian: true } });
@@ -46,6 +46,6 @@ it("a page read again changes the numbers nobody touched here and keeps the choi
 
     // Saved: nothing is under way any more, so the page's word is the last one
     rerender(form({ minor: false, guardian: false }));
-    expect(box("Ana's number")).not.toBeChecked();
+    expect(box("Ana’s number")).not.toBeChecked();
     expect(box("My number")).not.toBeChecked();
 });

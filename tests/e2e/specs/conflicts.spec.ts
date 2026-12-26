@@ -222,7 +222,7 @@ test("a leader reviews Conflicts in the publish previews and the month, the pers
         const page = await leader.context.newPage();
         await page.goto(`/${church.slug}/schedules/${service.id}/${sound.id}`);
         const review = page.getByRole("region", { name: "Conflicts to review (1)" });
-        await expect(review.getByText("They don't block publishing.")).toBeVisible();
+        await expect(review.getByText("They don’t block publishing.")).toBeVisible();
         await expect(review.getByText("Unavailable: Wednesday, March 20, 2030 · All day")).toBeVisible();
         const draft = await (await leader.context.request.get(path)).json();
         expect(draft).toMatchObject({ canPublish: true, conflicts: [{ person: { personId: leeId }, conflicts: [conflict] }] });

@@ -384,7 +384,7 @@ test("a stale link says what is not available and selects nothing else", async (
         // A colleague's Assignment that stopped being eligible is reported, and the person's own stays chosen
         const target = `kind=swap&targetAssignmentId=${f.bobAssign2.id}&ministryId=${f.sound.id}`;
         await alicePage.goto(`${swaps}?new=1&${target}&assignmentId=${f.aliceAssign3.id}`);
-        await expect(alicePage.getByText("The colleague's Assignment you chose is not available for a Swap with yours.")).toBeVisible();
+        await expect(alicePage.getByText("The colleague’s Assignment you chose is not available for a Swap with yours.")).toBeVisible();
         await expect(ownAssignment).toContainText("Sabbath week 3");
 
         // With nothing at all to offer, it says that too
@@ -495,7 +495,7 @@ test("the composer has an address, says what is missing and what could not be re
         // Sent without a colleague: the step says so and has the focus
         const send = page.getByRole("button", { name: "Send request" });
         await send.click();
-        const step = page.getByRole("group", { name: "3. Choose a colleague's Assignment" });
+        const step = page.getByRole("group", { name: "3. Choose a colleague’s Assignment" });
         await expect(step).toBeFocused();
         await expect(step).toHaveAccessibleDescription("Choose who you want to ask before sending.");
         // axe would also check the color of the button under the mouse
@@ -732,7 +732,7 @@ test("an answer belongs to its request, which stays open after it", async ({ req
         await page.goto(pending);
         await expect(detail.getByText(/Sabbath week 3/).first()).toBeVisible();
         await accept.click();
-        await expect(detail.getByRole("button", { name: "Accepting..." })).toBeVisible();
+        await expect(detail.getByRole("button", { name: "Accepting…" })).toBeVisible();
         await requests.getByRole("link", { name: /Sabbath week 1/ }).click();
         await expect(detail.getByText(/Sabbath week 1/).first()).toBeVisible();
         await expect(accept).toBeEnabled();

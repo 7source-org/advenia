@@ -182,7 +182,7 @@ test("an expired confirmation link explains itself; a cancelled provider says no
     const alert = page.locator("form").getByRole("alert");
     await page.goto("/sign-in?error=TOKEN_EXPIRED");
     await expect(alert).toHaveText(
-        "This confirmation link has expired. Sign in with your email and password and we'll send you a new one.",
+        "This confirmation link has expired. Sign in with your email and password and we’ll send you a new one.",
     );
     await expect(page).toHaveURL("/sign-in");
     await expect(alert).toBeVisible();

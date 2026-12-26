@@ -162,8 +162,8 @@ const dialogs: Record<string, Case> = {
         open: press("Create Church"),
         ...written("Name", "Central"),
         fill: async (user) => {
-            await write("Administrator's e-mail", "ana@example.com")(user);
-            await write("Administrator's name", "Ana")(user);
+            await write("Administrator’s e-mail", "ana@example.com")(user);
+            await write("Administrator’s name", "Ana")(user);
             await user.click(await screen.findByRole("combobox", { name: "Country" }));
             await user.click(await screen.findByRole("option", { name: "Brazil" }));
         },

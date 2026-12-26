@@ -400,17 +400,17 @@ test.describe("People (UI)", () => {
         await page.goto(`/${church.slug}/people?person=${davi.id}&tab=privacy`);
         const person = page.getByRole("dialog", { name, exact: true });
         await person.getByRole("button", { name: "Remove data" }).click();
-        const removal = page.getByRole("dialog", { name: `Remove ${name}'s data?` });
-        await expect(removal).toContainText("This can't be undone.");
+        const removal = page.getByRole("dialog", { name: `Remove ${name}’s data?` });
+        await expect(removal).toContainText("This can’t be undone.");
         await expect(removal).toContainText("past Schedules will show “Removed person”");
         await expect(removal).toContainText("The person goes too, with their photo.");
         const confirm = removal.getByRole("button", { name: "Remove for good" });
         await expect(confirm).toBeDisabled();
-        await removal.getByLabel("Type the person's name to confirm").fill("Davi");
+        await removal.getByLabel("Type the person’s name to confirm").fill("Davi");
         await expect(confirm).toBeDisabled();
-        await removal.getByLabel("Type the person's name to confirm").fill(name);
+        await removal.getByLabel("Type the person’s name to confirm").fill(name);
         await confirm.click();
-        await expect(page.getByText(`${name}'s data was removed from the Church`)).toBeVisible();
+        await expect(page.getByText(`${name}’s data was removed from the Church`)).toBeVisible();
         await expect(page).toHaveURL(`/${church.slug}/people`);
         await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0);
         expect((await api.get(`/api/v1/churches/${church.id}/persons/${davi.id}`)).status()).toBe(404);
@@ -423,7 +423,7 @@ test.describe("People (UI)", () => {
         await page.goto(`/${church.slug}/people?person=${member.user.personId}&tab=privacy`);
         const memberDialog = page.getByRole("dialog", { name: member.user.name, exact: true });
         await memberDialog.getByRole("button", { name: "Remove data" }).click();
-        const memberRemoval = page.getByRole("dialog", { name: `Remove ${member.user.name}'s data?` });
+        const memberRemoval = page.getByRole("dialog", { name: `Remove ${member.user.name}’s data?` });
         await expect(memberRemoval).toContainText("Their login and their other Churches stay.");
         await memberRemoval.getByRole("button", { name: "Deactivate instead" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Deactivate" }).click();
@@ -443,7 +443,7 @@ test.describe("People (UI)", () => {
         expect((await nameMyself.boundingBox())!.height).toBeGreaterThanOrEqual(24);
         await expectAccessible(page, { label: "the read-only banner", colorSchemes: ["light", "dark"] });
         await nameMyself.click();
-        await expect(page.getByText("You're now one of this Church's administrators")).toBeVisible();
+        await expect(page.getByText("You’re now one of this Church’s administrators")).toBeVisible();
         await expect(banner).toHaveCount(0);
         await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
         await expect(page.getByRole("button", { name: "Register person" })).toBeVisible();
@@ -930,7 +930,7 @@ test.describe("Invitations (UI)", () => {
         // Cancelling, then inviting again as Church administrator
         await person.getByRole("button", { name: "Cancel invitation" }).click();
         await page.getByRole("alertdialog").getByRole("button", { name: "Cancel invitation" }).click();
-        await expect(page.getByText(`${name}'s invitation was cancelled`)).toBeVisible();
+        await expect(page.getByText(`${name}’s invitation was cancelled`)).toBeVisible();
         await person.getByText("As Church administrator, applied when they accept").click();
         await person.getByRole("button", { name: "Invite to Advenia" }).click();
         await expect(person).toContainText("Accepting makes them a Church administrator.");
@@ -949,7 +949,7 @@ test.describe("Invitations (UI)", () => {
         await person.getByRole("button", { name: "Edit" }).click();
         const edit = page.getByRole("dialog", { name: `Edit ${name}` });
         await edit.getByLabel("E-mail").fill(`eva-${id}@example.org`);
-        await expect(edit.getByRole("alert")).toContainText(`Changing or clearing the e-mail cancels ${name}'s invitation`);
+        await expect(edit.getByRole("alert")).toContainText(`Changing or clearing the e-mail cancels ${name}’s invitation`);
         await edit.getByRole("button", { name: "Save" }).click();
         await expect(page.getByText(`${name} was saved`)).toBeVisible();
         await person.getByRole("tab", { name: "Access" }).click();

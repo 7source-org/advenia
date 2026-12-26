@@ -91,7 +91,7 @@ it("describes what each card offers with its Assignment", () => {
 it("moves the focus to the first Assignment that “Load more” brings, also when others follow", async () => {
     renderWithIntl(list(41));
     await userEvent.click(loadMore());
-    expect(screen.getByText("Loading...", { selector: "button" })).toHaveFocus();
+    expect(screen.getByText("Loading…", { selector: "button" })).toHaveFocus();
     await waiting[0]!.answer(page(21, 40), 41);
     expect(link("Week 21")).toHaveFocus();
 

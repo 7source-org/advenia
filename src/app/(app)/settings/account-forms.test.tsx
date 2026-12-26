@@ -130,7 +130,7 @@ describe("turning two-factor authentication on", () => {
         answer(200, { totpURI: "otpauth://totp/Advenia:a?secret=ABC", backupCodes: ["aaaaa-bbbbb"] });
         await sendPassword("en");
         // The key can be typed by hand meanwhile
-        expect(await screen.findByLabelText("Can't scan? Enter this key")).toHaveValue("ABC");
+        expect(await screen.findByLabelText("Can’t scan? Enter this key")).toHaveValue("ABC");
         expect(await screen.findByLabelText("QR code to set up the authenticator app")).toBeInTheDocument();
     });
 

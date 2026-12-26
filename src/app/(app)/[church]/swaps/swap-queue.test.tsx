@@ -172,7 +172,7 @@ it("shows free buttons on another request while one is being accepted", async ()
     vi.mocked(acceptSwapAction).mockReturnValueOnce(new Promise((resolve) => (answered = resolve)));
     const { rerender } = renderWithIntl(queue({ requested: true }));
     await userEvent.click(screen.getByRole("button", { name: "Accept handover" }));
-    expect(screen.getByRole("button", { name: "Accepting..." })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Accepting…" })).toBeInTheDocument();
 
     rerender(queue({ requested: true, selected: fromBob }));
     expect(screen.getByRole("button", { name: "Accept handover" })).toBeEnabled();
