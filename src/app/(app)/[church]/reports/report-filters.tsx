@@ -1,9 +1,11 @@
 "use client";
 
 import { ChevronDownIcon } from "lucide-react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
+import { useListAddress } from "@/components/layout/link-pending";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -45,7 +47,11 @@ type ReportFiltersProps = {
     ministries: ReportMinistry[];
     filters: ReportFilterValues;
     choices?: ReportChoice[];
+    /** True when the address carried an invalid filter and the page fell back to the default filters */
+    invalidAddress?: boolean;
 };
+
+const filterSignature = (values: ReportFilterValues) => JSON.stringify(values);
 
 /** A filter of several values, none meaning all: a dropdown of checkboxes. */
 function ChoiceMenu({
@@ -97,18 +103,30 @@ function ChoiceMenu({
 
 /**
  * A Report's filters, kept in the page address so a reload or a shared link shows the same Report: period presets
- * with the dates they cover (applied at once), a date range, Ministries and Guests (applied with the button, so typing
- * a date never spends the Reports budget).
+ * with the dates they cover (applied at once), a date range, Ministries and Guests (applied with the button or Enter,
+ * so typing a date never spends the Reports budget). Stays mounted across filter changes so focus stays on the button.
  */
-export function ReportFilters({ presets, ministries, filters, choices = [] }: ReportFiltersProps) {
+export function ReportFilters({ presets, ministries, filters, choices = [], invalidAddress = false }: ReportFiltersProps) {
     const t = useTranslations("Reports.filters");
     const tReports = useTranslations("Reports");
     const format = useFormatter();
-    const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
+    const { reloading, replace } = useListAddress();
     const id = useId();
+    const fromRef = useRef<HTMLInputElement>(null);
+    const toRef = useRef<HTMLInputElement>(null);
+
+    const signature = filterSignature(filters);
+    const [appliedSignature, setAppliedSignature] = useState(signature);
     const [draft, setDraft] = useState(filters);
+    const [dateErrors, setDateErrors] = useState<{ from?: string; to?: string }>({});
+
+    if (appliedSignature !== signature) {
+        setAppliedSignature(signature);
+        setDraft(filters);
+        setDateErrors({});
+    }
 
     const dateLabel = (date: string) => format.dateTime(new Date(`${date}T00:00:00Z`), "table", { timeZone: "UTC" });
 
@@ -125,11 +143,37 @@ export function ReportFilters({ presets, ministries, filters, choices = [] }: Re
             for (const value of values.choices?.[param] ?? []) next.append(param, value);
         }
         setDraft(values);
-        router.push(`${pathname}?${next}`, { scroll: false });
+        setDateErrors({});
+        replace(`${pathname}?${next}`);
+    }
+
+    function submit(event: FormEvent) {
+        event.preventDefault();
+        const errors: { from?: string; to?: string } = {};
+        if (!draft.from) errors.from = t("dateRequired");
+        if (!draft.to) errors.to = t("dateRequired");
+        if (errors.from || errors.to) {
+            setDateErrors(errors);
+            if (errors.from) fromRef.current?.focus();
+            else toRef.current?.focus();
+            return;
+        }
+        apply(draft);
     }
 
     return (
-        <div role="search" aria-label={t("period")} className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+        <form
+            method="post"
+            role="search"
+            aria-label={t("period")}
+            noValidate
+            onSubmit={submit}
+            className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+            {invalidAddress && (
+                <p role="status" className="rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+                    {t("invalidAddress")}
+                </p>
+            )}
             <fieldset className="flex flex-col gap-2">
                 <legend className="mb-2 text-sm font-medium">{t("period")}</legend>
                 <div className="flex flex-wrap gap-1.5">
@@ -156,22 +200,46 @@ export function ReportFilters({ presets, ministries, filters, choices = [] }: Re
                 <div className="flex flex-col gap-1.5">
                     <Label htmlFor={`${id}-from`}>{t("from")}</Label>
                     <Input
+                        ref={fromRef}
                         id={`${id}-from`}
                         type="date"
                         className="w-40"
                         value={draft.from}
-                        onChange={(event) => setDraft({ ...draft, from: event.target.value })}
+                        aria-invalid={Boolean(dateErrors.from) || undefined}
+                        aria-describedby={dateErrors.from ? `${id}-from-error` : undefined}
+                        onChange={(event) => {
+                            const value = event.target.value;
+                            setDraft({ ...draft, from: value });
+                            if (value && dateErrors.from) setDateErrors((current) => ({ ...current, from: undefined }));
+                        }}
                     />
+                    {dateErrors.from && (
+                        <p id={`${id}-from-error`} role="alert" className="text-xs text-destructive">
+                            {dateErrors.from}
+                        </p>
+                    )}
                 </div>
                 <div className="flex flex-col gap-1.5">
                     <Label htmlFor={`${id}-to`}>{t("to")}</Label>
                     <Input
+                        ref={toRef}
                         id={`${id}-to`}
                         type="date"
                         className="w-40"
                         value={draft.to}
-                        onChange={(event) => setDraft({ ...draft, to: event.target.value })}
+                        aria-invalid={Boolean(dateErrors.to) || undefined}
+                        aria-describedby={dateErrors.to ? `${id}-to-error` : undefined}
+                        onChange={(event) => {
+                            const value = event.target.value;
+                            setDraft({ ...draft, to: value });
+                            if (value && dateErrors.to) setDateErrors((current) => ({ ...current, to: undefined }));
+                        }}
                     />
+                    {dateErrors.to && (
+                        <p id={`${id}-to-error`} role="alert" className="text-xs text-destructive">
+                            {dateErrors.to}
+                        </p>
+                    )}
                 </div>
                 <ChoiceMenu
                     id={`${id}-ministries`}
@@ -208,10 +276,10 @@ export function ReportFilters({ presets, ministries, filters, choices = [] }: Re
                         {t("includeGuests")}
                     </Label>
                 </div>
-                <Button type="button" onClick={() => apply(draft)}>
+                <PendingButton type="submit" pending={reloading}>
                     {t("apply")}
-                </Button>
+                </PendingButton>
             </div>
-        </div>
+        </form>
     );
 }

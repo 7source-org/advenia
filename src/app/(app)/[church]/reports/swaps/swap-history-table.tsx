@@ -13,6 +13,7 @@ import {
     type SwapHistoryQuery,
     type SwapHistoryRow,
 } from "@/features/reports/schemas";
+import { ReportCardSort } from "../report-card-sort";
 
 /** A party of a request with their marks, or "Removed person" / "Awaiting consent". */
 function PartyCell({ party }: { party: ReportParty }) {
@@ -154,6 +155,16 @@ export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRo
     const instant = useInstant(timeZone);
     const withReason = rows.some((row) => "reason" in row);
     const columns = useMemo(() => columnsFor(timeZone, withReason), [timeZone, withReason]);
+    const sortOptions = [
+        { value: "requestedAt", label: t("swaps.columns.requestedAt") },
+        { value: "resolvedAt", label: t("swaps.columns.resolvedAt") },
+        { value: "serviceDate", label: t("swaps.gives") },
+        { value: "kind", label: t("swaps.columns.kind") },
+        { value: "outcome", label: t("swaps.columns.outcome") },
+        { value: "ministry", label: t("swaps.columns.ministry") },
+        { value: "requester", label: t("swaps.columns.requester") },
+        { value: "recipient", label: t("swaps.columns.recipient") },
+    ];
     return (
         <>
             <div className="hidden sm:block">
@@ -164,50 +175,56 @@ export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRo
                     sort={{ value: sort, fields: SWAP_HISTORY_SORT_FIELDS }}
                 />
             </div>
-            <ul className="flex flex-col gap-2 sm:hidden">
-                {rows.length === 0 && <li className="text-sm text-muted-foreground">{t("swaps.empty")}</li>}
-                {rows.map((row) => (
-                    <li key={row.id} className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
-                        <div className="flex items-start justify-between gap-2">
-                            <span className="font-medium">
-                                {tSwaps(`kind.${row.kind}`)} ·{" "}
-                                {row.ministry.deleted ? t("deletedMinistry", { name: row.ministry.name }) : row.ministry.name}
-                            </span>
-                            <OutcomeCell row={row} />
-                        </div>
-                        <dl className="grid gap-1.5">
-                            <div>
-                                <dt className="text-xs text-muted-foreground">{t("swaps.columns.requester")}</dt>
-                                <dd className="flex flex-col gap-0.5">
-                                    <PartyCell party={row.requester} />
-                                    <AssignmentCell assignment={row.requesterAssignment} />
-                                </dd>
+            <div className="flex flex-col gap-2 sm:hidden">
+                <ReportCardSort sort={sort} options={sortOptions} />
+                <ul className="flex flex-col gap-2">
+                    {rows.length === 0 && <li className="text-sm text-muted-foreground">{t("swaps.empty")}</li>}
+                    {rows.map((row) => (
+                        <li
+                            key={row.id}
+                            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm [content-visibility:auto]"
+                            style={{ containIntrinsicBlockSize: "auto 200px" }}>
+                            <div className="flex items-start justify-between gap-2">
+                                <span className="font-medium">
+                                    {tSwaps(`kind.${row.kind}`)} ·{" "}
+                                    {row.ministry.deleted ? t("deletedMinistry", { name: row.ministry.name }) : row.ministry.name}
+                                </span>
+                                <OutcomeCell row={row} />
                             </div>
-                            <div>
-                                <dt className="text-xs text-muted-foreground">{t("swaps.columns.recipient")}</dt>
-                                <dd className="flex flex-col gap-0.5">
-                                    <PartyCell party={row.recipient} />
-                                    <AssignmentCell assignment={row.targetAssignment} />
-                                </dd>
-                            </div>
-                            <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-                                <dt>{t("swaps.columns.requestedAt")}</dt>
-                                <dd>{instant(row.requestedAt)}</dd>
-                            </div>
-                            <div className="flex justify-between gap-2 text-xs text-muted-foreground">
-                                <dt>{t("swaps.columns.resolvedAt")}</dt>
-                                <dd>{instant(row.resolvedAt)}</dd>
-                            </div>
-                            {row.reason && (
+                            <dl className="grid gap-1.5">
                                 <div>
-                                    <dt className="text-xs text-muted-foreground">{t("swaps.columns.reason")}</dt>
-                                    <dd className="whitespace-pre-wrap">{row.reason}</dd>
+                                    <dt className="text-xs text-muted-foreground">{t("swaps.columns.requester")}</dt>
+                                    <dd className="flex flex-col gap-0.5">
+                                        <PartyCell party={row.requester} />
+                                        <AssignmentCell assignment={row.requesterAssignment} />
+                                    </dd>
                                 </div>
-                            )}
-                        </dl>
-                    </li>
-                ))}
-            </ul>
+                                <div>
+                                    <dt className="text-xs text-muted-foreground">{t("swaps.columns.recipient")}</dt>
+                                    <dd className="flex flex-col gap-0.5">
+                                        <PartyCell party={row.recipient} />
+                                        <AssignmentCell assignment={row.targetAssignment} />
+                                    </dd>
+                                </div>
+                                <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                                    <dt>{t("swaps.columns.requestedAt")}</dt>
+                                    <dd>{instant(row.requestedAt)}</dd>
+                                </div>
+                                <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                                    <dt>{t("swaps.columns.resolvedAt")}</dt>
+                                    <dd>{instant(row.resolvedAt)}</dd>
+                                </div>
+                                {row.reason && (
+                                    <div>
+                                        <dt className="text-xs text-muted-foreground">{t("swaps.columns.reason")}</dt>
+                                        <dd className="whitespace-pre-wrap">{row.reason}</dd>
+                                    </div>
+                                )}
+                            </dl>
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </>
     );
 }

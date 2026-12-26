@@ -31,13 +31,15 @@ async function WebhookPage({ params, searchParams }: WebhookPageProps) {
     const context = await currentChurch(slug);
     if (!can(context, "church:webhooks")) notFound();
 
-    const t = await getTranslations("Webhooks");
-    const endpoint = await getWebhookEndpoint(context, id).catch((error) => {
+    const query = listWebhookDeliveriesQuery.catch(listWebhookDeliveriesQuery.parse({})).parse(await searchParams);
+    const [t, endpoint, deliveries] = await Promise.all([
+        getTranslations("Webhooks"),
+        getWebhookEndpoint(context, id),
+        listWebhookDeliveries(context, id, query),
+    ]).catch((error) => {
         if (error instanceof ApiError && error.status === 404) notFound();
         throw error;
     });
-    const query = listWebhookDeliveriesQuery.catch(listWebhookDeliveriesQuery.parse({})).parse(await searchParams);
-    const deliveries = await listWebhookDeliveries(context, id, query);
 
     return (
         <>

@@ -2519,6 +2519,7 @@
         "ministryFilter": "Ministerio",
         "allStatuses": "Todos los estados",
         "allMinistries": "Todos los ministerios",
+        "apply": "Aplicar",
         "columnTime": "Cuándo",
         "columnRecipient": "Destinatario",
         "columnKind": "Tipo",
@@ -2994,7 +2995,14 @@
             "allOutcomes": "Todos los resultados",
             "someOutcomes": "{count, plural, one {# resultado} other {# resultados}}",
             "kinds": "Tipos",
-            "allKinds": "Cambios y traspasos"
+            "allKinds": "Cambios y traspasos",
+            "dateRequired": "Elija una fecha.",
+            "invalidAddress": "Algunos filtros de la dirección no eran válidos, por lo que se usaron los filtros predeterminados."
+        },
+        "sort": {
+            "label": "Ordenar por",
+            "ascending": "Orden ascendente",
+            "descending": "Orden descendente"
         },
         "download": {
             "pdf": "Descargar PDF",

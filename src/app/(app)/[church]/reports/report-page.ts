@@ -11,17 +11,21 @@ import { can } from "@/lib/auth/permissions";
 export type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * What every Report screen starts from: the period presets from today in the Church's time zone, the Ministries the
- * caller may filter by, and the address's filters, the period defaulting to this month. Not found without
- * `church:reports` (the layout checks it too, but a page renders alongside its layout).
+ * What every Report screen starts from: checks `church:reports`, computes the period presets from today in the Church's
+ * time zone, starts reading the caller's Ministries, and merges default dates into the address's filters. Returning
+ * `ministries` as a promise lets each page start its Report query in parallel.
  */
-export async function reportPage(context: ChurchContext, searchParams: SearchParams) {
+export function reportSetup(context: ChurchContext, searchParams: SearchParams) {
     if (!can(context, "church:reports")) notFound();
     const presets = reportPresets(Temporal.Now.plainDateISO(context.church.timeZone).toString());
-    const ministries = await reportMinistries(context);
     const [thisMonth] = presets;
     const params = { ...searchParams, from: searchParams.from ?? thisMonth!.from, to: searchParams.to ?? thisMonth!.to };
-    return { presets, ministries, params, defaults: { from: thisMonth!.from, to: thisMonth!.to } };
+    return {
+        presets,
+        ministries: reportMinistries(context),
+        params,
+        defaults: { from: thisMonth!.from, to: thisMonth!.to },
+    };
 }
 
 /**

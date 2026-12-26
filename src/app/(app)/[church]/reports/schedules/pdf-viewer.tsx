@@ -70,9 +70,27 @@ export function PdfViewer({ file, label, onError }: { file: Promise<Uint8Array> 
     useEffect(() => {
         const element = frame.current;
         if (!element) return;
-        const observer = new ResizeObserver(() => setWidth(element.clientWidth));
+        let settled: ReturnType<typeof setTimeout> | undefined;
+        let current = 0;
+        const observer = new ResizeObserver(() => {
+            const next = element.clientWidth;
+            if (next === 0 || next === current) return;
+            clearTimeout(settled);
+            if (current === 0) {
+                current = next;
+                setWidth(next);
+                return;
+            }
+            settled = setTimeout(() => {
+                current = next;
+                setWidth(next);
+            }, 150);
+        });
         observer.observe(element);
-        return () => observer.disconnect();
+        return () => {
+            clearTimeout(settled);
+            observer.disconnect();
+        };
     }, []);
 
     useEffect(() => {

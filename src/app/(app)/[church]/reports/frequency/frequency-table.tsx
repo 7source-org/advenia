@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
 import { Badge } from "@/components/ui/badge";
 import { FREQUENCY_SORT_FIELDS, type FrequencyFigures, type FrequencyMinistry } from "@/features/reports/schemas";
+import { ReportCardSort } from "../report-card-sort";
 
 const COUNTS = ["services", "target", "filled", "vacant", "overTarget", "confirmed", "pending", "declined"] as const;
 const RATES = ["confirmationRate", "declineRate"] as const;
@@ -91,6 +92,11 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
     const t = useTranslations("Reports");
     const tPositions = useTranslations("Positions");
     const rows = rowsOf(ministries);
+    const sortOptions = [
+        { value: "name", label: t("frequency.columns.name") },
+        ...COUNTS.map((count) => ({ value: count, label: t(`frequency.columns.${count}`) })),
+        ...RATES.map((rate) => ({ value: rate, label: t(`frequency.columns.${rate}`) })),
+    ];
     return (
         <>
             <div className="hidden sm:block">
@@ -101,44 +107,50 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
                     sort={{ value: sort, fields: FREQUENCY_SORT_FIELDS }}
                 />
             </div>
-            <ul className="flex flex-col gap-2 sm:hidden">
-                {ministries.length === 0 && <li className="text-sm text-muted-foreground">{t("empty")}</li>}
-                {ministries.map((ministry) => (
-                    <li key={ministry.id} className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm">
-                        <NameCell row={{ ...ministry, kind: "ministry", key: ministry.id, ministry }} />
-                        <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
-                            {COUNTS.map((count) => (
-                                <div key={count} className="flex justify-between gap-2">
-                                    <dt>{t(`frequency.columns.${count}`)}</dt>
-                                    <dd className="text-foreground">
-                                        <Count value={ministry[count]} />
-                                    </dd>
-                                </div>
-                            ))}
-                            {RATES.map((rate) => (
-                                <div key={rate} className="flex justify-between gap-2">
-                                    <dt>{t(`frequency.columns.${rate}`)}</dt>
-                                    <dd className="text-foreground">
-                                        <Rate value={ministry[rate]} />
-                                    </dd>
-                                </div>
-                            ))}
-                        </dl>
-                        {ministry.positions.length > 0 && (
-                            <ul className="flex flex-col gap-0.5 border-t pt-2 text-muted-foreground">
-                                {ministry.positions.map((position) => (
-                                    <li key={position.positionId} className="flex justify-between gap-2">
-                                        <span>{position.name ?? tPositions("implicit")}</span>
-                                        <span className="text-foreground tabular-nums">
-                                            {t("frequency.positionFigures", { filled: position.filled, target: position.target })}
-                                        </span>
-                                    </li>
+            <div className="flex flex-col gap-2 sm:hidden">
+                <ReportCardSort sort={sort} options={sortOptions} />
+                <ul className="flex flex-col gap-2">
+                    {ministries.length === 0 && <li className="text-sm text-muted-foreground">{t("empty")}</li>}
+                    {ministries.map((ministry) => (
+                        <li
+                            key={ministry.id}
+                            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm [content-visibility:auto]"
+                            style={{ containIntrinsicBlockSize: "auto 220px" }}>
+                            <NameCell row={{ ...ministry, kind: "ministry", key: ministry.id, ministry }} />
+                            <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
+                                {COUNTS.map((count) => (
+                                    <div key={count} className="flex justify-between gap-2">
+                                        <dt>{t(`frequency.columns.${count}`)}</dt>
+                                        <dd className="text-foreground">
+                                            <Count value={ministry[count]} />
+                                        </dd>
+                                    </div>
                                 ))}
-                            </ul>
-                        )}
-                    </li>
-                ))}
-            </ul>
+                                {RATES.map((rate) => (
+                                    <div key={rate} className="flex justify-between gap-2">
+                                        <dt>{t(`frequency.columns.${rate}`)}</dt>
+                                        <dd className="text-foreground">
+                                            <Rate value={ministry[rate]} />
+                                        </dd>
+                                    </div>
+                                ))}
+                            </dl>
+                            {ministry.positions.length > 0 && (
+                                <ul className="flex flex-col gap-0.5 border-t pt-2 text-muted-foreground">
+                                    {ministry.positions.map((position) => (
+                                        <li key={position.positionId} className="flex justify-between gap-2">
+                                            <span>{position.name ?? tPositions("implicit")}</span>
+                                            <span className="text-foreground tabular-nums">
+                                                {t("frequency.positionFigures", { filled: position.filled, target: position.target })}
+                                            </span>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            </div>
         </>
     );
 }

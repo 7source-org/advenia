@@ -9,6 +9,7 @@ type SwapHistoryFiltersProps = {
     presets: { key: ReportPreset; from: string; to: string }[];
     ministries: ReportMinistry[];
     filters: ReportFilterValues;
+    invalidAddress?: boolean;
 };
 
 /** The Report filters, plus the Swap history's outcome and kind. */

@@ -83,21 +83,34 @@ test("an administrator resends a not-notified Assignment after fixing the e-mail
         await expect(row).toContainText(ministry.name);
         await expect(row).toContainText(/Sent|Sending/);
 
+        const apply = page.getByRole("button", { name: "Apply" });
         await page.getByRole("combobox", { name: "Status" }).click();
         await page.getByRole("option", { name: "Failed" }).click();
+        await apply.click();
         await expect(page).toHaveURL(/status=failed/);
         await expect(page.getByText("Nothing was sent in this period.")).toBeVisible();
         await page.getByRole("combobox", { name: "Status" }).click();
         await page.getByRole("option", { name: "Every status" }).click();
+        await apply.click();
         await expect(page).not.toHaveURL(/status=/);
-        await page.getByLabel("From", { exact: true }).fill("2099-01-01");
+
+        // Typing a date digit by digit sends nothing until Apply; Apply adds one address and Back restores the field
+        const from = page.getByLabel("From", { exact: true });
+        await from.focus();
+        await from.pressSequentially("01012099");
+        await expect(from).toHaveValue("2099-01-01");
+        await expect(page).not.toHaveURL(/from=/);
+        await apply.click();
         await expect(page).toHaveURL(/from=2099-01-01/);
         await expect(page.getByText("Nothing was sent in this period.")).toBeVisible();
-        await page.getByLabel("From", { exact: true }).fill("");
+        await page.goBack();
         await expect(page).not.toHaveURL(/from=/);
+        await expect(from).toHaveValue("");
         await expect(page.getByRole("row").filter({ hasText: email })).toHaveCount(1);
+
         await page.getByRole("combobox", { name: "Ministry" }).click();
         await page.getByRole("option", { name: ministry.name }).click();
+        await apply.click();
         await expect(page).toHaveURL(new RegExp(`ministryId=${ministry.id}`));
         await expect(page.getByRole("row").filter({ hasText: email })).toHaveCount(1);
 

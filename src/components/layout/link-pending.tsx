@@ -44,6 +44,9 @@ export function useListAddress() {
     const pathname = usePathname();
     return {
         reloading: navigation?.pendingHref?.split(/[?#]/)[0] === pathname,
+        push: navigation
+            ? (href: string) => navigation.open(href, { scroll: false })
+            : (href: string) => router.push(href, { scroll: false }),
         replace: navigation?.replace ?? ((href: string) => router.replace(href, { scroll: false })),
     };
 }

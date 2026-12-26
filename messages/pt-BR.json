@@ -2519,6 +2519,7 @@
         "ministryFilter": "Ministério",
         "allStatuses": "Todas as situações",
         "allMinistries": "Todos os ministérios",
+        "apply": "Aplicar",
         "columnTime": "Quando",
         "columnRecipient": "Destinatário",
         "columnKind": "Tipo",
@@ -2994,7 +2995,14 @@
             "allOutcomes": "Todos os desfechos",
             "someOutcomes": "{count, plural, one {# desfecho} other {# desfechos}}",
             "kinds": "Tipos",
-            "allKinds": "Trocas e repasses"
+            "allKinds": "Trocas e repasses",
+            "dateRequired": "Escolha uma data.",
+            "invalidAddress": "Alguns filtros do endereço eram inválidos, por isso os filtros padrão foram usados."
+        },
+        "sort": {
+            "label": "Ordenar por",
+            "ascending": "Ordem crescente",
+            "descending": "Ordem decrescente"
         },
         "download": {
             "pdf": "Baixar PDF",

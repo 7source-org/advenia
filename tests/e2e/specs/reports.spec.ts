@@ -160,9 +160,43 @@ test("an administrator opens Participation per Person, filters, sorts and downlo
         }
         expect(pdf.pages[0]).not.toContain("Bongani Dlamini");
 
-        // A period too long is explained in place
+        // A period too long is explained in place with a Try again button
         await page.goto(`/${church.slug}/reports/participation?from=2028-01-01&to=2029-01-01`);
         await expect(page.getByRole("main").getByRole("alert")).toHaveText("A Report covers at most one year: shorten the period");
+        await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
+
+        // An invalid filter in the address returns to the default and says so
+        await page.goto(`/${church.slug}/reports/participation?from=not-a-date&to=2028-11-30`);
+        await expect(page.getByText("Some filters in the address were invalid, so the default filters were used.")).toBeVisible();
+
+        // Clearing a date explains what is missing and keeps Ministries and Guests; Enter applies; focus stays on Apply
+        await page.goto(`/${church.slug}/reports/participation?${november}`);
+        await page.getByRole("button", { name: /Ministries/ }).click();
+        await page.getByRole("menuitemcheckbox", { name: sound.name }).click();
+        await page.keyboard.press("Escape");
+        await page.getByRole("checkbox", { name: "Include Guests" }).click();
+        const from = page.getByLabel("From", { exact: true });
+        await from.fill("");
+        const apply = page.getByRole("button", { name: "Show Report" });
+        await apply.click();
+        await expect(from).toHaveAttribute("aria-invalid", "true");
+        await expect(from).toBeFocused();
+        await expect(page.getByText("Choose a date.")).toBeVisible();
+        await expect(page.getByRole("button", { name: /Ministries/ })).toContainText(sound.name);
+        await expect(page.getByRole("checkbox", { name: "Include Guests" })).not.toBeChecked();
+        await from.fill("2028-11-02");
+        await from.press("Enter");
+        await expect(page).toHaveURL(/from=2028-11-02/);
+        await expect(page).toHaveURL(new RegExp(`ministryId=${sound.id}`));
+        await apply.click();
+        await expect(apply).toBeFocused();
+
+        // On a phone, the cards can be sorted
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`/${church.slug}/reports/participation?${november}`);
+        await page.getByRole("button", { name: "Sort descending" }).click();
+        await expect(page).toHaveURL(/sort=name%3Adesc/);
+        await page.setViewportSize({ width: 1280, height: 720 });
 
         // A Music leader sees Music only
         const leaderId = await linkToChurch(api, church, leader);

@@ -5,7 +5,8 @@ import { schedulesQuery } from "@/features/reports/schemas";
 import { currentChurch } from "../../current-church";
 import { ReportFilters } from "../report-filters";
 import { ReportHeader } from "../report-header";
-import { type SearchParams, reportPage, reportPath } from "../report-page";
+import { type SearchParams, reportPath, reportSetup } from "../report-page";
+import { ReportRegion } from "../report-region";
 import { SchedulesPreview } from "./schedules-preview";
 
 type SchedulesReportPageProps = { params: Promise<{ church: string }>; searchParams: Promise<SearchParams> };
@@ -21,17 +22,21 @@ export async function generateMetadata(): Promise<Metadata> {
  */
 export default async function SchedulesReportPage({ params, searchParams }: SchedulesReportPageProps) {
     const context = await currentChurch((await params).church);
-    const page = await reportPage(context, await searchParams);
-    // An address that is not a valid query (a hand-edited one) shows this month's Report
-    const parsed = schedulesQuery.safeParse(page.params);
-    const query = parsed.success ? parsed.data : schedulesQuery.parse(page.defaults);
+    const t = await getTranslations("Reports");
+    const setup = reportSetup(context, await searchParams);
+    // An address that is not a valid query (a hand-edited one) shows this month's Report and says so
+    const parsed = schedulesQuery.safeParse(setup.params);
+    const query = parsed.success ? parsed.data : schedulesQuery.parse(setup.defaults);
+    const ministries = await setup.ministries;
     const path = reportPath(context, "schedules", query);
 
     return (
         <>
             <ReportHeader path={path} kind="schedules" />
-            <ReportFilters key={JSON.stringify(query)} presets={page.presets} ministries={page.ministries} filters={query} />
-            <SchedulesPreview key={path} path={path} />
+            <ReportFilters presets={setup.presets} ministries={ministries} filters={query} invalidAddress={!parsed.success} />
+            <ReportRegion label={t("kinds.schedules.title")}>
+                <SchedulesPreview key={path} path={path} />
+            </ReportRegion>
             <WelcomePhrase subject="administration" />
         </>
     );
