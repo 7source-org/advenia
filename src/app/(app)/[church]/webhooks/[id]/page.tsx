@@ -51,7 +51,9 @@ async function WebhookPage({ params, searchParams }: WebhookPageProps) {
                     <ArrowLeftIcon /> {t("back")}
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="type-title break-all">{endpoint.url}</h1>
+                    <h1 translate="no" className="type-title break-all">
+                        {endpoint.url}
+                    </h1>
                     <StatusBadge active={endpoint.active} />
                 </div>
                 {endpoint.description && <p className="text-muted-foreground">{endpoint.description}</p>}

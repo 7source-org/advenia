@@ -133,7 +133,7 @@ describe("SE-22: confirmations for powerful actions", () => {
                 emailChangeError={null}
             />,
         );
-        await user.click(screen.getByRole("button", { name: "Remove picture" }));
+        await user.click(screen.getByRole("button", { name: "Remove photo" }));
         expect(removeAvatarAction).not.toHaveBeenCalled();
 
         const dialog = await screen.findByRole("alertdialog");

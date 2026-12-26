@@ -572,7 +572,7 @@
         "changingPassword": "Trocando…",
         "passwordChanged": "Senha alterada",
         "preferencesTitle": "Exibição",
-        "avatarDescription": "PNG, JPEG ou WebP, até {max} MB.",
+        "avatarDescription": "PNG, JPEG ou WebP, até {max} MB.",
         "uploadAvatar": "Enviar foto",
         "removeAvatar": "Remover foto",
         "avatarSaved": "Foto atualizada",
@@ -1137,14 +1137,15 @@
                 "person_added": "alguém passou a servir em um ministério",
                 "person_removed": "alguém deixou de servir em um ministério (removido ou saiu)"
             }
-        }
+        },
+        "urlPlaceholder": "https://example.org/webhooks…"
     },
     "AuditLog": {
         "metaTitle": "Auditoria",
         "title": "Auditoria",
         "description": "Quem fez o quê e quando fora de qualquer igreja: acessos, logins, administradores da instalação e igrejas criadas ou com endereço alterado. O registro de cada igreja fica na própria igreja.",
         "filterLabel": "Filtrar por ação",
-        "filterPlaceholder": "Ação, ex.: user.update ou user.",
+        "filterPlaceholder": "user.update, user.…",
         "filter": "Filtrar",
         "columnDate": "Data",
         "columnUser": "Usuário",
@@ -1211,7 +1212,7 @@
         "active": "Ativa",
         "inactive": "Inativa",
         "search": "Buscar igrejas",
-        "searchPlaceholder": "Nome ou endereço",
+        "searchPlaceholder": "Central, central…",
         "searchSubmit": "Buscar",
         "noResults": "Nenhuma igreja corresponde a esta busca.",
         "emptyTitle": "Nenhuma igreja ainda",
@@ -1220,10 +1221,10 @@
         "createFirst": "Criar a primeira igreja",
         "createDescription": "Você pode mudar estas configurações depois.",
         "slugHint": "As páginas da igreja ficarão em {url}",
-        "countryPlaceholder": "Escolha o país",
+        "countryPlaceholder": "Brasil, Quênia…",
         "noCountry": "Nenhum país encontrado",
         "timeZone": "Fuso horário",
-        "timeZonePlaceholder": "Escolha o fuso horário",
+        "timeZonePlaceholder": "America/Sao Paulo…",
         "noTimeZone": "Nenhum fuso horário encontrado",
         "defaultLanguage": "Idioma padrão",
         "defaultLanguageHint": "Para quem não escolheu um idioma.",
@@ -1264,7 +1265,7 @@
             "description": "Traga uma igreja de outra instalação do Advenia com o arquivo que o administrador dela exportou.",
             "allOrNothing": "A importação é tudo ou nada: se algo falhar, nada é guardado. A igreja chega desativada: ninguém é avisado, e só você a vê até ativá-la.",
             "file": "Arquivo da exportação",
-            "fileHint": "O arquivo .advenia, com até {max} MB.",
+            "fileHint": "O arquivo .advenia, com até {max} MB.",
             "fileReady": "{name} foi enviado",
             "changeFile": "Usar outro arquivo",
             "password": "Senha da exportação",
@@ -3023,7 +3024,8 @@
             "kinds": "Tipos",
             "allKinds": "Trocas e repasses",
             "dateRequired": "Escolha uma data.",
-            "invalidAddress": "Alguns filtros do endereço eram inválidos, por isso os filtros padrão foram usados."
+            "invalidAddress": "Alguns filtros do endereço eram inválidos, por isso os filtros padrão foram usados.",
+            "label": "Filtros"
         },
         "sort": {
             "label": "Ordenar por",
@@ -3220,7 +3222,7 @@
         "generatingBody": "Pode levar alguns minutos, e você pode continuar trabalhando. Quem pediu é avisado no app e por e-mail quando ela ficar pronta.",
         "readyTitle": "A exportação está pronta",
         "readyBody": "Qualquer administrador da igreja pode baixá-la até {until}. Depois disso, o arquivo é apagado.",
-        "download": "Baixar o arquivo ({size} MB)",
+        "download": "Baixar o arquivo ({size} MB)",
         "advice": "Esta igreja continua funcionando aqui. Quando a importação for confirmada na nova instalação, peça ao administrador da instalação que a desative ou exclua, para não haver duas cópias em uso.",
         "failedTitle": "A exportação falhou",
         "expiredTitle": "Esta exportação expirou",

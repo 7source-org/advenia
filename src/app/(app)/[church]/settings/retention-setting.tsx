@@ -68,14 +68,14 @@ export function RetentionSetting({
                 control={form.control}
                 render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
-                        <FieldLabel id="retention-label">{t("retentionTitle")}</FieldLabel>
+                        <FieldLabel htmlFor="retention-months">{t("retentionTitle")}</FieldLabel>
                         <Select
                             items={items}
                             value={field.value === null ? "never" : String(field.value)}
                             onValueChange={(next) => {
                                 if (next !== null) field.onChange(retentionMonthsSchema.parse(next === "never" ? null : Number(next)));
                             }}>
-                            <SelectTrigger ref={field.ref} aria-labelledby="retention-label" aria-invalid={fieldState.invalid}>
+                            <SelectTrigger id="retention-months" ref={field.ref} aria-invalid={fieldState.invalid}>
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>

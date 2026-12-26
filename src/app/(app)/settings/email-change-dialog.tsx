@@ -94,7 +94,14 @@ function EmailChangeForm({ email, onSent }: { email: string; onSent: () => void 
                 render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid}>
                         <FieldLabel htmlFor="new-email">{t("newEmail")}</FieldLabel>
-                        <Input {...field} id="new-email" type="email" autoComplete="email" aria-invalid={fieldState.invalid} />
+                        <Input
+                            {...field}
+                            id="new-email"
+                            type="email"
+                            autoComplete="email"
+                            spellCheck={false}
+                            aria-invalid={fieldState.invalid}
+                        />
                         {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                     </Field>
                 )}

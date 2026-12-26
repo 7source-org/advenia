@@ -107,6 +107,7 @@ const columnsFor = (church: ChurchRef, canManage: boolean): DataTableColumn<Endp
                 <Link
                     href={`/${church.slug}/webhooks/${row.original.id}`}
                     prefetch={false}
+                    translate="no"
                     className="truncate font-medium underline-offset-4 hover:underline">
                     {row.original.url}
                 </Link>
@@ -121,7 +122,7 @@ const columnsFor = (church: ChurchRef, canManage: boolean): DataTableColumn<Endp
         cell: ({ row }) => (
             <div className="flex flex-wrap gap-1">
                 {row.original.events.map((type) => (
-                    <Badge key={type} variant="secondary" className="font-mono">
+                    <Badge key={type} variant="secondary" translate="no" className="font-mono">
                         {type}
                     </Badge>
                 ))}

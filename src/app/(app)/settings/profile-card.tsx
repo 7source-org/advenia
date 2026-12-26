@@ -2,19 +2,18 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useMemo, useRef, useTransition } from "react";
+import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
-import { ActionFailure, toastFailure } from "@/components/action-failure";
+import { ActionFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
-import { PhoneInput } from "@/components/phone-input";
 import { PendingButton } from "@/components/pending-button";
-import { Button } from "@/components/ui/button";
+import { PhoneInput } from "@/components/phone-input";
+import { PhotoField } from "@/components/photo-field";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { UserAvatar } from "@/components/user-avatar";
-import { AVATAR_MAX_BYTES, AVATAR_MAX_SIZE_MB, AVATAR_TYPES } from "@/features/avatars/schemas";
+import { AVATAR_MAX_SIZE_MB } from "@/features/avatars/constants";
 import { type MyProfile, type ProfileFormValues, profileFormSchema, toUpdateProfileInput } from "@/features/persons/schemas";
 import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
@@ -137,25 +136,15 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
 
 function ProfilePicture({ user }: { user: { name: string; image: string | null } }) {
     const t = useTranslations("Settings");
-    const tErrors = useTranslations("Errors.codes");
     const call = useServerAction();
-    const input = useRef<HTMLInputElement>(null);
-    const [pending, startTransition] = useTransition();
     const confirmRemove = useConfirmDialog();
 
-    function upload(file: File | undefined) {
-        if (!file) return;
-        // Quick feedback before sending — the server checks again (by content, not by the declared type)
-        if (file.size > AVATAR_MAX_BYTES) return toast.error(tErrors("FILE_TOO_LARGE"));
-        if (!(AVATAR_TYPES as readonly string[]).includes(file.type)) return toast.error(tErrors("UNSUPPORTED_FILE_TYPE"));
-
+    async function save(file: File) {
         const formData = new FormData();
         formData.set("file", file);
-        startTransition(async () => {
-            const result = await call(uploadAvatarAction, formData);
-            if (!result.ok) return void toastFailure(result);
-            toast.success(t("avatarSaved"));
-        });
+        const result = await call(uploadAvatarAction, formData);
+        if (result.ok) toast.success(t("avatarSaved"));
+        return result;
     }
 
     async function remove() {
@@ -165,37 +154,15 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
     }
 
     return (
-        <div className="flex flex-wrap items-center gap-4">
-            <UserAvatar user={user} alt={user.name} className="size-16" />
-            <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap gap-2">
-                    <input
-                        ref={input}
-                        type="file"
-                        accept={AVATAR_TYPES.join(",")}
-                        aria-label={t("uploadAvatar")}
-                        className="hidden"
-                        onChange={(event) => {
-                            upload(event.target.files?.[0]);
-                            event.target.value = ""; // choosing the same file again still triggers onChange
-                        }}
-                    />
-                    <PendingButton
-                        type="button"
-                        variant="outline"
-                        pending={pending}
-                        pendingLabel={t("saving")}
-                        onClick={() => input.current?.click()}>
-                        {t("uploadAvatar")}
-                    </PendingButton>
-                    {user.image && (
-                        <Button type="button" variant="ghost" disabled={pending} onClick={confirmRemove.show}>
-                            {t("removeAvatar")}
-                        </Button>
-                    )}
-                </div>
-                <p className="text-sm text-muted-foreground">{t("avatarDescription", { max: AVATAR_MAX_SIZE_MB })}</p>
-            </div>
+        <>
+            <PhotoField
+                id="profile-photo"
+                name={user.name}
+                current={user.image}
+                hint={t("avatarDescription", { max: AVATAR_MAX_SIZE_MB })}
+                onSave={save}
+                onRemove={confirmRemove.show}
+            />
             <ConfirmDialog
                 open={confirmRemove.open}
                 onOpenChange={confirmRemove.onOpenChange}
@@ -205,6 +172,6 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
                 destructive
                 onConfirm={remove}
             />
-        </div>
+        </>
     );
 }

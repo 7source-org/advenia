@@ -572,7 +572,7 @@
         "changingPassword": "Changing…",
         "passwordChanged": "Password changed",
         "preferencesTitle": "Display",
-        "avatarDescription": "PNG, JPEG or WebP, up to {max} MB.",
+        "avatarDescription": "PNG, JPEG or WebP, up to {max} MB.",
         "uploadAvatar": "Upload picture",
         "removeAvatar": "Remove picture",
         "avatarSaved": "Picture updated",
@@ -1137,14 +1137,15 @@
                 "person_added": "someone was added to who serves in a Ministry",
                 "person_removed": "someone stopped serving in a Ministry (removed or left it)"
             }
-        }
+        },
+        "urlPlaceholder": "https://example.org/webhooks…"
     },
     "AuditLog": {
         "metaTitle": "Audit log",
         "title": "Audit log",
         "description": "Who did what and when outside any Church: sign-ins, logins, Instance administrators and Churches created or moved. Each Church’s own log is in that Church.",
         "filterLabel": "Filter by action",
-        "filterPlaceholder": "Action, e.g. user.update or user.",
+        "filterPlaceholder": "user.update, user.…",
         "filter": "Filter",
         "columnDate": "Date",
         "columnUser": "User",
@@ -1211,7 +1212,7 @@
         "active": "Active",
         "inactive": "Inactive",
         "search": "Search Churches",
-        "searchPlaceholder": "Name or address",
+        "searchPlaceholder": "Central, central…",
         "searchSubmit": "Search",
         "noResults": "No Church matches this search.",
         "emptyTitle": "No Church yet",
@@ -1220,10 +1221,10 @@
         "createFirst": "Create the first Church",
         "createDescription": "You can change these settings later.",
         "slugHint": "The Church’s pages will live at {url}",
-        "countryPlaceholder": "Choose the country",
+        "countryPlaceholder": "Brazil, Kenya…",
         "noCountry": "No country found",
         "timeZone": "Time zone",
-        "timeZonePlaceholder": "Choose the time zone",
+        "timeZonePlaceholder": "America/Sao Paulo…",
         "noTimeZone": "No time zone found",
         "defaultLanguage": "Default language",
         "defaultLanguageHint": "For people who haven’t chosen a language.",
@@ -1264,7 +1265,7 @@
             "description": "Bring a Church from another Instance of Advenia, with the file its administrator exported there.",
             "allOrNothing": "The import is all or nothing: if anything fails, nothing is kept. The Church arrives deactivated: no one is notified, and only you see it until you activate it.",
             "file": "Export file",
-            "fileHint": "The .advenia file, up to {max} MB.",
+            "fileHint": "The .advenia file, up to {max} MB.",
             "fileReady": "{name} was uploaded",
             "changeFile": "Use another file",
             "password": "Export password",
@@ -3023,7 +3024,8 @@
             "kinds": "Kinds",
             "allKinds": "Swaps and Handovers",
             "dateRequired": "Choose a date.",
-            "invalidAddress": "Some filters in the address were invalid, so the default filters were used."
+            "invalidAddress": "Some filters in the address were invalid, so the default filters were used.",
+            "label": "Filters"
         },
         "sort": {
             "label": "Sort by",
@@ -3220,7 +3222,7 @@
         "generatingBody": "It may take a few minutes, and you can keep working. Whoever requested it is told in the app and by e-mail when it is ready.",
         "readyTitle": "The export is ready",
         "readyBody": "Any of the Church’s administrators can download it until {until}. After that the file is erased.",
-        "download": "Download the file ({size} MB)",
+        "download": "Download the file ({size} MB)",
         "advice": "This Church keeps working here. Once the import is confirmed on the new Instance, ask the Instance administrator to deactivate or delete it, so that two copies are not in use.",
         "failedTitle": "The export failed",
         "expiredTitle": "This export has expired",

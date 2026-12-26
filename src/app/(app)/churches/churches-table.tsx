@@ -131,7 +131,11 @@ const columns: DataTableColumn<ChurchRow>[] = [
     {
         accessorKey: "slug",
         header: () => <Header column="slug" />,
-        cell: ({ row }) => <span className="font-mono text-sm">{pathOf(row.original.slug)}</span>,
+        cell: ({ row }) => (
+            <span translate="no" className="font-mono text-sm">
+                {pathOf(row.original.slug)}
+            </span>
+        ),
     },
     {
         accessorKey: "createdAt",

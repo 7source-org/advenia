@@ -75,36 +75,42 @@ export function DeliveryLogFilters({ ministries, filters }: { ministries: { id: 
                     onChange={(event) => setDraft({ ...draft, to: event.target.value || undefined })}
                 />
             </div>
-            <Select
-                items={statuses}
-                value={draft.status ?? ALL}
-                onValueChange={(value) => setDraft({ ...draft, status: value && value !== ALL ? String(value) : undefined })}>
-                <SelectTrigger aria-label={t("statusFilter")} className="w-full sm:w-44">
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                    {Object.entries(statuses).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                            {label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-            <Select
-                items={ministryItems}
-                value={draft.ministryId ?? ALL}
-                onValueChange={(value) => setDraft({ ...draft, ministryId: value && value !== ALL ? String(value) : undefined })}>
-                <SelectTrigger aria-label={t("ministryFilter")} className="w-full sm:w-56">
-                    <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                    {Object.entries(ministryItems).map(([value, label]) => (
-                        <SelectItem key={value} value={value}>
-                            {label}
-                        </SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
+            <div className="flex flex-col gap-1.5">
+                <Label htmlFor="delivery-log-status">{t("statusFilter")}</Label>
+                <Select
+                    items={statuses}
+                    value={draft.status ?? ALL}
+                    onValueChange={(value) => setDraft({ ...draft, status: value && value !== ALL ? String(value) : undefined })}>
+                    <SelectTrigger id="delivery-log-status" className="w-full sm:w-44">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {Object.entries(statuses).map(([value, label]) => (
+                            <SelectItem key={value} value={value}>
+                                {label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+                <Label htmlFor="delivery-log-ministry">{t("ministryFilter")}</Label>
+                <Select
+                    items={ministryItems}
+                    value={draft.ministryId ?? ALL}
+                    onValueChange={(value) => setDraft({ ...draft, ministryId: value && value !== ALL ? String(value) : undefined })}>
+                    <SelectTrigger id="delivery-log-ministry" className="w-full sm:w-56">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {Object.entries(ministryItems).map(([value, label]) => (
+                            <SelectItem key={value} value={value}>
+                                {label}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
             <PendingButton type="submit" pending={reloading}>
                 {t("apply")}
             </PendingButton>

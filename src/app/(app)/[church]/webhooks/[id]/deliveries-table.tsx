@@ -75,7 +75,11 @@ const columnsFor = (churchId: string, endpointId: string, canManage: boolean): D
     {
         accessorKey: "eventType",
         header: () => <Header column="columnEvent" />,
-        cell: ({ row }) => <code className="text-xs">{row.original.eventType}</code>,
+        cell: ({ row }) => (
+            <code translate="no" className="text-xs">
+                {row.original.eventType}
+            </code>
+        ),
     },
     {
         accessorKey: "status",

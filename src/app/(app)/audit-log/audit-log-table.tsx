@@ -58,9 +58,11 @@ function Details({ metadata }: { metadata: AuditLogEntry["metadata"] }) {
         <details className="max-w-xs text-xs text-muted-foreground">
             <summary className="cursor-pointer truncate font-mono text-foreground hover:underline">
                 <span className="sr-only">{t("expandDetails")}: </span>
-                {compact}
+                <span translate="no">{compact}</span>
             </summary>
-            <pre className="mt-1 max-w-sm overflow-x-auto rounded bg-muted p-2 font-mono text-xs whitespace-pre-wrap break-all text-foreground">
+            <pre
+                translate="no"
+                className="mt-1 max-w-sm overflow-x-auto rounded bg-muted p-2 font-mono text-xs whitespace-pre-wrap break-all text-foreground">
                 {pretty}
             </pre>
         </details>
@@ -72,7 +74,9 @@ function Action({ entry: { action, imported } }: { entry: AuditLogEntry }) {
     const t = useTranslations("AuditLog");
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <code className="text-xs">{action}</code>
+            <code translate="no" className="text-xs">
+                {action}
+            </code>
             {imported && <Badge variant="outline">{t("imported")}</Badge>}
         </div>
     );

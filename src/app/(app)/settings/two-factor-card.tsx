@@ -202,7 +202,14 @@ function CodeStep({ totpURI, onAccepted }: StepProps<void> & { totpURI: string }
             <FieldGroup>
                 <Field>
                     <FieldLabel htmlFor="two-factor-secret">{t("manualKey")}</FieldLabel>
-                    <Input id="two-factor-secret" readOnly value={secretOf(totpURI)} className="font-mono" />
+                    <Input
+                        id="two-factor-secret"
+                        readOnly
+                        value={secretOf(totpURI)}
+                        spellCheck={false}
+                        translate="no"
+                        className="font-mono"
+                    />
                 </Field>
                 <Controller
                     name="code"
@@ -215,6 +222,7 @@ function CodeStep({ totpURI, onAccepted }: StepProps<void> & { totpURI: string }
                                 id="two-factor-code"
                                 inputMode="numeric"
                                 autoComplete="one-time-code"
+                                spellCheck={false}
                                 aria-invalid={fieldState.invalid}
                             />
                             <FieldDescription>{t("twoFactorCodeHint")}</FieldDescription>

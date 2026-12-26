@@ -81,3 +81,34 @@ it("says that the countries could not be read, and tries again by keyboard", asy
     await waitFor(() => expect(country).toHaveFocus());
     expect(read).toHaveBeenCalledTimes(2);
 });
+
+it("suggests the time zone from the server's list even when Intl.Locale cannot list time zones", async () => {
+    const OriginalLocale = Intl.Locale;
+    const LocaleWithoutZones = function (this: unknown, tag: string, options?: Intl.LocaleOptions) {
+        const instance = new OriginalLocale(tag, options);
+        return new Proxy(instance, {
+            get(target, prop, receiver) {
+                if (prop === "getTimeZones" || prop === "timeZones") return undefined;
+                const value = Reflect.get(target, prop, receiver);
+                return typeof value === "function" ? value.bind(target) : value;
+            },
+        });
+    } as unknown as typeof Intl.Locale;
+    vi.spyOn(Intl, "Locale").mockImplementation(LocaleWithoutZones);
+
+    try {
+        const user = userEvent.setup();
+        renderWithIntl(<Settings />);
+
+        await user.click(field("Country"));
+        await user.click(await screen.findByRole("option", { name: "Kenya" }));
+        expect(field("Time zone")).toHaveValue("Africa/Nairobi");
+
+        await user.clear(field("Country"));
+        await user.type(field("Country"), "Bra");
+        await user.click(await screen.findByRole("option", { name: "Brazil" }));
+        expect(field("Time zone")).toHaveValue("America/Sao Paulo");
+    } finally {
+        vi.restoreAllMocks();
+    }
+});

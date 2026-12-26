@@ -165,7 +165,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
         <form
             method="post"
             role="search"
-            aria-label={t("period")}
+            aria-label={t("label")}
             noValidate
             onSubmit={submit}
             className="flex flex-col gap-4 rounded-xl border bg-card p-4">

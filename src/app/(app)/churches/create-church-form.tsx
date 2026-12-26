@@ -115,6 +115,7 @@ export function CreateChurchForm({ detectedTimeZone, appUrl, ministryCatalog }: 
                                     id="church-administrator-email"
                                     type="email"
                                     autoComplete="off"
+                                    spellCheck={false}
                                     aria-invalid={fieldState.invalid}
                                 />
                                 {fieldState.invalid && <FieldError errors={[fieldState.error]} />}

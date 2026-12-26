@@ -189,6 +189,58 @@ test("active sessions: see where you're signed in and sign other devices out", a
     await Promise.all([context.close(), phone.close(), laptop.close()]);
 });
 
+test("changing the password removes revoked sessions from the list without a reload", async ({ browser, baseURL }) => {
+    const { context, user } = await newUserContext(browser, baseURL!);
+    const other = await signedInContext(browser, baseURL!, user);
+    const page = await context.newPage();
+
+    await page.goto("/settings");
+    const sessions = page.getByRole("list").filter({ hasText: "This device" });
+    await expect(sessions.getByRole("listitem")).toHaveCount(2);
+
+    const nextPassword = `${user.password}-next`;
+    await page.getByLabel("Current password").fill(user.password);
+    await page.getByLabel("New password", { exact: true }).fill(nextPassword);
+    await page.getByLabel("Confirm new password").fill(nextPassword);
+    await page.getByRole("button", { name: "Change password" }).click();
+
+    await expect(page.getByText("Password changed")).toBeVisible();
+    await expect(sessions.getByRole("listitem")).toHaveCount(1);
+    expect((await other.request.get("/api/v1/me")).status()).toBe(401);
+
+    await Promise.all([context.close(), other.close()]);
+});
+
+test("account data buttons do not touch each other and wrap at 390 px", async ({ browser, baseURL }) => {
+    const { context } = await newUserContext(browser, baseURL!);
+    const page = await context.newPage();
+    await page.setViewportSize({ width: 390, height: 844 });
+
+    await page.goto("/settings");
+    const links = [
+        page.getByRole("link", { name: "My Churches" }),
+        page.getByRole("link", { name: "Print my data" }),
+        page.getByRole("link", { name: "Download my data" }),
+    ];
+    const boxes = await Promise.all(links.map((link) => link.boundingBox()));
+    for (const box of boxes) {
+        expect(box).not.toBeNull();
+        expect(box!.x).toBeGreaterThanOrEqual(0);
+        expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    }
+    // Every pair is either separated horizontally or wrapped onto a different row with a vertical gap
+    for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+            const a = boxes[i]!;
+            const b = boxes[j]!;
+            const horizontalGap = Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width));
+            const verticalGap = Math.max(b.y - (a.y + a.height), a.y - (b.y + b.height));
+            expect(Math.max(horizontalGap, verticalGap)).toBeGreaterThanOrEqual(6);
+        }
+    }
+    await context.close();
+});
+
 test.describe("sessions API", () => {
     test("lists sessions and refuses API keys", async ({ request, playwright, baseURL, page }) => {
         const sessions = await (await request.get("/api/v1/me/sessions")).json();

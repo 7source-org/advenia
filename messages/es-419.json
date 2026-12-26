@@ -572,7 +572,7 @@
         "changingPassword": "Cambiando…",
         "passwordChanged": "Contraseña cambiada",
         "preferencesTitle": "Visualización",
-        "avatarDescription": "PNG, JPEG o WebP, hasta {max} MB.",
+        "avatarDescription": "PNG, JPEG o WebP, hasta {max} MB.",
         "uploadAvatar": "Subir foto",
         "removeAvatar": "Quitar foto",
         "avatarSaved": "Foto actualizada",
@@ -1137,14 +1137,15 @@
                 "person_added": "alguien pasó a servir en un ministerio",
                 "person_removed": "alguien dejó de servir en un ministerio (quitado o salió)"
             }
-        }
+        },
+        "urlPlaceholder": "https://example.org/webhooks…"
     },
     "AuditLog": {
         "metaTitle": "Auditoría",
         "title": "Auditoría",
         "description": "Quién hizo qué y cuándo fuera de cualquier iglesia: inicios de sesión, cuentas, administradores de la instalación e iglesias creadas o con dirección cambiada. El registro de cada iglesia está en la propia iglesia.",
         "filterLabel": "Filtrar por acción",
-        "filterPlaceholder": "Acción, p. ej. user.update o user.",
+        "filterPlaceholder": "user.update, user.…",
         "filter": "Filtrar",
         "columnDate": "Fecha",
         "columnUser": "Usuario",
@@ -1211,7 +1212,7 @@
         "active": "Activa",
         "inactive": "Inactiva",
         "search": "Buscar iglesias",
-        "searchPlaceholder": "Nombre o dirección",
+        "searchPlaceholder": "Central, central…",
         "searchSubmit": "Buscar",
         "noResults": "Ninguna iglesia coincide con esta búsqueda.",
         "emptyTitle": "Aún no hay iglesias",
@@ -1220,10 +1221,10 @@
         "createFirst": "Crear la primera iglesia",
         "createDescription": "Puedes cambiar esta configuración después.",
         "slugHint": "Las páginas de la iglesia estarán en {url}",
-        "countryPlaceholder": "Elige el país",
+        "countryPlaceholder": "Brasil, Kenia…",
         "noCountry": "No se encontró ningún país",
         "timeZone": "Zona horaria",
-        "timeZonePlaceholder": "Elige la zona horaria",
+        "timeZonePlaceholder": "America/Sao Paulo…",
         "noTimeZone": "No se encontró ninguna zona horaria",
         "defaultLanguage": "Idioma predeterminado",
         "defaultLanguageHint": "Para quienes no han elegido un idioma.",
@@ -1264,7 +1265,7 @@
             "description": "Trae una iglesia de otra instalación de Advenia con el archivo que su administrador exportó.",
             "allOrNothing": "La importación es todo o nada: si algo falla, no se guarda nada. La iglesia llega desactivada: no se avisa a nadie y solo tú la ves hasta que la actives.",
             "file": "Archivo de la exportación",
-            "fileHint": "El archivo .advenia, de hasta {max} MB.",
+            "fileHint": "El archivo .advenia, de hasta {max} MB.",
             "fileReady": "{name} se subió",
             "changeFile": "Usar otro archivo",
             "password": "Contraseña de la exportación",
@@ -3023,7 +3024,8 @@
             "kinds": "Tipos",
             "allKinds": "Cambios y traspasos",
             "dateRequired": "Elija una fecha.",
-            "invalidAddress": "Algunos filtros de la dirección no eran válidos, por lo que se usaron los filtros predeterminados."
+            "invalidAddress": "Algunos filtros de la dirección no eran válidos, por lo que se usaron los filtros predeterminados.",
+            "label": "Filtros"
         },
         "sort": {
             "label": "Ordenar por",
@@ -3220,7 +3222,7 @@
         "generatingBody": "Puede tardar unos minutos y puedes seguir trabajando. A quien la pidió se le avisa en la app y por correo cuando esté lista.",
         "readyTitle": "La exportación está lista",
         "readyBody": "Cualquier administrador de la iglesia puede descargarla hasta el {until}. Después se borra el archivo.",
-        "download": "Descargar el archivo ({size} MB)",
+        "download": "Descargar el archivo ({size} MB)",
         "advice": "Esta iglesia sigue funcionando aquí. Cuando se confirme la importación en la nueva instalación, pide al administrador de la instalación que la desactive o la elimine, para que no haya dos copias en uso.",
         "failedTitle": "La exportación falló",
         "expiredTitle": "Esta exportación venció",

@@ -45,8 +45,9 @@ export function CreateWebhookForm({ churchId, onCreated }: { churchId: string; o
                                 {...field}
                                 id="webhook-url"
                                 type="url"
-                                placeholder="https://"
+                                placeholder={t("urlPlaceholder")}
                                 autoComplete="off"
+                                spellCheck={false}
                                 aria-invalid={fieldState.invalid}
                             />
                             {fieldState.invalid && <FieldError errors={[fieldState.error]} />}

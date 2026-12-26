@@ -23,7 +23,11 @@ const columns: DataTableColumn<ApiKeySummary>[] = [
     {
         accessorKey: "start",
         header: () => <Header label="columnKey" />,
-        cell: ({ row }) => <code className="text-xs">{row.original.start}…</code>,
+        cell: ({ row }) => (
+            <code translate="no" className="text-xs">
+                {row.original.start}…
+            </code>
+        ),
     },
     {
         accessorKey: "access",

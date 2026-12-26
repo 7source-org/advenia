@@ -5,28 +5,30 @@ import { newUserContext } from "../setup/users";
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "base64");
 
 test("upload and remove the profile picture in settings", async ({ browser, baseURL }) => {
-    const { context, user } = await newUserContext(browser, baseURL!);
+    const { context } = await newUserContext(browser, baseURL!);
     const page = await context.newPage();
 
     await page.goto("/settings");
-    await page.getByLabel("Upload picture").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
+    await page.getByLabel("Choose photo").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
+    await expect(page.getByRole("group", { name: "Photo framing" })).toBeVisible();
+    await page.getByRole("button", { name: "Use this photo" }).click();
     await expect(page.getByText("Picture updated")).toBeVisible();
 
-    // The profile card shows the new picture, served by the authenticated API
-    const image = page.getByRole("img", { name: user.name });
+    // The app shell (user menu) shows the new picture, served by the authenticated API
+    const image = page.getByRole("button", { name: "User menu" }).locator('[data-slot="avatar-image"]');
     // The <img> only appears once the image has loaded — the first request compiles the route in `next dev`
     await expect(image).toHaveAttribute("src", /\/api\/v1\/users\/.+\/avatar\?v=\d+/, { timeout: 60_000 });
     const served = await context.request.get((await image.getAttribute("src"))!);
-    expect(served.headers()["content-type"]).toBe("image/png");
-    expect(Buffer.from(await served.body())).toEqual(PNG);
+    expect(served.headers()["content-type"]).toMatch(/^image\/(webp|png)$/);
+    expect((await served.body()).byteLength).toBeGreaterThan(0);
 
-    await page.getByRole("button", { name: "Remove picture" }).click();
+    await page.getByRole("button", { name: "Remove photo" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Remove your photo?" });
     await expect(confirm).toBeVisible();
     await confirm.getByRole("button", { name: "Remove picture" }).click();
     await expect(page.getByText("Picture removed")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Remove picture" })).toHaveCount(0);
-    await expect(image).not.toHaveAttribute("src");
+    await expect(page.getByRole("button", { name: "Remove photo" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "User menu" }).locator('[data-slot="avatar-image"]')).toHaveCount(0);
     await context.close();
 });
 
@@ -35,7 +37,7 @@ test("the file type is checked by its content, not by its name", async ({ browse
     const page = await context.newPage();
 
     await page.goto("/settings");
-    await page.getByLabel("Upload picture").setInputFiles({
+    await page.getByLabel("Choose photo").setInputFiles({
         name: "fake.png",
         mimeType: "image/png",
         buffer: Buffer.from("<svg onload=alert(1)>"),

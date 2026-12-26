@@ -6,7 +6,10 @@ export function EventLabel({ type }: { type: WebhookEventType }) {
     const t = useTranslations("Webhooks.eventTypes");
     return (
         <span>
-            <code className="text-xs">{type}</code> <span className="text-muted-foreground">{t(type)}</span>
+            <code translate="no" className="text-xs">
+                {type}
+            </code>{" "}
+            <span className="text-muted-foreground">{t(type)}</span>
         </span>
     );
 }

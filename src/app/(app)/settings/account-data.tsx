@@ -43,7 +43,7 @@ export function AccountData({ email }: { email: string }) {
                     <CardTitle>{t("dataTitle")}</CardTitle>
                     <CardDescription>{t("dataDescription")}</CardDescription>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="flex flex-wrap gap-2">
                     <Link href="/settings/churches" className={buttonVariants({ variant: "outline" })}>
                         {t("myChurches")}
                     </Link>

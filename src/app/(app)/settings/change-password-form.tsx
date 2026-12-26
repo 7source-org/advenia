@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -24,6 +25,7 @@ const fields = [
 // Credentials are Better Auth's own API (/api/auth/*): the form calls it directly, like sign-in does.
 export function ChangePasswordForm() {
     const t = useTranslations("Settings");
+    const router = useRouter();
     const authRefusal = useAuthRefusal();
     const tValidation = useTranslations("Validation");
     const schema = useMemo(() => changePasswordSchema(tValidation), [tValidation]);
@@ -37,6 +39,7 @@ export function ChangePasswordForm() {
         if (error) return applyRefusal(form, authRefusal(error), { INVALID_PASSWORD: "currentPassword" });
         toast.success(t("passwordChanged"));
         form.reset();
+        router.refresh();
     }
 
     return (

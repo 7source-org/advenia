@@ -6,7 +6,8 @@ import { renderWithIntl } from "@test/helpers/render";
 import { ChangePasswordForm } from "./change-password-form";
 import { TwoFactorCard } from "./two-factor-card";
 
-vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: vi.fn() }) }));
+const refresh = vi.fn();
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh }) }));
 
 /** Better Auth's own client reads the answer: only the network is replaced, before the client is created and keeps it. */
 const network = vi.hoisted(() => {
@@ -17,7 +18,10 @@ const network = vi.hoisted(() => {
 const answer = (status: number, body: object) =>
     network.mockResolvedValueOnce(new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } }));
 
-beforeEach(() => void network.mockReset());
+beforeEach(() => {
+    network.mockReset();
+    refresh.mockReset();
+});
 afterAll(() => vi.unstubAllGlobals());
 
 const labels = {
@@ -94,6 +98,13 @@ describe("changing the password", () => {
 
         expect(await screen.findByRole("link", { name: "Sign in again" })).toBeInTheDocument();
         expect(screen.getByLabelText("Current password")).toHaveValue("old-password");
+    });
+
+    it("refreshes the page after a password change so revoked sessions leave the list", async () => {
+        answer(200, { token: null, user: { id: "u1" } });
+        await changePassword("en", "old-password", "another-password");
+
+        await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     });
 });
 

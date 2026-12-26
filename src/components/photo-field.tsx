@@ -3,6 +3,7 @@
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, ImageIcon, MinusIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type KeyboardEvent, type PointerEvent, type Ref, useEffect, useRef, useState } from "react";
+import { ActionFailure } from "@/components/action-failure";
 import { sendUpload } from "@/components/file-upload";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,9 @@ import { FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { UserAvatar } from "@/components/user-avatar";
 import { AVATAR_TYPES } from "@/features/avatars/constants";
 import type { PhotoChoice } from "@/features/persons/schemas";
+import type { ActionResult } from "@/lib/action";
+
+type ActionFailureValue = Extract<ActionResult<unknown>, { ok: false }>;
 
 /** Side of the square frame on screen, and of the image sent (the server keeps what it gets). */
 const FRAME = 224;
@@ -54,25 +58,43 @@ function cropped(crop: Crop): Promise<File | null> {
     );
 }
 
-type PhotoFieldProps = {
+type PhotoFieldBaseProps = {
     id: string;
     /** Whose photo: the initials stand in for none */
     name: string;
     /** The photo kept now (its URL); null = none */
     current: string | null;
-    value: PhotoChoice;
-    onChange: (choice: PhotoChoice) => void;
+    /** Overrides the default hint under the controls */
+    hint?: string;
     /** A refusal of the photo by the server */
     error?: string;
     /** "Choose photo", where a refusal of the photo takes the focus */
     chooseRef?: Ref<HTMLButtonElement>;
 };
 
+type PhotoFieldProps = PhotoFieldBaseProps &
+    (
+        | {
+              value: PhotoChoice;
+              onChange: (choice: PhotoChoice) => void;
+              onSave?: never;
+              onRemove?: never;
+          }
+        | {
+              value?: never;
+              onChange?: never;
+              /** Saves the framed square right away (e.g. the person's own profile picture) */
+              onSave: (file: File) => Promise<ActionResult<unknown>>;
+              /** Removes the current photo right away, or opens a confirmation dialog */
+              onRemove: () => void | Promise<ActionResult<unknown>>;
+          }
+    );
+
 /**
- * An optional photo: chosen, framed in a square (drag, zoom) and uploaded through the application
- * (`POST /api/v1/uploads`) as soon as it is framed; the form then sends the upload's id. Only the framed square is sent.
+ * An optional photo: chosen, framed in a square (drag, zoom) and either uploaded through `POST /api/v1/uploads` for a
+ * form (`value`/`onChange`) or saved and removed right away (`onSave`/`onRemove`). Only the framed square is sent.
  */
-export function PhotoField({ id, name, current, value, onChange, error, chooseRef }: PhotoFieldProps) {
+export function PhotoField({ id, name, current, hint, value, onChange, onSave, onRemove, error, chooseRef }: PhotoFieldProps) {
     const t = useTranslations("PhotoField");
     const tErrors = useTranslations("Errors.codes");
     const input = useRef<HTMLInputElement>(null);
@@ -80,19 +102,22 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
     const drag = useRef<{ pointer: number; lastX: number; lastY: number; x: number; y: number } | null>(null);
     const [crop, setCrop] = useState<Crop | null>(null);
     const [uploading, setUploading] = useState(false);
+    const [removing, setRemoving] = useState(false);
     const [problem, setProblem] = useState<string | null>(null);
+    const [failure, setFailure] = useState<ActionFailureValue | null>(null);
 
-    const shown = value.kind === "new" ? value.preview : value.kind === "clear" ? null : current;
+    const shown = value ? (value.kind === "new" ? value.preview : value.kind === "clear" ? null : current) : current;
 
     // Object URLs hold the file in memory until revoked
     const source = crop?.source;
-    const preview = value.kind === "new" ? value.preview : undefined;
+    const preview = value?.kind === "new" ? value.preview : undefined;
     useEffect(() => () => void (source && URL.revokeObjectURL(source)), [source]);
     useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
 
     function choose(file: File | undefined) {
         if (!file) return;
         setProblem(null);
+        setFailure(null);
         const source = URL.createObjectURL(file);
         const image = new Image();
         image.onload = () => {
@@ -110,12 +135,41 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
     async function use() {
         if (!crop) return;
         setUploading(true);
+        setProblem(null);
+        setFailure(null);
         const file = await cropped(crop);
+        if (onSave) {
+            if (!file) {
+                setUploading(false);
+                return setProblem(t("failed"));
+            }
+            const result = await onSave(file);
+            setUploading(false);
+            if (!result.ok) return setFailure(result);
+            setCrop(null);
+            return;
+        }
         const outcome = file ? await sendUpload(file) : ({ ok: false, code: "UPLOAD_FAILED" } as const);
         setUploading(false);
         if (!outcome.ok) return setProblem(tErrors.has(outcome.code as never) ? tErrors(outcome.code as never) : t("failed"));
         onChange({ kind: "new", uploadId: outcome.upload.id, preview: URL.createObjectURL(file!) });
         setCrop(null);
+    }
+
+    async function remove() {
+        setProblem(null);
+        setFailure(null);
+        if (!onRemove) {
+            // Undoing a new photo goes back to none if there was none
+            onChange(current ? { kind: "clear" } : { kind: "keep" });
+            return;
+        }
+        const pending = onRemove();
+        if (!pending) return;
+        setRemoving(true);
+        const result = await pending;
+        setRemoving(false);
+        if (!result.ok) setFailure(result);
     }
 
     const move = (dx: number, dy: number) => setCrop((now) => now && clamp({ ...now, x: now.x + dx, y: now.y + dy }));
@@ -259,22 +313,15 @@ export function PhotoField({ id, name, current, value, onChange, error, chooseRe
                         <ImageIcon /> {shown ? t("change") : t("choose")}
                     </Button>
                     {shown && (
-                        <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                                setProblem(null);
-                                // Undoing a new photo goes back to none if there was none
-                                onChange(current ? { kind: "clear" } : { kind: "keep" });
-                            }}>
+                        <PendingButton type="button" variant="ghost" size="sm" pending={removing} onClick={remove}>
                             <Trash2Icon /> {t("remove")}
-                        </Button>
+                        </PendingButton>
                     )}
                 </div>
             )}
-            {!crop && <FieldDescription>{t("hint")}</FieldDescription>}
+            {!crop && <FieldDescription>{hint ?? t("hint")}</FieldDescription>}
             {shownError && <FieldError id={`${id}-error`}>{shownError}</FieldError>}
+            <ActionFailure failure={failure ?? undefined} />
         </div>
     );
 }

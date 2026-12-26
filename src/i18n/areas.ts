@@ -76,7 +76,7 @@ export const areaNamespaces = {
     "(app)/churches/ai/page": ["AI", "Assistant", "AssistantSafeguards", "AssistantRetention", "AssistantBudget"],
     "(app)/churches/ai/usage/page": ["DataTable", "AssistantUsage"],
     "(app)/churches/whatsapp-settings/page": ["DataTable", "WhatsApp"],
-    "(app)/settings/page": ["Settings", "Unavailability", "WhatsApp"],
+    "(app)/settings/page": ["FileUpload", "PhotoField", "Settings", "Unavailability", "WhatsApp"],
     "(app)/settings/assistant/page": [
         "DataTable",
         "Assistant",
