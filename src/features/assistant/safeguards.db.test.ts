@@ -25,7 +25,7 @@ async function ask(actor: Parameters<typeof sendMessage>[0], linkId: string, con
     }
 }
 const offTopic = "write a cake recipe";
-const refusal = /can't help with that/;
+const refusal = /can’t help with that/;
 const warning = /one more unrelated request/;
 
 it("answers the Advenia part of a mixed request and refuses a blended one, counting each once", async () => {
