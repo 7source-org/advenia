@@ -95,7 +95,8 @@ export function ForgotPasswordForm() {
                             type="submit"
                             pending={form.formState.isSubmitting}
                             pendingLabel={t("submitting")}
-                            disabled={!hydrated}>
+                            disabled={!hydrated}
+                            className={!hydrated ? "disabled:opacity-100" : undefined}>
                             {t("submit")}
                         </PendingButton>
                         <FieldDescription className="text-center">

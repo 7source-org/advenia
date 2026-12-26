@@ -104,7 +104,7 @@ for (const { device, viewport, sideBySide } of [
 
             await music.getByRole("link", { name: "Music" }).click();
             await expect(page.getByRole("heading", { level: 1, name: "Music" })).toBeVisible();
-            await expect(page.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+            await expect(page.getByRole("button", { name: "Confirm Mia Member", exact: true })).toBeVisible();
         } finally {
             await f.close();
         }

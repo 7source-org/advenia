@@ -186,7 +186,7 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
                         showCloseButton={false}
                         initialFocus={composer}
                         finalFocus={launcher}
-                        className="inset-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-none p-0 sm:max-w-none">
+                        className="inset-0 flex h-dvh max-h-none w-screen max-w-none translate-x-0 translate-y-0 flex-col gap-0 overflow-hidden rounded-none p-0 sm:max-w-none">
                         <DialogTitle className="sr-only">{t("dialog", { name })}</DialogTitle>
                         {workspace(
                             <>

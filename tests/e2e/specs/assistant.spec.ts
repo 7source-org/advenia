@@ -374,6 +374,7 @@ test("Persons chat with their Church's assistant in the floating popup, on its p
         await test.step("the desktop popup floats over the page without resizing it", async () => {
             await page.setViewportSize({ width: 1280, height: 800 });
             await page.goto(`/${church.slug}`);
+            await expect(page.locator('[data-slot="welcome-phrase"]')).toBeVisible();
             const before = await page.getByRole("main").boundingBox();
             await launcher.click();
             await expect(popup).toHaveAttribute("aria-modal", "false");
@@ -1762,7 +1763,7 @@ test("Persons dictate voice notes, stay within their Church's limits and are pau
         await test.step("unrelated requests are refused without a model, warned about privately, then paused", async () => {
             const turns = ai.turns().length;
             await send("write a cake recipe");
-            await expect(log.getByText(/can't help with that/)).toHaveCount(1);
+            await expect(log.getByText(/can’t help with that/)).toHaveCount(1);
             await send("Tell me a joke");
             await expect(log.getByText(/one more unrelated request pauses Daniel for you for 15 minutes/)).toBeVisible();
             await send("Qual a previsão do tempo?");

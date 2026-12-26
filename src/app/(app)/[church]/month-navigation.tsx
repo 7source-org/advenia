@@ -20,6 +20,10 @@ function addMonths(month: string, count: number): string {
 
 const yearOf = (month: string) => Number(month.split("-")[0]);
 
+/** The month `MonthNavigation` has already shown in its heading while the server loads it, so sibling filters keep it. */
+let requestedMonth: string | null = null;
+export const pendingMonth = () => requestedMonth;
+
 type MonthNavigationProps = {
     /** The month on screen ("YYYY-MM") */
     month: string;
@@ -47,16 +51,22 @@ export function MonthNavigation({ month, currentMonth, titleId, baseHref, params
     const target = useRef<string | null>(null);
 
     useEffect(() => {
-        if (target.current === month) target.current = null;
-        else if (target.current) askSlide(); // More presses on their way
+        if (target.current === month) {
+            target.current = null;
+            requestedMonth = null;
+        } else if (target.current) askSlide(); // More presses on their way
     }, [month, pending]);
 
     useEffect(() => {
         const forget = () => {
             target.current = null;
+            requestedMonth = null;
         };
         window.addEventListener("popstate", forget);
-        return () => window.removeEventListener("popstate", forget);
+        return () => {
+            window.removeEventListener("popstate", forget);
+            requestedMonth = null;
+        };
     }, []);
 
     const hrefFor = (value: string) => {
@@ -68,6 +78,7 @@ export function MonthNavigation({ month, currentMonth, titleId, baseHref, params
         const year = yearOf(to);
         if (year < 1 || year > 9999) return;
         target.current = to;
+        requestedMonth = to;
         setGoal(to);
         askSlide();
         startTransition(() => router.push(hrefFor(to)));

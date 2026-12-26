@@ -216,7 +216,8 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             const elsewhere = await administrator.context.request.patch(`/api/v1/churches/${church.id}`, { data: { reminderDays: [3] } });
             expect(elsewhere.status()).toBe(200);
             await chooseEvolution();
-            await expect(adminPage.getByText("This was changed by someone else. Reload the page and try again.")).toBeVisible();
+            await expect(adminPage.getByText("Someone else changed this before you saved.")).toBeVisible();
+            await expect(panel.getByRole("button", { name: "Load the current version" })).toBeVisible();
             expect(await latestSummary()).toEqual({ provider: "off", status: "off" });
             await adminPage.reload();
             await adminPage.getByRole("tab", { name: "WhatsApp" }).click();
@@ -238,7 +239,7 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             await panel.getByRole("button", { name: "Refresh QR code" }).click();
             await expect(panel.getByRole("button", { name: "Refresh QR code" })).toBeEnabled();
             await expect(panel.getByRole("img", { name: /QR code/ })).toBeVisible();
-            await expect(adminPage.getByText("This was changed by someone else. Reload the page and try again.")).toBeHidden();
+            await expect(adminPage.getByText("Someone else changed this before you saved.")).toBeHidden();
         });
 
         const pairedThroughApi = await administrator.context.request.post(`${settingsPath}/pairing`);

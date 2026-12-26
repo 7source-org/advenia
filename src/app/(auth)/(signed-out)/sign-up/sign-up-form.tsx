@@ -68,7 +68,12 @@ export function SignUpForm({ requireVerification }: { requireVerification: boole
                         <NewPasswordFields label={t("password")} />
                         <ActionFailure failure={failureOf(form)} />
                         <Field>
-                            <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")} disabled={!hydrated}>
+                            <PendingButton
+                                type="submit"
+                                pending={pending}
+                                pendingLabel={t("submitting")}
+                                disabled={!hydrated}
+                                className={!hydrated ? "disabled:opacity-100" : undefined}>
                                 {t("submit")}
                             </PendingButton>
                             <FieldDescription className="text-center">

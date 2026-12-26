@@ -7,6 +7,7 @@ import { useListAddress } from "@/components/layout/link-pending";
 import { useAddressWith } from "@/components/pager";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { pendingMonth } from "../month-navigation";
 
 type MinistryFilterProps = {
     month: string;
@@ -38,9 +39,10 @@ export function MinistryFilter({ month, selected = "", ministries }: MinistryFil
 
     function submit(event: FormEvent) {
         event.preventDefault();
+        const targetMonth = pendingMonth() ?? month;
         const ministryId = select.current?.value ?? "";
-        shown.current = `${month} ${ministryId}`;
-        replace(addressWith({ month, ministryId: ministryId || null, page: null }));
+        shown.current = `${targetMonth} ${ministryId}`;
+        replace(addressWith({ month: targetMonth, ministryId: ministryId || null, page: null }));
     }
 
     return (

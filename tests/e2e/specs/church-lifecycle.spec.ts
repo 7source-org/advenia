@@ -67,7 +67,7 @@ test.describe("Church lifecycle (UI)", () => {
         await page.getByRole("button", { name: `Actions for ${church.name}` }).click();
         await page.getByRole("menuitem", { name: "Delete" }).click();
         const dialog = page.getByRole("dialog");
-        await expect(dialog).toContainText("Everyone's data in it is erased");
+        await expect(dialog).toContainText("Everyone’s data in it is erased");
         const confirm = dialog.getByRole("button", { name: "Delete for good" });
         await expect(confirm).toBeDisabled();
         await dialog.getByLabel("Church name").fill(church.name.toUpperCase());

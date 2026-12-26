@@ -110,7 +110,12 @@ export function TwoFactorForm() {
                     </Field>
                     {!wrongCode && <ActionFailure failure={failure} />}
                     <Field>
-                        <PendingButton type="submit" pending={pending} pendingLabel={t("verifying")} disabled={!hydrated}>
+                        <PendingButton
+                            type="submit"
+                            pending={pending}
+                            pendingLabel={t("verifying")}
+                            disabled={!hydrated}
+                            className={!hydrated ? "disabled:opacity-100" : undefined}>
                             {t("verify")}
                         </PendingButton>
                         <Button

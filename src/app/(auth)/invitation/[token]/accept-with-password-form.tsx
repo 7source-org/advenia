@@ -30,7 +30,12 @@ export function AcceptWithPasswordForm({ email, ...accepting }: Accepting & { em
                     <NewPasswordFields label={t("password")} hint={t("passwordHint", { min: PASSWORD_MIN_LENGTH })} />
                     <NoticeChanged times={noticeChanges} consent={accepting.consent} whatChanged={accepting.whatChanged} />
                     <ActionFailure failure={failure} />
-                    <PendingButton type="submit" pending={pending} pendingLabel={t("accepting")} disabled={!hydrated}>
+                    <PendingButton
+                        type="submit"
+                        pending={pending}
+                        pendingLabel={t("accepting")}
+                        disabled={!hydrated}
+                        className={!hydrated ? "disabled:opacity-100" : undefined}>
                         {t("accept")}
                     </PendingButton>
                 </FieldGroup>

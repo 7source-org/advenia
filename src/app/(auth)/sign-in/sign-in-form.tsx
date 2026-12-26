@@ -114,7 +114,8 @@ export function SignInForm({ signUpEnabled, socialProviders }: SignInFormProps) 
                             type="submit"
                             pending={signingIn}
                             pendingLabel={t("submitting")}
-                            disabled={leavingTo !== undefined || !hydrated}>
+                            disabled={leavingTo !== undefined || !hydrated}
+                            className={!hydrated ? "disabled:opacity-100" : undefined}>
                             {t("submit")}
                         </PendingButton>
 

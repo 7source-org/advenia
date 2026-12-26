@@ -139,7 +139,7 @@ test("a Church administrator edits a Ministry, is told when someone changed it m
     await page.getByRole("button", { name: "Actions for Praise" }).click();
     await page.getByRole("menuitem", { name: "Delete" }).click();
     const confirm = page.getByRole("alertdialog");
-    await expect(confirm.getByText("It disappears for everyone in the Church and can't be undone from the screen.")).toBeVisible();
+    await expect(confirm.getByText("It disappears for everyone in the Church and can’t be undone from the screen.")).toBeVisible();
     await confirm.getByRole("button", { name: "Delete Ministry" }).click();
     await expect(confirm).toBeHidden();
     await expect(list.getByRole("heading")).toHaveText(["Sound"]);

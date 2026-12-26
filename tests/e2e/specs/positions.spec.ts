@@ -150,7 +150,7 @@ test("Position changes flag unavailable future selections for review, update inh
         await expect(item).toContainText("General (1 — review)");
 
         // Replace the superseded implicit Position with Projection.
-        await item.getByRole("button", { name: "Edit", exact: true }).click();
+        await item.getByRole("button", { name: "Edit Youth worship", exact: true }).click();
         const dialog = page.getByRole("dialog", { name: "Edit Youth worship" });
         await expect(dialog.getByText("Replaced")).toBeVisible();
         await dialog.getByRole("checkbox", { name: "Projection" }).check();
@@ -179,7 +179,7 @@ test("Position changes flag unavailable future selections for review, update inh
         await expect(item.getByText("Plan needs review")).toBeVisible();
         await expect(item).toContainText("Projection (4 — review)");
 
-        await item.getByRole("button", { name: "Edit", exact: true }).click();
+        await item.getByRole("button", { name: "Edit Youth worship", exact: true }).click();
         await expect(dialog.getByText("Archived")).toBeVisible();
         await dialog.press("Escape");
         await expect(dialog).toBeHidden();

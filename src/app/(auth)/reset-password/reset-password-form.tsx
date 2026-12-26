@@ -89,7 +89,12 @@ export function ResetPasswordForm({ token, title, signedInAs, welcome }: ResetPa
                             )}
                             <NewPasswordFields label={t("password")} />
                             <ActionFailure failure={failureOf(form)} />
-                            <PendingButton type="submit" pending={pending} pendingLabel={t("submitting")} disabled={!hydrated}>
+                            <PendingButton
+                                type="submit"
+                                pending={pending}
+                                pendingLabel={t("submitting")}
+                                disabled={!hydrated}
+                                className={!hydrated ? "disabled:opacity-100" : undefined}>
                                 {t("submit")}
                             </PendingButton>
                         </FieldGroup>

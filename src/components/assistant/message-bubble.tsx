@@ -86,7 +86,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
             aria-label={`${author} · ${time}`}
             tabIndex={-1}
             className={cn(
-                "flex flex-col gap-1 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                "relative flex flex-col gap-1 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 assistant ? "items-start" : "items-end",
             )}>
             <div

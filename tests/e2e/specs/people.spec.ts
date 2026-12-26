@@ -289,7 +289,7 @@ test.describe("People (UI)", () => {
         await page.goto(`/${church.slug}/people?person=${member.user.personId}&tab=data`);
         await page.getByRole("dialog", { name: member.user.name, exact: true }).getByRole("button", { name: "Edit" }).click();
         edit = page.getByRole("dialog", { name: `Edit ${member.user.name}` });
-        await expect(edit).toContainText("Name and contacts are the person's own");
+        await expect(edit).toContainText("Name and contacts are the person’s own");
         await expect(edit.getByLabel("Full name")).toHaveCount(0);
         await expect(edit.getByLabel("E-mail")).toHaveCount(0);
         await edit.getByLabel("Church office (optional)").fill("Treasurer");
@@ -1066,7 +1066,7 @@ test.describe("A Person's photo", () => {
         const form = page.getByRole("dialog", { name: "Register person" });
         await form.getByLabel("Choose photo").setInputFiles({ name: "davi.png", mimeType: "image/png", buffer: PNG });
         // Framed before it is sent: dragged, zoomed, then used
-        const framing = form.getByRole("img", { name: "Photo framing" });
+        const framing = form.getByRole("group", { name: "Photo framing" });
         // The drag is the frame's, not the page's
         expect(await framing.evaluate((element) => getComputedStyle(element).touchAction)).toBe("none");
         await framing.press("+");
@@ -1079,7 +1079,7 @@ test.describe("A Person's photo", () => {
 
         // The Person opens with the photo, served by the Church's route, and the list shows it too
         const person = page.getByRole("dialog", { name: `Davi ${id}` });
-        const photo = person.getByRole("img", { name: `Davi ${id}` });
+        const photo = person.locator("img");
         // The <img> only appears once the image has loaded — the first request compiles the route in `next dev`
         await expect(photo).toHaveAttribute("src", new RegExp(`/api/v1/churches/${church.id}/persons/.+/photo\\?v=[\\w-]+`), {
             timeout: 60_000,
@@ -1096,7 +1096,7 @@ test.describe("A Person's photo", () => {
         await edit.getByRole("button", { name: "Remove photo" }).click();
         await edit.getByRole("button", { name: "Save", exact: true }).click();
         await expect(page.getByText(`Davi ${id} was saved`)).toBeVisible();
-        await expect(page.getByRole("dialog", { name: `Davi ${id}` }).getByRole("img")).toHaveCount(0);
+        await expect(page.getByRole("dialog", { name: `Davi ${id}` }).locator("img")).toHaveCount(0);
         expect((await administrator.context.request.get(src)).status()).toBe(404);
         await Promise.all([administrator.context.close(), member.context.close()]);
     });
