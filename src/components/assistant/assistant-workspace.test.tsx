@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrivateReads } from "@/hooks/use-private-read";
 import { renderWithIntl } from "@test/helpers/render";
 import en from "../../../messages/en.json";
+import { Toaster } from "@/components/ui/sonner";
 import { Announcer } from "./announcer";
 import { AssistantWorkspace } from "./assistant-workspace";
 import type { ChatMessage, StreamEvent } from "./chat-api";
@@ -878,6 +879,53 @@ describe("recording a voice note", () => {
         await first.end();
         expect(composer()).toHaveValue("At what time? Who plays the piano?");
         expect(replies).toHaveLength(1);
+    });
+
+    it("explains why it cannot record: no HTTPS, no microphone, or permission refused", async () => {
+        // 1. No HTTPS (insecure context / missing mediaDevices)
+        vi.stubGlobal("isSecureContext", false);
+        vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as object, { mediaDevices: undefined }));
+        renderWithIntl(
+            <>
+                <Chat voice />
+                <Toaster theme="light" />
+            </>,
+        );
+        await user.click(await screen.findByRole("button", { name: "Record a voice note" }));
+        expect(await screen.findByText(/HTTPS/i)).toBeVisible();
+
+        // 2. No microphone (NotFoundError)
+        vi.stubGlobal("isSecureContext", true);
+        const notFound = Object.assign(new Error("Requested device not found"), { name: "NotFoundError" });
+        const getUserMedia = vi.fn().mockRejectedValueOnce(notFound);
+        vi.stubGlobal("navigator", Object.assign(Object.create(navigator) as object, { mediaDevices: { getUserMedia } }));
+        await user.click(screen.getByRole("button", { name: "Record a voice note" }));
+        expect(await screen.findByText(/no microphone/i)).toBeVisible();
+
+        // 3. Permission refused (NotAllowedError)
+        const denied = Object.assign(new Error("Permission denied"), { name: "NotAllowedError" });
+        getUserMedia.mockRejectedValueOnce(denied);
+        await user.click(screen.getByRole("button", { name: "Record a voice note" }));
+        expect(await screen.findByText(/allow the microphone/i)).toBeVisible();
+    });
+
+    it("selects a reply and explains how to copy without HTTPS, and returns Copied to Copy on success", async () => {
+        // No HTTPS: navigator.clipboard is undefined
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+        await open();
+        await user.click(log().getByRole("button", { name: "Copy reply" }));
+        expect(log().getByText(/copy it with the keyboard or the browser/i)).toBeVisible();
+        expect(window.getSelection()?.toString()).toBe("Half an answer");
+
+        // Working clipboard: announces Copied and returns to Copy after a moment
+        const writeText = vi.fn().mockResolvedValue(undefined);
+        Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+        await user.click(log().getByRole("button", { name: "Copy reply" }));
+        expect(writeText).toHaveBeenCalledWith("Half an answer");
+        expect(log().getByRole("button", { name: "Copied" })).toBeVisible();
+        expect(log().getByRole("status")).toHaveTextContent("Copied");
+        await pass(3);
+        expect(log().getByRole("button", { name: "Copy reply" })).toBeVisible();
     });
 });
 

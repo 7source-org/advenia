@@ -38,6 +38,10 @@ export function useVoiceNote(access: ChatAccess, onTranscript: (text: string) =>
 
     async function start() {
         if (asking.current) return;
+        if ((typeof window !== "undefined" && window.isSecureContext === false) || !navigator.mediaDevices?.getUserMedia) {
+            if (present.current) toast.error(t("microphoneRequiresHttps"));
+            return;
+        }
         asking.current = true;
         let stream: MediaStream | undefined;
         const release = () => stream?.getTracks().forEach((track) => track.stop());
@@ -46,9 +50,14 @@ export function useVoiceNote(access: ChatAccess, onTranscript: (text: string) =>
             // Allowed too late: the Person already left.
             if (present.current) record(stream, release);
             else release();
-        } catch {
+        } catch (error) {
             release();
-            if (present.current) toast.error(t("microphoneDenied"));
+            if (present.current) {
+                const name = error instanceof Error ? error.name : "";
+                if (name === "SecurityError") toast.error(t("microphoneRequiresHttps"));
+                else if (name === "NotFoundError" || name === "DevicesNotFoundError") toast.error(t("microphoneNotFound"));
+                else toast.error(t("microphoneDenied"));
+            }
         } finally {
             asking.current = false;
         }

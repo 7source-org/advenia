@@ -16,7 +16,11 @@
         "closeToast": "Fechar aviso",
         "menu": "Menu",
         "menuDescription": "As páginas que você pode abrir.",
-        "saving": "Salvando…"
+        "saving": "Salvando…",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "copyFailed": "O navegador não conseguiu copiar automaticamente. O texto está selecionado: copie pelo teclado ou pelo menu do navegador.",
+        "download": "Baixar"
     },
     "UnsavedChanges": {
         "title": "Descartar as alterações?",
@@ -2199,6 +2203,8 @@
         "copy": "Copiar link",
         "copied": "Link copiado. Esta cópia foi registrada.",
         "copyFailed": "A cópia foi registrada, mas o navegador não conseguiu copiar o link. Tente novamente.",
+        "linkLabel": "Link de consentimento",
+        "copyFailedManual": "A cópia foi registrada, mas o navegador não conseguiu copiar o link. Ele está selecionado: copie pelo teclado ou pelo menu do navegador.",
         "sendAll": "Enviar a todos os pendentes",
         "allQueued": "{count, plural, one {# pedido de consentimento na fila} other {# pedidos de consentimento na fila}}",
         "resendPending": "Reenviar pedidos pendentes",
@@ -3429,6 +3435,8 @@
         "transcribing": "Transcrevendo seu áudio…",
         "reviewTranscript": "Revise a transcrição, ajuste se precisar e depois envie.",
         "microphoneDenied": "Permita o microfone para gravar um áudio, ou digite o pedido.",
+        "microphoneRequiresHttps": "Áudios precisam de uma conexão segura (HTTPS). Abra o Advenia em HTTPS ou digite o pedido.",
+        "microphoneNotFound": "Nenhum microfone foi encontrado neste dispositivo. Conecte um ou digite o pedido.",
         "blocked": "{name} está pausado para você até {time} após pedidos repetidos fora do assunto. Suas conversas continuam disponíveis.",
         "support": "Para ajuda agora, fale com {support}.",
         "wait": "Muitas mensagens seguidas. Você pode enviar de novo em {seconds, plural, one {# segundo} other {# segundos}}.",

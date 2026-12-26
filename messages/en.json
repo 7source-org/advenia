@@ -16,7 +16,11 @@
         "closeToast": "Close toast",
         "menu": "Menu",
         "menuDescription": "The pages you can open.",
-        "saving": "Saving…"
+        "saving": "Saving…",
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Your browser could not copy automatically. The text is selected: copy it with the keyboard or the browser’s menu.",
+        "download": "Download"
     },
     "UnsavedChanges": {
         "title": "Discard the changes?",
@@ -2199,6 +2203,8 @@
         "copy": "Copy link",
         "copied": "Link copied. This copy was recorded.",
         "copyFailed": "The copy was recorded, but your browser could not copy the link. Try again.",
+        "linkLabel": "Consent link",
+        "copyFailedManual": "The copy was recorded, but your browser could not copy the link. It is selected: copy it with the keyboard or the browser’s menu.",
         "sendAll": "Send to all pending",
         "allQueued": "{count, plural, one {# consent request queued} other {# consent requests queued}}",
         "resendPending": "Resend pending requests",
@@ -3429,6 +3435,8 @@
         "transcribing": "Transcribing your voice note…",
         "reviewTranscript": "Review the transcript and edit it if needed, then send it.",
         "microphoneDenied": "Allow the microphone to record a voice note, or type your request.",
+        "microphoneRequiresHttps": "Voice notes need a secure connection (HTTPS). Open Advenia over HTTPS or type your request.",
+        "microphoneNotFound": "No microphone was found on this device. Connect one or type your request.",
         "blocked": "{name} is paused for you until {time} after repeated unrelated requests. Your conversations stay available.",
         "support": "For help now, contact {support}.",
         "wait": "Too many messages in a row. You can send again in {seconds, plural, one {# second} other {# seconds}}.",

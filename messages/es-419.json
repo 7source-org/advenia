@@ -16,7 +16,11 @@
         "closeToast": "Cerrar aviso",
         "menu": "Menú",
         "menuDescription": "Las páginas que puedes abrir.",
-        "saving": "Guardando…"
+        "saving": "Guardando…",
+        "copy": "Copiar",
+        "copied": "Copiado",
+        "copyFailed": "El navegador no pudo copiar automáticamente. El texto está seleccionado: cópialo con el teclado o con el menú del navegador.",
+        "download": "Descargar"
     },
     "UnsavedChanges": {
         "title": "¿Descartar los cambios?",
@@ -2199,6 +2203,8 @@
         "copy": "Copiar enlace",
         "copied": "Enlace copiado. Se registró esta copia.",
         "copyFailed": "Se registró la copia, pero el navegador no pudo copiar el enlace. Inténtalo de nuevo.",
+        "linkLabel": "Enlace de consentimiento",
+        "copyFailedManual": "La copia quedó registrada, pero el navegador no pudo copiar el enlace. Está seleccionado: cópialo con el teclado o con el menú del navegador.",
         "sendAll": "Enviar a todos los pendientes",
         "allQueued": "{count, plural, one {# solicitud de consentimiento en cola} other {# solicitudes de consentimiento en cola}}",
         "resendPending": "Reenviar solicitudes pendientes",
@@ -3429,6 +3435,8 @@
         "transcribing": "Transcribiendo tu nota de voz…",
         "reviewTranscript": "Revisa la transcripción, corrígela si hace falta y luego envíala.",
         "microphoneDenied": "Permite el micrófono para grabar una nota de voz, o escribe tu pedido.",
+        "microphoneRequiresHttps": "Las notas de voz necesitan una conexión segura (HTTPS). Abre Advenia por HTTPS o escribe tu pedido.",
+        "microphoneNotFound": "No se encontró ningún micrófono en este dispositivo. Conecta uno o escribe tu pedido.",
         "blocked": "{name} está en pausa para ti hasta {time} tras pedidos repetidos ajenos al tema. Tus conversaciones siguen disponibles.",
         "support": "Para ayuda ahora, contacta a {support}.",
         "wait": "Demasiados mensajes seguidos. Puedes enviar de nuevo en {seconds, plural, one {# segundo} other {# segundos}}.",

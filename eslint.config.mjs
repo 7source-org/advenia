@@ -232,10 +232,39 @@ const config = [
             "no-console": "error",
             // a defaulted parameter before a required one can never use its default
             "default-param-last": "error",
-            // environment variables are validated in src/lib/env.ts
+            // environment variables are validated in src/lib/env.ts; copying goes through src/hooks/use-copy.ts
             "no-restricted-properties": [
                 "error",
                 { object: "process", property: "env", message: "Use `env` from @/lib/env (validated at startup)." },
+                {
+                    object: "navigator",
+                    property: "clipboard",
+                    message: "Copy through useCopy or copyFormats (src/hooks/use-copy.ts), which handles failures and plain HTTP.",
+                },
+            ],
+        },
+    },
+    {
+        // only src/hooks/use-copy.ts (and tests) may touch navigator.clipboard directly
+        files: ["src/hooks/use-copy.ts", "src/**/*.test.{ts,tsx}"],
+        rules: {
+            "no-restricted-properties": [
+                "error",
+                { object: "process", property: "env", message: "Use `env` from @/lib/env (validated at startup)." },
+            ],
+        },
+    },
+    {
+        // UI primitives must not bypass useCopy either
+        files: ["src/components/ui/**"],
+        rules: {
+            "no-restricted-properties": [
+                "error",
+                {
+                    object: "navigator",
+                    property: "clipboard",
+                    message: "Copy through useCopy or copyFormats (src/hooks/use-copy.ts), which handles failures and plain HTTP.",
+                },
             ],
         },
     },

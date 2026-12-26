@@ -1,5 +1,5 @@
 "use client";
-import { type ReactNode, useState, useTransition } from "react";
+import { type ReactNode, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { GuardianConfirmation, useGuardianConfirmation } from "@/components/priv
 import { WhatsAppAuthorizationForm, showsWhatsAppAuthorization } from "@/components/privacy/whatsapp-authorization-form";
 import type { ConsentPage, WhatsAppAuthorization } from "@/features/privacy/schemas";
 import type { ConfirmResult } from "@/hooks/use-confirm";
+import { useCopy } from "@/hooks/use-copy";
 import { useServerAction } from "@/hooks/use-server-action";
 import { AccessCard } from "../../access-card";
 import { AccessResult, ContentChanged } from "../../access-result";
@@ -28,9 +29,12 @@ type ConsentCardProps = {
 };
 export function ConsentCard({ token, appUrl, data, notice, whatChanged, authorization }: ConsentCardProps) {
     const t = useTranslations("Consent");
+    const tCommon = useTranslations("Common");
     const call = useServerAction();
     const router = useRouter();
     const guardian = useGuardianConfirmation(data.minor);
+    const { copied, failed, copy: copyToClipboard } = useCopy();
+    const privateLinkRef = useRef<HTMLParagraphElement>(null);
     const [pending, start] = useTransition();
     const [confirming, setConfirming] = useState(false);
     /** How many times the notice had changed when the answer arrived: each one is said anew */
@@ -39,12 +43,8 @@ export function ConsentCard({ token, appUrl, data, notice, whatChanged, authoriz
     // Only an answer given without a Login has a private link: with one, consent is managed in My Churches
     const privateLink = answer?.manageToken ? `${appUrl}/consent-management/${answer.manageToken}` : null;
     const copyPrivateLink = async (link: string) => {
-        try {
-            await navigator.clipboard.writeText(link);
-            toast.success(t("linkCopied"));
-        } catch {
-            toast.error(t("linkCopyFailed"));
-        }
+        const ok = await copyToClipboard(link, privateLinkRef.current);
+        if (ok) toast.success(t("linkCopied"));
     };
     const submit = async (give: boolean): Promise<ConfirmResult> => {
         const result = await call(
@@ -79,9 +79,14 @@ export function ConsentCard({ token, appUrl, data, notice, whatChanged, authoriz
                         {privateLink && (
                             <>
                                 <p>{t("keepLink")}</p>
-                                <p className="text-sm break-all">{privateLink}</p>
+                                <p ref={privateLinkRef} translate="no" className="text-sm break-all">
+                                    {privateLink}
+                                </p>
+                                <p role="status" className={failed ? "text-sm text-muted-foreground" : "sr-only"}>
+                                    {failed ? tCommon("copyFailed") : ""}
+                                </p>
                                 <Button type="button" onClick={() => copyPrivateLink(privateLink)}>
-                                    {t("copy")}
+                                    {copied ? tCommon("copied") : t("copy")}
                                 </Button>
                             </>
                         )}

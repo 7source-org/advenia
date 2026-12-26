@@ -9,10 +9,11 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { FormDialog, FormDialogFooter, useDialogForm } from "@/components/form-dialog";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
+import { OneTimeSecret } from "@/components/one-time-secret";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -106,28 +107,14 @@ function TwoFactorSteps({ purpose, onClose }: { purpose: Purpose; onClose: () =>
         );
     }
     return (
-        <>
-            <DialogHeader>
-                <DialogTitle>{t("backupCodesTitle")}</DialogTitle>
-                <DialogDescription>{t("backupCodesDescription")}</DialogDescription>
-            </DialogHeader>
-            <ul aria-label={t("backupCodesTitle")} className="grid grid-cols-2 gap-2 rounded-md border p-3 font-mono text-sm">
-                {step.backupCodes.map((backupCode) => (
-                    <li key={backupCode}>{backupCode}</li>
-                ))}
-            </ul>
-            <DialogFooter>
-                <Button
-                    variant="outline"
-                    onClick={async () => {
-                        await navigator.clipboard.writeText(step.backupCodes.join("\n"));
-                        toast.success(t("copied"));
-                    }}>
-                    {t("copy")}
-                </Button>
-                <DialogClose render={<Button />}>{t("done")}</DialogClose>
-            </DialogFooter>
-        </>
+        <OneTimeSecret
+            title={t("backupCodesTitle")}
+            description={t("backupCodesDescription")}
+            label={t("backupCodesTitle")}
+            values={step.backupCodes}
+            doneLabel={t("done")}
+            downloadFilename="advenia-backup-codes.txt"
+        />
     );
 }
 

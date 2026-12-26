@@ -4,6 +4,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { CheckIcon, CopyIcon, RotateCcwIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
+import { useCopy } from "@/hooks/use-copy";
 import { useFocusWhenGone } from "@/hooks/use-focus-when-gone";
 import { cn } from "@/lib/utils";
 import { AssistantBlocks } from "./assistant-blocks";
@@ -70,8 +71,10 @@ function Rating({ message, actions }: Pick<Props, "message" | "actions">) {
  */
 export const MessageBubble = React.memo(function MessageBubble({ message, name, today, retryable, actions, composerRef }: Props) {
     const t = useTranslations("AssistantChat");
+    const tCommon = useTranslations("Common");
     const format = useFormatter();
-    const [copied, setCopied] = React.useState(false);
+    const { copied, failed, copy } = useCopy();
+    const contentRef = React.useRef<HTMLParagraphElement>(null);
     const assistant = message.role === "assistant";
     const author = assistant ? name : t("you");
     const at = new Date(message.createdAt);
@@ -100,7 +103,11 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
                     <span aria-hidden="true">·</span>
                     <span>{time}</span>
                 </p>
-                {message.content && <p className="whitespace-pre-wrap">{message.content}</p>}
+                {message.content && (
+                    <p ref={contentRef} className="whitespace-pre-wrap">
+                        {message.content}
+                    </p>
+                )}
                 {message.restricted && <p className="text-muted-foreground italic">{t("restricted")}</p>}
                 <AssistantBlocks blocks={message.blocks} confirmation={(block) => <ConfirmationCard id={block.id} title={block.title} />} />
             </div>
@@ -111,20 +118,23 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
                 </div>
             )}
             {finished && message.content && (
-                <div className="flex items-center gap-0.5 pl-1">
-                    <Button
-                        type="button"
-                        variant="ghost"
-                        size="xs"
-                        aria-label={copied ? t("copied") : t("copyLabel")}
-                        onClick={() => {
-                            void navigator.clipboard.writeText(message.content).then(() => setCopied(true));
-                        }}>
-                        {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
-                        <span>{copied ? t("copied") : t("copy")}</span>
-                    </Button>
-                    <Rating message={message} actions={actions} />
-                </div>
+                <>
+                    <div className="flex items-center gap-0.5 pl-1">
+                        <Button
+                            type="button"
+                            variant="ghost"
+                            size="xs"
+                            aria-label={copied ? t("copied") : t("copyLabel")}
+                            onClick={() => void copy(message.content, contentRef.current)}>
+                            {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+                            <span>{copied ? t("copied") : t("copy")}</span>
+                        </Button>
+                        <Rating message={message} actions={actions} />
+                    </div>
+                    <p role="status" className={failed ? "pl-1 text-xs text-muted-foreground" : "sr-only"}>
+                        {copied ? t("copied") : failed ? tCommon("copyFailed") : ""}
+                    </p>
+                </>
             )}
         </article>
     );

@@ -28,6 +28,8 @@ type FormState = {
     dirty: boolean;
     /** The dialog can't be closed meanwhile */
     saving: boolean;
+    /** Only an explicit button closes the dialog (no Esc, no outside tap, no X): for a secret shown once */
+    explicitCloseOnly?: boolean;
 };
 
 type FormDialogState = {
@@ -99,6 +101,7 @@ export function FormDialog({
     const report = useCallback((form: string, state: FormState | undefined) => setForms((now) => ({ ...now, [form]: state })), []);
     const dirty = Object.values(forms).some((form) => form?.dirty);
     const saving = Object.values(forms).some((form) => form?.saving);
+    const explicitCloseOnly = Object.values(forms).some((form) => form?.explicitCloseOnly);
     const { ask, question } = useUnsavedChanges(open && dirty);
     const close = () => onOpenChange(false);
     const router = useRouter();
@@ -121,13 +124,18 @@ export function FormDialog({
 
     function change(next: boolean) {
         if (next) onOpenChange(true);
-        else if (!saving) ask(close);
+        else if (!saving && !explicitCloseOnly) ask(close);
     }
 
     return (
-        <Dialog open={open} onOpenChange={change}>
+        <Dialog open={open} onOpenChange={change} disablePointerDismissal={explicitCloseOnly}>
             {trigger && <DialogTrigger render={trigger} />}
-            <DialogContent ref={content} className={className} initialFocus={initialFocus} finalFocus={finalFocus}>
+            <DialogContent
+                ref={content}
+                className={className}
+                initialFocus={initialFocus}
+                finalFocus={finalFocus}
+                showCloseButton={!explicitCloseOnly}>
                 <FormDialogContext value={{ saving, report, close, current: { load: () => ask(load), loading } }}>
                     <Fragment key={`${last.opening}:${loads}`}>{children}</Fragment>
                 </FormDialogContext>
@@ -142,14 +150,14 @@ export function FormDialog({
  * What a dialog's form tells its `FormDialog`, which adds up what each of its forms says. `close` closes it without asking,
  * once saved; Cancel is a `DialogClose`.
  */
-export function useDialogForm({ dirty, saving }: FormState): { close: () => void } {
+export function useDialogForm({ dirty, saving, explicitCloseOnly }: FormState): { close: () => void } {
     const { report, close } = useFormDialogContext();
     const form = useId();
     // Rendered again before the next gesture, however soon: an ordinary effect let a quick tap outside see the last state
     useLayoutEffect(() => {
-        report(form, { dirty, saving });
+        report(form, { dirty, saving, explicitCloseOnly });
         return () => report(form, undefined);
-    }, [report, form, dirty, saving]);
+    }, [report, form, dirty, saving, explicitCloseOnly]);
     return { close };
 }
 

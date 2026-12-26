@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { copyFormats } from "@/hooks/use-copy";
 import { cn } from "@/lib/utils";
 import { EDITOR_BOX, EDITOR_TEXT, EDITOR_TOOLBAR } from "./rich-text-editor-skeleton";
 
@@ -127,16 +128,12 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
         () => ({
             focus: () => void editor.commands.focus(),
             copy: async () => {
-                try {
-                    const formats = { "text/html": editor.getHTML(), "text/plain": editor.getText({ blockSeparator: "\n\n" }) };
-                    const blobs = Object.entries(formats).map(([type, text]) => [type, new Blob([text], { type })]);
-                    await navigator.clipboard.write([new ClipboardItem(Object.fromEntries(blobs))]);
-                    return true;
-                } catch {
-                    // No permission, or a page without HTTPS
-                    editor.chain().focus().selectAll().run();
-                    return false;
-                }
+                const ok = await copyFormats({
+                    "text/html": editor.getHTML(),
+                    "text/plain": editor.getText({ blockSeparator: "\n\n" }),
+                });
+                if (!ok) editor.chain().focus().selectAll().run();
+                return ok;
             },
         }),
         [editor],

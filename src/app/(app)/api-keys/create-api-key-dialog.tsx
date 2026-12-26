@@ -1,14 +1,14 @@
 "use client";
 
-import { CheckIcon, CopyIcon, PlusIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
 import { FormSkeleton } from "@/components/form-skeleton";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
+import { OneTimeSecret } from "@/components/one-time-secret";
 import { Button } from "@/components/ui/button";
-import { DialogClose, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
+import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 const loadForm = () => import("./create-api-key-form");
 
@@ -30,7 +30,6 @@ export function CreateApiKeyDialog() {
 function NewApiKey() {
     const t = useTranslations("ApiKeys");
     const [created, setCreated] = useState<string | null>(null);
-    const [copied, setCopied] = useState(false);
 
     if (!created) {
         return (
@@ -46,26 +45,13 @@ function NewApiKey() {
         );
     }
 
-    async function copy(text: string) {
-        await navigator.clipboard.writeText(text);
-        setCopied(true);
-    }
-
     return (
-        <>
-            <DialogHeader>
-                <DialogTitle>{t("createdTitle")}</DialogTitle>
-                <DialogDescription>{t("createdDescription")}</DialogDescription>
-            </DialogHeader>
-            <div className="flex gap-2">
-                <Input readOnly value={created} aria-label={t("columnKey")} className="font-mono" />
-                <Button variant="outline" size="icon" onClick={() => copy(created)} aria-label={copied ? t("copied") : t("copy")}>
-                    {copied ? <CheckIcon /> : <CopyIcon />}
-                </Button>
-            </div>
-            <DialogFooter>
-                <DialogClose render={<Button />}>{t("done")}</DialogClose>
-            </DialogFooter>
-        </>
+        <OneTimeSecret
+            title={t("createdTitle")}
+            description={t("createdDescription")}
+            label={t("columnKey")}
+            value={created}
+            doneLabel={t("done")}
+        />
     );
 }
