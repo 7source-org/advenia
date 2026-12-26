@@ -1,6 +1,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { memo, useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
+import { RowVerb } from "@/components/row-verb";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -13,6 +14,7 @@ type TargetProps = {
     /** Prefix of the ids of its controls */
     id: string;
     ministryId: string;
+    ministryName: string;
     position: SelectableServicePosition;
     /** What a Service inherits from its series, before the Position's own default */
     seriesTarget?: number;
@@ -62,7 +64,7 @@ function usePositionName({ implicit, name }: SelectableServicePosition) {
 }
 
 /** How many people the Position needs. It reads its own target, so that typing it renders nothing else. */
-function PlanTarget({ id, ministryId, position, seriesTarget, mode, error, isValidTarget, onTarget }: TargetProps) {
+function PlanTarget({ id, ministryId, ministryName, position, seriesTarget, mode, error, isValidTarget, onTarget }: TargetProps) {
     const t = useTranslations("Services");
     const format = useFormatter();
     const name = usePositionName(position);
@@ -95,7 +97,7 @@ function PlanTarget({ id, ministryId, position, seriesTarget, mode, error, isVal
                 min={1}
                 step={1}
                 className="h-8 w-20 tabular-nums"
-                aria-label={t("coverageTarget", { position: name })}
+                aria-label={t("coverageTarget", { position: name, ministry: ministryName })}
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? `${id}-error` : undefined}
                 value={typed ?? String(target ?? inherited)}
@@ -114,7 +116,7 @@ function PlanTarget({ id, ministryId, position, seriesTarget, mode, error, isVal
                         setTyped(undefined);
                         onTarget(ministryId, positionId, null);
                     }}>
-                    {t("resetCoverage")}
+                    <RowVerb of={`${ministryName} — ${name}`}>{t("resetCoverage")}</RowVerb>
                 </Button>
             )}
         </div>

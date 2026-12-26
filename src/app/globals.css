@@ -146,6 +146,8 @@
         /* .t-body: components that set their own size (text-sm…) keep it */
         font-size: var(--type-body-size);
         line-height: var(--type-body-line);
+        /* Long words without spaces (names, addresses) wrap on every screen instead of stretching the layout */
+        overflow-wrap: anywhere;
     }
     html {
         @apply font-sans;

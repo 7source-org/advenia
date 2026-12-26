@@ -16,6 +16,8 @@ type Assignment = Position["assignments"][number];
 
 type ListProps = {
     assignments: Assignment[];
+    country: string;
+    positionName: string;
     controls: ScheduleControls;
     destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
     /** The period and reason behind the Conflicts the reader may read */
@@ -36,29 +38,38 @@ export async function PositionAssignments({
     const { churchId, schedule } = list.controls;
     return (
         <Assignments {...list} pendingSwap={(assignment) => <PendingSwap assignment={assignment} churchSlug={churchSlug} />}>
-            {(assignment) => (
-                <>
-                    <SwapLinks assignment={assignment} churchSlug={churchSlug} ministryId={schedule.ministryId} />
-                    {publishedAt && (assignment.canConfirm || assignment.canDecline) && (
-                        <AssignmentResponseActions
-                            churchId={churchId}
-                            schedule={schedule}
-                            assignmentId={assignment.id}
-                            publishedAt={publishedAt}
-                            canConfirm={assignment.canConfirm}
-                            canDecline={assignment.canDecline}
+            {(assignment) => {
+                const personName = nameOf(assignment, t);
+                return (
+                    <>
+                        <SwapLinks
+                            assignment={assignment}
+                            personName={personName}
+                            churchSlug={churchSlug}
+                            ministryId={schedule.ministryId}
                         />
-                    )}
-                    {assignment.canResend && (
-                        <ResendAssignmentButton
-                            churchId={churchId}
-                            schedule={schedule}
-                            assignmentId={assignment.id}
-                            name={nameOf(assignment, t)}
-                        />
-                    )}
-                </>
-            )}
+                        {publishedAt && (assignment.canConfirm || assignment.canDecline) && (
+                            <AssignmentResponseActions
+                                churchId={churchId}
+                                schedule={schedule}
+                                assignmentId={assignment.id}
+                                publishedAt={publishedAt}
+                                canConfirm={assignment.canConfirm}
+                                canDecline={assignment.canDecline}
+                                of={personName}
+                            />
+                        )}
+                        {assignment.canResend && (
+                            <ResendAssignmentButton
+                                churchId={churchId}
+                                schedule={schedule}
+                                assignmentId={assignment.id}
+                                name={personName}
+                            />
+                        )}
+                    </>
+                );
+            }}
         </Assignments>
     );
 }
@@ -74,6 +85,8 @@ const nameOf = ({ person, awaitingConsent }: Assignment, t: Awaited<ReturnType<t
 /** The rows both lists share. `children` gives what a row offers besides moving and removing. */
 async function Assignments({
     assignments,
+    country,
+    positionName,
     controls,
     destinations,
     details = {},
@@ -86,12 +99,13 @@ async function Assignments({
     return (
         <ul className="divide-y">
             {assignments.map((assignment) => {
-                const contact = assignment.person ? formatPersonContact(assignment.person, controls.country) : "";
+                const personName = nameOf(assignment, t);
+                const contact = assignment.person ? formatPersonContact(assignment.person, country) : "";
                 return (
                     <li key={assignment.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div className="min-w-0 space-y-1 break-words">
                             <div className="flex flex-wrap items-center gap-2">
-                                <p className="font-medium">{nameOf(assignment, t)}</p>
+                                <p className="font-medium">{personName}</p>
                                 {assignment.status === "pending" && <Badge variant="outline">{t("assignmentPending")}</Badge>}
                                 {assignment.overdue && <Badge variant="destructive">{t("assignmentOverdue")}</Badge>}
                                 {assignment.status === "confirmed" && <Badge variant="secondary">{t("assignmentConfirmed")}</Badge>}
@@ -112,7 +126,9 @@ async function Assignments({
                                 <AssignmentControls
                                     key={destinations.map(({ positionId }) => positionId).join(",")}
                                     {...controls}
-                                    assignment={assignment}
+                                    assignmentId={assignment.id}
+                                    personName={personName}
+                                    positionName={positionName}
                                     destinations={destinations}
                                 />
                             )}
@@ -137,10 +153,12 @@ async function PendingSwap({ assignment: { pendingSwap }, churchSlug }: { assign
 /** Swapping or handing over one's own Assignment, or proposing a Swap for someone else's. */
 async function SwapLinks({
     assignment: { id, canInitiateSwap, proposeSwapAssignmentId },
+    personName,
     churchSlug,
     ministryId,
 }: {
     assignment: Assignment;
+    personName: string;
     churchSlug: string;
     ministryId: string;
 }) {
@@ -151,11 +169,19 @@ async function SwapLinks({
         <>
             {canInitiateSwap && (
                 <>
-                    <Link href={`${composer}&assignmentId=${id}&kind=swap`} prefetch={false} className={className}>
+                    <Link
+                        href={`${composer}&assignmentId=${id}&kind=swap`}
+                        prefetch={false}
+                        aria-label={`${t("swapAction")} ${personName}`}
+                        className={className}>
                         <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
                         {t("swapAction")}
                     </Link>
-                    <Link href={`${composer}&assignmentId=${id}&kind=handover`} prefetch={false} className={className}>
+                    <Link
+                        href={`${composer}&assignmentId=${id}&kind=handover`}
+                        prefetch={false}
+                        aria-label={`${t("handoverAction")} ${personName}`}
+                        className={className}>
                         <ForwardIcon className="mr-1.5 size-3.5" aria-hidden="true" />
                         {t("handoverAction")}
                     </Link>
@@ -165,6 +191,7 @@ async function SwapLinks({
                 <Link
                     href={`${composer}&kind=swap&targetAssignmentId=${id}&ministryId=${ministryId}&assignmentId=${proposeSwapAssignmentId}`}
                     prefetch={false}
+                    aria-label={`${t("proposeSwapAction")} ${personName}`}
                     className={className}>
                     <ArrowLeftRightIcon className="mr-1.5 size-3.5" aria-hidden="true" />
                     {t("proposeSwapAction")}

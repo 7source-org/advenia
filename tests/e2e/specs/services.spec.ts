@@ -130,7 +130,7 @@ test("future Services can be edited, cancelled, reopened and removed while histo
         const endpoint = `${base}/${service.id}`;
         await page.goto(`/${church.slug}/services?month=2027-12`);
         const row = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: input.name }) });
-        await row.getByRole("button", { name: "Edit", exact: true }).click();
+        await row.getByRole("button", { name: /^Edit / }).click();
         const dialog = page.getByRole("dialog", { name: "Edit Watch night" });
         await dialog.getByLabel("Name").fill("Year-end worship");
         await dialog.getByRole("button", { name: "Save changes" }).click();
@@ -198,13 +198,13 @@ test("a Service's form comes when it is asked for, refuses hours that go backwar
         const dialog = page.getByRole("dialog", { name: "Edit Watch night" });
         await expect(page.getByLabel("End time")).toHaveCount(0);
 
-        await row.getByRole("button", { name: "Edit", exact: true }).press("Enter");
+        await row.getByRole("button", { name: /^Edit / }).press("Enter");
         await expect(dialog.getByLabel("Name")).toBeFocused();
         await dialog.getByRole("button", { name: "Save changes" }).click();
         await expect(page.getByText("No changes to save")).toBeVisible();
         await expect(dialog).toBeHidden();
 
-        await row.getByRole("button", { name: "Edit", exact: true }).click();
+        await row.getByRole("button", { name: /^Edit / }).click();
         const end = dialog.getByLabel("End time");
         await dialog.getByText("Ends the next day").click();
         await dialog.getByRole("button", { name: "Save changes" }).click();

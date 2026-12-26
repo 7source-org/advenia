@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
 import { FormSkeleton } from "@/components/form-skeleton";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
+import { RowVerb } from "@/components/row-verb";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { Service } from "@/features/services/schemas";
@@ -23,7 +24,7 @@ export function ResolveTimeDialog(props: ResolveTimeFormProps) {
         <FormDialog
             trigger={
                 <Button size="sm" variant="outline" {...preloadOnApproach(loadForm)}>
-                    {t("resolveTime")}
+                    <RowVerb of={props.service.name}>{t("resolveTime")}</RowVerb>
                 </Button>
             }>
             <ResolveTime {...props} />

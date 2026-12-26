@@ -60,6 +60,11 @@ async function openDialog() {
 
 const publishButton = () => screen.getByRole("button", { name: /^Publish \d+ Schedule/ });
 
+async function chooseMinistry(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(screen.getByRole("combobox", { name: "Ministry" }));
+    await user.click(await screen.findByRole("option", { name }));
+}
+
 beforeEach(() => {
     read.mockReset();
     publish.mockReset();
@@ -72,7 +77,7 @@ describe("PublishMonthDialog", () => {
         const user = await openDialog();
         await screen.findByText("Choir Sabbath");
 
-        await user.selectOptions(screen.getByLabelText("Ministry"), "Welcome");
+        await chooseMinistry(user, "Welcome");
 
         expect(screen.queryByText("Choir Sabbath")).not.toBeInTheDocument();
         expect(publishButton()).toBeDisabled();
@@ -86,7 +91,7 @@ describe("PublishMonthDialog", () => {
             .mockResolvedValueOnce(previewOf(welcome, "Door Sabbath"));
         const user = await openDialog();
         await screen.findByText("Choir Sabbath");
-        await user.selectOptions(screen.getByLabelText("Ministry"), "Welcome");
+        await chooseMinistry(user, "Welcome");
 
         expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
         expect(screen.queryByText("Choir Sabbath")).not.toBeInTheDocument();
@@ -111,7 +116,7 @@ describe("PublishMonthDialog", () => {
         const [late, current] = [later(), later()];
         read.mockReturnValueOnce(late.promise).mockReturnValueOnce(current.promise);
         const user = await openDialog();
-        await user.selectOptions(screen.getByLabelText("Ministry"), "Welcome");
+        await chooseMinistry(user, "Welcome");
 
         current.answer(previewOf(welcome, "Door Sabbath"));
         await screen.findByText("Door Sabbath");

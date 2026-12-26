@@ -72,14 +72,10 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
                     </p>
                 </div>
                 {service.status === "cancelled" ? (
-                    <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                        {schedules("cancelledScheduleNotice")}
-                    </p>
+                    <p className="rounded-lg bg-secondary p-3 text-secondary-foreground">{schedules("cancelledScheduleNotice")}</p>
                 ) : (
                     service.timeStatus === "pending" && (
-                        <p role="alert" className="rounded-lg bg-secondary p-3 text-secondary-foreground">
-                            {schedules("timePendingScheduleNotice")}
-                        </p>
+                        <p className="rounded-lg bg-secondary p-3 text-secondary-foreground">{schedules("timePendingScheduleNotice")}</p>
                     )
                 )}
                 {canPrint && ministries.length > 0 && (

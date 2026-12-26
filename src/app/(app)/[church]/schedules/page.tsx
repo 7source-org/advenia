@@ -105,7 +105,7 @@ async function SchedulesPage({ params, searchParams }: Props) {
                         {data.map(({ service, ministries }) => (
                             <li key={service.id} className="space-y-2 p-4">
                                 <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="font-semibold">
+                                    <h3 className="min-w-0 font-semibold">
                                         {opensUnifiedSchedule(
                                             context,
                                             ministries.some(({ status }) => status === "published"),
@@ -134,7 +134,7 @@ async function SchedulesPage({ params, searchParams }: Props) {
                                             <Link
                                                 href={`${href}/${service.id}/${ministryId}?${origin}`}
                                                 prefetch={false}
-                                                className="font-medium underline underline-offset-4">
+                                                className="min-w-0 font-medium underline underline-offset-4">
                                                 {name}
                                             </Link>
                                             <div className="flex flex-wrap items-center gap-2">

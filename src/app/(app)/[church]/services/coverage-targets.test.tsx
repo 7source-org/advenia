@@ -66,7 +66,7 @@ async function openService() {
             service={{ ...hours, id: "s1", version: "v1", seriesId: null, localDate: "2028-11-04", ministries }}
         />,
     );
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit Worship" }));
     await screen.findByLabelText("Name");
     return { user, submit: "Save changes", action: vi.mocked(updateServiceAction) };
 }
@@ -113,12 +113,12 @@ async function openSeries() {
             }}
         />,
     );
-    await user.click(screen.getByRole("button", { name: "Edit" }));
+    await user.click(screen.getByRole("button", { name: "Edit Worship" }));
     await screen.findByLabelText("Name");
     return { user, submit: "Save changes", action: vi.mocked(updateServiceSeriesAction) };
 }
 
-const target = (name: string) => screen.getByLabelText(`Coverage target for ${name}`);
+const target = (name: string) => screen.getByLabelText(new RegExp(`^Coverage target for ${name} in `));
 
 beforeEach(() => {
     vi.clearAllMocks();

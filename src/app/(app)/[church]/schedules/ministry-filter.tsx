@@ -48,12 +48,13 @@ export function MinistryFilter({ month, selected = "", ministries }: MinistryFil
             <input type="hidden" name="month" value={month} />
             <Field>
                 <FieldLabel htmlFor="schedule-ministry">{t("ministry")}</FieldLabel>
+                {/* eslint-disable-next-line advenia/no-native-select -- E2: the filter form submits as a native GET before the page is interactive */}
                 <select
                     ref={select}
                     id="schedule-ministry"
                     name="ministryId"
                     defaultValue={selected}
-                    className="h-9 rounded-md border bg-background px-2 text-sm">
+                    className="h-9 rounded-md border bg-background px-2 text-base md:text-sm">
                     <option value="">{t("allMinistries")}</option>
                     {ministries.map(({ ministryId, name }) => (
                         <option key={ministryId} value={ministryId}>

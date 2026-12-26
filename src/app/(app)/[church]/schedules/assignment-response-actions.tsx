@@ -19,6 +19,7 @@ export function AssignmentResponseActions({
     canConfirm,
     canDecline,
     describedBy,
+    of,
 }: {
     churchId: string;
     schedule: ScheduleKey;
@@ -28,6 +29,8 @@ export function AssignmentResponseActions({
     canDecline: boolean;
     /** Ids of what tells this Assignment from the others on screen */
     describedBy?: string;
+    /** Name appended for screen readers when repeated in a list of people */
+    of?: string;
 }) {
     const t = useTranslations("Schedules");
     const call = useServerAction();
@@ -53,6 +56,7 @@ export function AssignmentResponseActions({
                 <PendingButton
                     type="button"
                     size="sm"
+                    aria-label={of ? `${t("confirm")} ${of}` : undefined}
                     aria-describedby={describedBy}
                     pending={pending}
                     pendingLabel={t("confirming")}
@@ -66,6 +70,7 @@ export function AssignmentResponseActions({
                         type="button"
                         size="sm"
                         variant="outline"
+                        aria-label={of ? `${t("decline")} ${of}` : undefined}
                         aria-describedby={describedBy}
                         disabled={pending}
                         onClick={declineConfirm.show}>

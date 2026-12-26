@@ -6,6 +6,7 @@ import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
 import { FormSkeleton } from "@/components/form-skeleton";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
+import { RowVerb } from "@/components/row-verb";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { SelectableServiceMinistry, ServiceSeries, ServiceSeriesSuggestion } from "@/features/services/schemas";
@@ -60,7 +61,7 @@ export function EditServiceSeriesDialog(props: EditServiceSeriesFormProps) {
             className={dialogClass}
             trigger={
                 <Button variant="outline" {...preloadOnApproach(loadEditForm)}>
-                    {t("edit")}
+                    <RowVerb of={props.series.name}>{t("edit")}</RowVerb>
                 </Button>
             }>
             <EditServiceSeries {...props} />

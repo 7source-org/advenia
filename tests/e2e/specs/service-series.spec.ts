@@ -107,7 +107,7 @@ test("moving and deleting one occurrence preserves the original series week acro
         await page.goto(`${path}?month=2028-01`);
         const agenda = page.getByRole("region", { name: "Services this month" });
         const source = agenda.getByRole("listitem").filter({ hasText: "January 1, 2028" });
-        await source.getByRole("button", { name: "Edit", exact: true }).click();
+        await source.getByRole("button", { name: /^Edit / }).click();
         const dialog = page.getByRole("dialog", { name: "Edit Weekly worship" });
         await dialog.getByLabel("Name").fill("Special worship");
         await dialog.getByLabel("Date", { exact: true }).fill("2028-02-05");
@@ -173,7 +173,7 @@ test("effective-dated series edits update eligible Services while keeping except
         const page = await administrator.context.newPage();
         await page.goto(path);
         const seriesSection = page.getByRole("region", { name: "Weekly Service series" });
-        await seriesSection.getByRole("button", { name: "Edit", exact: true }).click();
+        await seriesSection.getByRole("button", { name: /^Edit / }).click();
         const dialog = page.getByRole("dialog", { name: "Edit Weekly worship" });
         await dialog.getByLabel("Name").fill("Morning worship");
         await dialog.getByLabel("Weekday").click();
@@ -232,7 +232,7 @@ test("effective-dated series edits update eligible Services while keeping except
 
         // Renaming from an earlier date in the UI sends only the changed field, keeping February's scheduled hours intact.
         await page.reload();
-        await seriesSection.getByRole("button", { name: "Edit", exact: true }).click();
+        await seriesSection.getByRole("button", { name: /^Edit / }).click();
         const renameDialog = page.getByRole("dialog", { name: "Edit Morning worship" });
         await renameDialog.getByLabel("Name").fill("Sunday worship");
         await renameDialog.getByLabel("Effective date").fill("2028-01-20");
@@ -302,7 +302,7 @@ test("pausing and resuming a series hides series-owned Services while keeping ex
         const page = await administrator.context.newPage();
         await page.goto(`${path}?month=2028-01`);
         const seriesSection = page.getByRole("region", { name: "Weekly Service series" });
-        await seriesSection.getByRole("button", { name: "Pause", exact: true }).click();
+        await seriesSection.getByRole("button", { name: /^Pause / }).click();
         const pauseDialog = page.getByRole("dialog", { name: "Pause Sabbath worship" });
         await pauseDialog.getByLabel("Pause date").fill("2028-01-08");
         await pauseDialog.getByRole("button", { name: "Pause series" }).click();
@@ -317,7 +317,7 @@ test("pausing and resuming a series hides series-owned Services while keeping ex
         expect(await (await api.get(`${base}/services?month=2028-02`)).json()).toMatchObject({ data: [] });
         expect(await (await api.get(`${base}/services?month=2028-03`)).json()).toMatchObject({ data: [] });
 
-        await seriesSection.getByRole("button", { name: "Resume", exact: true }).click();
+        await seriesSection.getByRole("button", { name: /^Resume / }).click();
         const resumeDialog = page.getByRole("dialog", { name: "Resume Sabbath worship" });
         await resumeDialog.getByLabel("Restart date").fill("2028-02-12");
         await resumeDialog.getByRole("button", { name: "Resume series" }).click();
@@ -473,7 +473,7 @@ test("administrators plan Ministries, Positions and coverage targets on a series
         await expect(jan1).toContainText("Projection (3)");
         await expect(jan1).toContainText("General (1)");
 
-        await jan1.getByRole("button", { name: "Edit", exact: true }).click();
+        await jan1.getByRole("button", { name: /^Edit / }).click();
         const editDialog = page.getByRole("dialog", { name: "Edit Sabbath worship" });
         await editDialog.getByLabel("Coverage target for Projection").fill("5");
         await editDialog.getByRole("button", { name: "Remove Welcome" }).click();
@@ -528,8 +528,8 @@ test("administrators plan Ministries, Positions and coverage targets on a series
             }),
         ]);
 
-        await jan1.getByRole("button", { name: "Edit", exact: true }).click();
-        await editDialog.getByRole("button", { name: "Reset", exact: true }).click();
+        await jan1.getByRole("button", { name: /^Edit / }).click();
+        await editDialog.getByRole("button", { name: /^Reset / }).click();
         await expect(editDialog.getByLabel("Coverage target for Projection")).toHaveValue("3");
         await editDialog.getByRole("button", { name: "Save changes" }).click();
         await expect(editDialog).toBeHidden();
@@ -556,7 +556,7 @@ test("administrators plan Ministries, Positions and coverage targets on a series
         ]);
 
         await page.reload();
-        await seriesItem.getByRole("button", { name: "Edit", exact: true }).click();
+        await seriesItem.getByRole("button", { name: /^Edit / }).click();
         const seriesEditor = page.getByRole("dialog", { name: "Edit Sabbath worship" });
         await expect(seriesEditor.getByRole("button", { name: "Remove Welcome" })).toBeVisible();
         await seriesEditor.getByLabel("Effective date").fill("2028-01-15");
@@ -645,7 +645,7 @@ test("an invalid Coverage target is marked and focused, and an empty one goes ba
             [vespers, "Vespers"],
             [series, pattern.name],
         ] as const) {
-            await item.getByRole("button", { name: "Edit", exact: true }).click();
+            await item.getByRole("button", { name: /^Edit / }).click();
             const dialog = page.getByRole("dialog", { name: `Edit ${name}` });
             const projection = dialog.getByLabel("Coverage target for Projection");
             const door = dialog.getByLabel("Coverage target for Door");

@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -23,18 +23,28 @@ import {
     moveAssignmentSchema,
 } from "@/features/schedules/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
+import { focusTitle, sectionTitleOf } from "@/lib/focus-section-title";
 import { addAssignmentAction, moveAssignmentAction, removeAssignmentAction, searchSchedulePeopleAction } from "./actions";
 import { ConflictBadges, ConflictList, type ConflictDetails } from "./conflict-list";
 import { formatPersonContact } from "./format-contact";
 import { ReviewedPreviewBody } from "./reviewed-preview-body";
 import { useReviewedPreview } from "./use-reviewed-preview";
 
-export type ScheduleControls = { churchId: string; country: string; schedule: ScheduleKey; version: string };
+export type ScheduleControls = { churchId: string; schedule: ScheduleKey; version: string };
 type Position = Schedule["positions"][number];
-type Assignment = Position["assignments"][number];
 type CandidatesResult = { candidates: ScheduleCandidates; details: ConflictDetails };
 
-export function AddPerson({ churchId, country, schedule, positionId, version }: ScheduleControls & { positionId: string }) {
+/** Remembers which Assignment the user just moved so its Move button takes focus once the row mounts under the new Position. */
+const movedAssignments = new Set<string>();
+
+export function AddPerson({
+    churchId,
+    country,
+    schedule,
+    positionId,
+    positionName,
+    version,
+}: ScheduleControls & { country: string; positionId: string; positionName: string }) {
     const t = useTranslations("Schedules");
     const call = useServerAction();
     const inputId = useId();
@@ -72,10 +82,12 @@ export function AddPerson({ churchId, country, schedule, positionId, version }: 
 
     return (
         <Dialog open={reviewed.open} onOpenChange={handleOpenChange}>
-            <DialogTrigger render={<Button variant="outline" />}>{t("addPerson")}</DialogTrigger>
+            <DialogTrigger render={<Button variant="outline" aria-label={`${t("addPerson")} ${positionName}`} />}>
+                {t("addPerson")}
+            </DialogTrigger>
             <DialogContent>
                 <DialogHeader>
-                    <DialogTitle>{t("addPerson")}</DialogTitle>
+                    <DialogTitle>{t("addPersonToPosition", { position: positionName })}</DialogTitle>
                     <DialogDescription>{t("suggestionOrder")}</DialogDescription>
                 </DialogHeader>
                 <form
@@ -174,28 +186,62 @@ export function AssignmentControls({
     churchId,
     schedule,
     version,
-    assignment,
+    assignmentId,
+    personName,
+    positionName,
     destinations,
-}: ScheduleControls & { assignment: Assignment; destinations: ReadonlyArray<Pick<Position, "positionId" | "name">> }) {
+}: ScheduleControls & {
+    assignmentId: string;
+    personName: string;
+    positionName: string;
+    destinations: ReadonlyArray<Pick<Position, "positionId" | "name">>;
+}) {
     const t = useTranslations("Schedules");
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const inputId = useId();
     const confirm = useConfirmDialog();
+    const region = useRef<HTMLDivElement>(null);
+    const moveButton = useRef<HTMLButtonElement>(null);
+    const removed = useRef(false);
+    const [removing, setRemoving] = useState<{ name: string; position: string } | null>(null);
     const items = destinations.map(({ positionId, name }) => ({ value: positionId, label: name ?? t("implicitPosition") }));
     const form = useForm<MoveAssignmentInput>({
         resolver: zodResolver(moveAssignmentSchema(validation)),
         defaultValues: { positionId: items[0]?.value ?? "" },
     });
 
+    // Moving an Assignment unmounts this row from the old Position and mounts it in the new one: restore focus to Move
+    useLayoutEffect(() => {
+        if (!movedAssignments.delete(assignmentId)) return;
+        moveButton.current?.focus();
+    }, [assignmentId]);
+
+    // When the Assignment is removed and unmounts with the page refresh, move focus to the Position's heading
+    useLayoutEffect(
+        () => () => {
+            if (!removed.current || !region.current) return;
+            const title = sectionTitleOf(region.current);
+            queueMicrotask(() => {
+                const focused = document.activeElement;
+                if (!focused || focused === document.body) focusTitle(title());
+            });
+        },
+        [],
+    );
+
     async function move(values: MoveAssignmentInput) {
-        const result = await call(moveAssignmentAction, churchId, schedule, assignment.id, values, version);
-        if (result.ok) toast.success(t("assignmentMoved"));
-        else toastFailure(result);
+        const result = await call(moveAssignmentAction, churchId, schedule, assignmentId, values, version);
+        if (result.ok) {
+            movedAssignments.add(assignmentId);
+            toast.success(t("assignmentMoved"));
+        } else {
+            toastFailure(result);
+        }
     }
 
     return (
-        <div className="flex flex-wrap items-end gap-2">
+        <div ref={region} className="flex flex-wrap items-end gap-2">
             {items.length > 0 && (
                 <form method="post" className="flex flex-wrap items-end gap-2" onSubmit={form.handleSubmit(move)} noValidate>
                     <Controller
@@ -209,7 +255,10 @@ export function AssignmentControls({
                                     value={field.value}
                                     onValueChange={field.onChange}
                                     disabled={form.formState.isSubmitting}>
-                                    <SelectTrigger id={inputId} aria-invalid={fieldState.invalid}>
+                                    <SelectTrigger
+                                        id={inputId}
+                                        aria-label={`${t("moveTo")} ${personName}`}
+                                        aria-invalid={fieldState.invalid}>
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -224,22 +273,50 @@ export function AssignmentControls({
                             </Field>
                         )}
                     />
-                    <Button type="submit" size="sm" variant="outline" disabled={form.formState.isSubmitting}>
+                    <PendingButton
+                        ref={moveButton}
+                        type="submit"
+                        size="sm"
+                        variant="outline"
+                        aria-label={`${t("move")} ${personName}`}
+                        pending={form.formState.isSubmitting}
+                        pendingLabel={t("moving")}>
                         {t("move")}
-                    </Button>
+                    </PendingButton>
                 </form>
             )}
-            <Button variant="outline" size="sm" disabled={form.formState.isSubmitting} onClick={confirm.show}>
+            <Button
+                variant="outline"
+                size="sm"
+                aria-label={`${t("remove")} ${personName}`}
+                disabled={form.formState.isSubmitting}
+                onClick={() => {
+                    setRemoving({ name: personName, position: positionName });
+                    confirm.show();
+                }}>
                 {t("remove")}
             </Button>
             <ConfirmDialog
                 {...confirm}
                 destructive
-                title={t("removeAssignment")}
+                title={t("removeAssignmentTitle", { name: removing?.name ?? personName })}
+                description={t("removeAssignmentDescription", {
+                    name: removing?.name ?? personName,
+                    position: removing?.position ?? positionName,
+                })}
                 confirmLabel={t("remove")}
+                finalFocus={() => {
+                    if (!removed.current) return true;
+                    const title = region.current ? sectionTitleOf(region.current)() : null;
+                    if (title) focusTitle(title);
+                    return false;
+                }}
                 onConfirm={async () => {
-                    const result = await call(removeAssignmentAction, churchId, schedule, assignment.id, version);
-                    if (result.ok) toast.success(t("assignmentRemoved"));
+                    const result = await call(removeAssignmentAction, churchId, schedule, assignmentId, version);
+                    if (result.ok) {
+                        removed.current = true;
+                        toast.success(t("assignmentRemoved"));
+                    }
                     return result;
                 }}
             />

@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { RowVerb } from "@/components/row-verb";
 import { Button } from "@/components/ui/button";
 import { useServerAction } from "@/hooks/use-server-action";
 import { changeServiceLifecycleAction } from "./actions";
@@ -31,10 +32,10 @@ export function ServiceLifecycleButtons({
     return (
         <>
             <Button variant="outline" onClick={() => setAction(statusAction)}>
-                {t(statusAction)}
+                <RowVerb of={name}>{t(statusAction)}</RowVerb>
             </Button>
             <Button variant="outline" onClick={() => setAction("delete")}>
-                {t("delete")}
+                <RowVerb of={name}>{t("delete")}</RowVerb>
             </Button>
             {action && (
                 <ConfirmDialog

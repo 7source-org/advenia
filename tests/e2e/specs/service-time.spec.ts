@@ -186,9 +186,9 @@ test("published Schedules keep responses while Service hours are reviewed and re
         const personPage = await person.context.newPage();
         const detail = `/${church.slug}/schedules/${service.id}/${ministry.id}`;
         await personPage.goto(detail);
-        await expect(personPage.getByRole("alert").filter({ hasText: "Responses are suspended." })).toBeVisible();
+        await expect(personPage.getByText("Responses are suspended.")).toBeVisible();
         await expect(personPage.getByText("Confirmed", { exact: true })).toBeVisible();
-        await expect(personPage.getByRole("button", { name: "Decline", exact: true })).toHaveCount(0);
+        await expect(personPage.getByRole("button", { name: /^Decline / })).toHaveCount(0);
 
         await page.goto(`/${church.slug}/services?month=${month}`);
         await expect(page.getByText("Time pending", { exact: true })).toBeVisible();
@@ -230,7 +230,7 @@ test("published Schedules keep responses while Service hours are reviewed and re
         expect((await stale.json()).error.code).toBe("SCHEDULE_PUBLICATION_CHANGED");
         await personPage.reload();
         await expect(personPage.getByText("Responses are suspended.", { exact: false })).toHaveCount(0);
-        await personPage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await personPage.getByRole("button", { name: /^Confirm / }).click();
         await expect(personPage.getByText("Confirmed", { exact: true })).toBeVisible();
     } finally {
         await request.delete(base, { data: { name: church.name } });

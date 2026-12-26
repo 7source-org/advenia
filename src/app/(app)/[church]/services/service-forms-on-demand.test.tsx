@@ -76,11 +76,11 @@ it("has no form until one is opened, and loads its code as the person approaches
     expect(document.querySelector("form, input")).toBeNull();
     expect(loaded).toEqual([]);
 
-    const [edit] = screen.getAllByRole("button", { name: "Edit" });
+    const [edit] = screen.getAllByRole("button", { name: /^Edit / });
     await user.hover(edit!);
     await waitFor(() => expect(loaded).toEqual(["EditServiceForm"]));
     expect(document.querySelector("form, input")).toBeNull();
-    act(() => screen.getAllByRole("button", { name: "Pause" })[0]!.focus());
+    act(() => screen.getAllByRole("button", { name: /^Pause / })[0]!.focus());
     await waitFor(() => expect(loaded).toEqual(["EditServiceForm", "PauseServiceSeriesForm"]));
 
     await user.click(edit!);

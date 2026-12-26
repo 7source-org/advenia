@@ -7,6 +7,7 @@ import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { MonthPublishPreview } from "@/features/schedules/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatServiceHours } from "../services/format-service-hours";
@@ -59,6 +60,7 @@ export function PublishMonthDialog({
 
     const monthLabel = format.dateTime(localDateOf(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" });
     const readyCount = reviewed.preview?.ready.length ?? 0;
+    const ministryItems = ministries.map(({ ministryId: value, name: label }) => ({ value, label }));
 
     return (
         <Dialog open={reviewed.open} onOpenChange={reviewed.onOpenChange}>
@@ -71,19 +73,24 @@ export function PublishMonthDialog({
                 {ministries.length > 1 && (
                     <Field>
                         <FieldLabel htmlFor={selectId}>{t("ministry")}</FieldLabel>
-                        {/* eslint-disable-next-line no-restricted-syntax -- native select kept for existing Playwright selectOption flow */}
-                        <select
-                            id={selectId}
+                        <Select
+                            items={ministryItems}
                             value={reviewed.target}
                             disabled={reviewed.applying}
-                            onChange={(event) => reviewed.select(event.target.value)}
-                            className="h-9 rounded-md border bg-background px-2 text-sm">
-                            {ministries.map(({ ministryId: id, name }) => (
-                                <option key={id} value={id}>
-                                    {name}
-                                </option>
-                            ))}
-                        </select>
+                            onValueChange={(value) => {
+                                if (value) reviewed.select(value);
+                            }}>
+                            <SelectTrigger id={selectId} className="w-full">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {ministryItems.map(({ value, label }) => (
+                                    <SelectItem key={value} value={value}>
+                                        {label}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                     </Field>
                 )}
                 <ReviewedPreviewBody

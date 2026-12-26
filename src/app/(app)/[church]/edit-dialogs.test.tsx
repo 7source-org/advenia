@@ -111,7 +111,7 @@ const dialogs: Record<string, EditDialog> = {
                 service={{ ...hours, id: "s1", name, version, seriesId: null, localDate: "2028-11-04", ministries: [] }}
             />
         ),
-        open: press("Edit"),
+        open: async (user) => user.click(screen.getByRole("button", { name: /^Edit / })),
         action: vi.mocked(updateServiceAction),
     },
     series: {
@@ -132,7 +132,7 @@ const dialogs: Record<string, EditDialog> = {
                 }}
             />
         ),
-        open: press("Edit"),
+        open: async (user) => user.click(screen.getByRole("button", { name: /^Edit / })),
         action: vi.mocked(updateServiceSeriesAction),
     },
     pause: {
@@ -147,7 +147,7 @@ const dialogs: Record<string, EditDialog> = {
         after: "2028-12-08",
         typed: "2029-01-05",
         field: "Pause date",
-        open: press("Pause"),
+        open: press("Pause Worship"),
         save: "Pause series",
         action: vi.mocked(pauseServiceSeriesAction),
     },
@@ -163,7 +163,7 @@ const dialogs: Record<string, EditDialog> = {
         after: "2028-12-08",
         typed: "2029-01-05",
         field: "Restart date",
-        open: press("Resume"),
+        open: press("Resume Worship"),
         save: "Resume series",
         action: vi.mocked(resumeServiceSeriesAction),
     },

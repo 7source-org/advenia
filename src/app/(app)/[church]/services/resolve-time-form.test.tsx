@@ -23,7 +23,7 @@ async function open(pendingTimes: Service["pendingTimes"]) {
             service={{ id: "s1", name: "Vigil", timeZone: "America/New_York", version: "v1", pendingTimes }}
         />,
     );
-    await user.click(screen.getByRole("button", { name: "Resolve time" }));
+    await user.click(screen.getByRole("button", { name: "Resolve time Vigil" }));
     await user.click(await screen.findByRole("button", { name: "Save time" }));
     return user;
 }

@@ -29,19 +29,20 @@ function SchedulePage() {
         <section key={id} aria-label={name}>
             <CoverageForm
                 churchId="c1"
-                country="BR"
                 schedule={{ serviceId: "s1", ministryId: "m1" }}
                 version={page.version}
-                position={{ positionId: id, targetOverride: page.targets[id] ?? null } as Parameters<typeof CoverageForm>[0]["position"]}
+                positionId={id}
+                positionName={name}
+                targetOverride={page.targets[id] ?? null}
             />
         </section>
     ));
 }
 
 const position = (name: string) => within(screen.getByRole("region", { name }));
-const target = (name: string) => position(name).getByLabelText("Target override");
+const target = (name: string) => position(name).getByLabelText(`Target override ${name}`);
 const press = (user: ReturnType<typeof userEvent.setup>, name: string) =>
-    user.click(position(name).getByRole("button", { name: "Save target" }));
+    user.click(position(name).getByRole("button", { name: `Save target ${name}` }));
 
 beforeEach(() => {
     Object.assign(server, { version: 0, targets: {} });
@@ -62,9 +63,11 @@ it("saves three targets in turn, each keeping what is typed in the others, with 
 
     await press(user, "Keyboard");
     await waitFor(() => expect(server.version).toBe(1));
+    expect(position("Keyboard").getByRole("button", { name: "Save target Keyboard" })).toHaveFocus();
     readPage();
     await waitFor(() => expect(target("Vocals")).toHaveValue(3));
     expect(target("Sound")).toHaveValue(4);
+    expect(position("Keyboard").getByRole("button", { name: "Save target Keyboard" })).toHaveFocus();
 
     await press(user, "Vocals");
     await press(user, "Sound");

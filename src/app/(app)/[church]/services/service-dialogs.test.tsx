@@ -84,7 +84,7 @@ async function open(button: string, dialog: ReactNode) {
 
 const openNewService = () => open("New Service", <CreateServiceDialog {...church} {...month} />);
 const openService = (changes: Partial<typeof service> = {}) =>
-    open("Edit", <EditServiceDialog {...church} {...month} service={{ ...service, ...changes }} />);
+    open("Edit Worship", <EditServiceDialog {...church} {...month} service={{ ...service, ...changes }} />);
 const openNewSeries = () =>
     open(
         "New weekly series",
@@ -92,7 +92,7 @@ const openNewSeries = () =>
     );
 const openSeries = () =>
     open(
-        "Edit",
+        "Edit Worship",
         <EditServiceSeriesDialog
             {...church}
             today="2028-11-01"
@@ -209,7 +209,7 @@ it("ticks a Position by its text", async () => {
 describe("typing a Coverage target", () => {
     // Not "Ends the next day", which the form draws again once, when it has something to lose
     const drawn = () => vi.mocked(Checkbox).mock.calls.filter(([props]) => props["aria-labelledby"]?.includes(SOUND));
-    const target = (name: string) => screen.getByLabelText(`Coverage target for ${name}`);
+    const target = (name: string) => screen.getByLabelText(`Coverage target for ${name} in Sound`);
 
     it("draws no other Position", async () => {
         const user = await openService();
@@ -222,7 +222,7 @@ describe("typing a Coverage target", () => {
 
     it("draws no other Position after a refusal either", async () => {
         const user = await openService();
-        await fill(user, "Coverage target for Desk", "0");
+        await fill(user, "Coverage target for Desk in Sound", "0");
         await press(user, "Save changes");
         await waitFor(() => expect(target("Desk")).toBeInvalid());
         await user.click(target("Projection"));

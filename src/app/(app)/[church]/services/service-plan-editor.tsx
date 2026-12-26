@@ -180,6 +180,7 @@ const PlanEditor = memo(function PlanEditor({
                                             key={position.positionId}
                                             id={fieldId(ministryId, position.positionId)}
                                             ministryId={ministryId}
+                                            ministryName={ministryName}
                                             position={position}
                                             selected={positionIds.includes(position.positionId)}
                                             review={reviewById.get(position.positionId)}

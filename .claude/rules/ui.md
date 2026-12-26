@@ -21,7 +21,7 @@ paths:
   new link in the menu or in a reply does the same.
 - shadcn on **Base UI**: compose with `render` (not `asChild`), e.g. `<DropdownMenuItem render={<Link href="/" />}>`;
   a link that looks like a button is `<Link className={buttonVariants({ variant })}>` (lint forbids
-  `<Button render={<Link />}>` and controlled native `<select>`). `Select` and `Combobox` take `items`. Missing a
+  `<Button render={<Link />}>` and any native `<select>` without a written reason). `Select` and `Combobox` take `items`. Missing a
   component: `npx shadcn@latest add <name>` (answer "no" to overwriting
   `button.tsx`: `yes n | npx shadcn@latest add <name>`). Don't edit `src/components/ui` except for commented fixes.
   `shadcn add` may append CSS variables to `globals.css`: move theme values to `theme.css`.
@@ -235,7 +235,7 @@ paths:
   title of its own, `render={<h3 />}`. A page's title is `type-title` and a section's may be `type-heading`.
 - `DialogContent` and `AlertDialogContent` never pass the window's height and scroll inside: a dialog sets its width, never
   `max-h-…` or `overflow-y-auto` (architecture test). One that fills a phone's screen says `max-h-none`.
-- Set once in the base layer of `src/app/globals.css`, never in a component: balanced titles (`h1` to `h6`), the answer and the colour of a tap,
+- Set once in the base layer of `src/app/globals.css`, never in a component: balanced titles (`h1` to `h6`), `overflow-wrap: anywhere` on `body`, the answer and the colour of a tap,
   and the page that does not bounce with a mouse. What takes a drag of its own says `touch-none`. The colour of the browser's
   bar is `src/components/theme-color.tsx`.
 - Nothing fixed covers the end of a page: `main` leaves room for the assistant's launcher (`app-shell.tsx`), and toasts show at the

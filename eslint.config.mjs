@@ -13,6 +13,7 @@ import globals from "globals";
 import { authErrorThroughHelper } from "./eslint/auth-error-through-helper.mjs";
 import { dialogWidth } from "./eslint/dialog-width.mjs";
 import { noAutofocus } from "./eslint/no-autofocus.mjs";
+import { noNativeSelect } from "./eslint/no-native-select.mjs";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
 import { refreshWithReason } from "./eslint/refresh-with-reason.mjs";
@@ -101,6 +102,7 @@ const advenia = {
         "auth-error-through-helper": authErrorThroughHelper,
         "dialog-width": dialogWidth,
         "no-autofocus": noAutofocus,
+        "no-native-select": noNativeSelect,
         "no-query-in-loop": noQueryInLoop,
         "no-transition-all": noTransitionAll,
         "refresh-with-reason": refreshWithReason,
@@ -343,7 +345,7 @@ const config = [
         // autoFocus pulls focus away from where the reader expects it; uses that stay carry a written reason
         files: ["src/**/*.tsx"],
         plugins: { advenia },
-        rules: { "advenia/no-autofocus": "error", "advenia/dialog-width": "error" },
+        rules: { "advenia/no-autofocus": "error", "advenia/dialog-width": "error", "advenia/no-native-select": "error" },
     },
     {
         // the cells of a table, and the focus on their buttons, outlive a render (.claude/rules/ui.md)
@@ -426,10 +428,6 @@ const config = [
                     selector: 'JSXOpeningElement[name.name="Button"] JSXAttribute[name.name="render"] JSXOpeningElement[name.name="Link"]',
                     message:
                         "Links that look like buttons must be <Link className={buttonVariants(...)}> (never <Button render={<Link />}>).",
-                },
-                {
-                    selector: 'JSXOpeningElement[name.name="select"]:has(JSXAttribute[name.name="onChange"])',
-                    message: "Use the shadcn Select component instead of a native controlled <select> (or disable with the reason).",
                 },
             ],
         },

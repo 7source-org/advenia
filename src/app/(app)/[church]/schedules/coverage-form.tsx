@@ -9,7 +9,7 @@ import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { type SaveCoverageInput, type Schedule, saveCoverageSchema } from "@/features/schedules/schemas";
+import { type SaveCoverageInput, saveCoverageSchema } from "@/features/schedules/schemas";
 import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
 import { failureOf } from "@/lib/form-refusal";
@@ -17,10 +17,12 @@ import { saveCoverageAction } from "./actions";
 import type { ScheduleControls } from "./staffing-controls";
 
 type Props = ScheduleControls & {
-    position: Schedule["positions"][number];
+    positionId: string;
+    positionName: string;
+    targetOverride: number | null;
 };
 
-export function CoverageForm({ churchId, schedule, position, version }: Props) {
+export function CoverageForm({ churchId, schedule, positionId, positionName, targetOverride, version }: Props) {
     const call = useServerAction();
     const id = useId();
     const t = useTranslations("Schedules");
@@ -28,14 +30,14 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
     const validation = useTranslations("Validation");
     const form = useForm<SaveCoverageInput>({
         resolver: zodResolver(saveCoverageSchema(validation)),
-        defaultValues: { positionId: position.positionId, targetOverride: position.targetOverride },
+        defaultValues: { positionId, targetOverride },
     });
 
     const page = usePageForm(
         form,
         {
             id: `${schedule.serviceId}:${schedule.ministryId}`,
-            values: { positionId: position.positionId, targetOverride: position.targetOverride },
+            values: { positionId, targetOverride },
             version,
         },
         { focus: "targetOverride" },
@@ -71,13 +73,19 @@ export function CoverageForm({ churchId, schedule, position, version }: Props) {
                                 const raw = event.target.value;
                                 field.onChange(raw === "" ? null : Number(raw));
                             }}
+                            aria-label={`${t("targetOverride")} ${positionName}`}
                             aria-invalid={fieldState.invalid}
                         />
                         <FieldError errors={[fieldState.error]} />
                     </Field>
                 )}
             />
-            <PendingButton type="submit" variant="outline" pending={form.formState.isSubmitting} pendingLabel={common("saving")}>
+            <PendingButton
+                type="submit"
+                variant="outline"
+                aria-label={`${t("saveTarget")} ${positionName}`}
+                pending={form.formState.isSubmitting}
+                pendingLabel={common("saving")}>
                 {t("saveTarget")}
             </PendingButton>
             <div className="basis-full empty:hidden">

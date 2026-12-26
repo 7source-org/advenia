@@ -227,7 +227,7 @@ test("position review differs from unresolved Assignments and removing the Minis
         await page.reload();
         const review = page.getByRole("region", { name: "Assignments to resolve" });
         await expect(review.getByText("Casey Singer")).toBeVisible();
-        await review.getByRole("button", { name: "Move", exact: true }).click();
+        await review.getByRole("button", { name: /^Move / }).click();
         await expect(review).toHaveCount(0);
         await expect(page.getByText("Casey Singer")).toBeVisible();
 
@@ -237,7 +237,7 @@ test("position review differs from unresolved Assignments and removing the Minis
             error: { code: "SERVICE_DRAFT_DISCARD_REQUIRED", details: { draftIds: [draft.id] } },
         });
         await page.goto(`/${church.slug}/services?month=2028-12`);
-        await page.getByRole("button", { name: "Edit", exact: true }).click();
+        await page.getByRole("button", { name: "Edit Choir practice" }).click();
         const form = page.getByRole("dialog", { name: "Edit Choir practice" });
         await form.getByRole("button", { name: "Remove Music" }).click();
         await form.getByRole("button", { name: "Save changes" }).click();
@@ -697,14 +697,16 @@ test("Publish month publishes nothing when the Ministry chosen after a preview c
 
         // Another administrator deletes Welcome meanwhile, so its preview is refused
         expect((await api.delete(`${base}/ministries/${welcome.id}`, { data: { name: "Welcome" } })).ok()).toBe(true);
-        await dialog.getByLabel("Ministry").selectOption("Welcome");
+        await dialog.getByRole("combobox", { name: "Ministry" }).click();
+        await page.getByRole("option", { name: "Welcome", exact: true }).click();
         await expect(dialog.getByRole("alert")).toBeVisible();
         await expect(dialog.getByText("Sabbath worship")).toBeHidden();
         await expect(dialog.getByRole("button", { name: /^Publish \d+ Schedule/ })).toBeDisabled();
         await expectAccessible(page, { label: "Publish month, preview refused" });
         expect(await (await api.get(`${base}/schedules/${service.id}/${music.id}`)).json()).toMatchObject({ status: "draft" });
 
-        await dialog.getByLabel("Ministry").selectOption("Music");
+        await dialog.getByRole("combobox", { name: "Ministry" }).click();
+        await page.getByRole("option", { name: "Music", exact: true }).click();
         await dialog.getByRole("button", { name: "Publish 1 Schedule" }).click();
         await expect(dialog).toBeHidden();
         expect(await (await api.get(`${base}/schedules/${service.id}/${music.id}`)).json()).toMatchObject({ status: "published" });
@@ -1261,12 +1263,12 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
         const keyboardItem = leaderPage.locator("li", { has: leaderPage.getByRole("heading", { name: "Keyboard" }) });
         const vocalsItem = leaderPage.locator("li", { has: leaderPage.getByRole("heading", { name: "Vocals" }) });
         await expect(keyboardItem.getByText("Confirmed", { exact: true })).toBeVisible();
-        const move = keyboardItem.getByRole("button", { name: "Move", exact: true });
+        const move = keyboardItem.getByRole("button", { name: /^Move / });
         await withoutConnection(leaderPage, () => move.click());
         await expect(keyboardItem.getByText("Confirmed", { exact: true })).toBeVisible();
         // Adding runs inside a transition, whose failures used to take the whole page away
         await vocalsItem.getByRole("button", { name: "Add person" }).click();
-        const adding = leaderPage.getByRole("dialog", { name: "Add person" });
+        const adding = leaderPage.getByRole("dialog", { name: "Add person to Vocals" });
         const addExtra = adding.getByRole("button", { name: /^Add / }).first();
         await expect(addExtra).toBeEnabled();
         await withoutConnection(leaderPage, () => addExtra.click());
@@ -1334,7 +1336,7 @@ test("a Ministry leader edits a published Schedule, preserves Confirmed on Posit
 
         // Removing the last active Assignment in the browser keeps the published Schedule visible with vacancies.
         await leaderPage.reload();
-        await keyboardItem.getByRole("button", { name: "Remove", exact: true }).click();
+        await keyboardItem.getByRole("button", { name: /^Remove / }).click();
         await leaderPage.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
         await expect(keyboardItem.getByText("Vacancies: 1")).toBeVisible({ timeout: 60_000 });
         await expect(leaderPage.getByText("Published", { exact: true })).toBeVisible();
@@ -1510,7 +1512,7 @@ test("cancelling a Service keeps its published Schedule visible with responses s
 
         // Keep the current publication open while the API cancels, reopens and republishes it.
         await alicePage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
-        await expect(alicePage.getByRole("button", { name: "Confirm", exact: true })).toBeVisible();
+        await expect(alicePage.getByRole("button", { name: /^Confirm / })).toBeVisible();
         const servicePath = `${base}/services/${service.id}`;
         const aliceResponsePath = `${schedulePath}/assignments/${aliceAssignmentId}/respond`;
         expect((await api.post(`${servicePath}/cancel`)).status()).toBe(200);
@@ -1535,12 +1537,12 @@ test("cancelling a Service keeps its published Schedule visible with responses s
         const malformed = await alice.context.request.post(aliceResponsePath, { data: { response: "confirm", publishedAt: "invalid" } });
         expect(malformed.status()).toBe(400);
 
-        await alicePage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await alicePage.getByRole("button", { name: /^Confirm / }).click();
         await expect(alicePage.getByText("This Schedule has a new publication. Refresh it before responding.")).toBeVisible();
 
         // A fresh browser view submits the new publication while the prior decline remains closed.
         await alicePage.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
-        await alicePage.getByRole("button", { name: "Confirm", exact: true }).click();
+        await alicePage.getByRole("button", { name: /^Confirm / }).click();
         await expect(alicePage.getByText("Assignment confirmed.")).toBeVisible();
         const freshResponse = await bob.context.request.post(`${schedulePath}/assignments/${bobAssignmentId}/respond`, {
             data: { response: "confirm", publishedAt: latest.publishedAt },
@@ -1644,7 +1646,7 @@ test("rescheduling a published overnight Service keeps its Assignments and asks 
         const adminPage = await administrator.context.newPage();
         await adminPage.goto(`/${church.slug}/services?month=2028-12`);
         const row = adminPage.getByRole("listitem").filter({ has: adminPage.getByRole("heading", { name: "Overnight Worship" }) });
-        await row.getByRole("button", { name: "Edit", exact: true }).click();
+        await row.getByRole("button", { name: "Edit Overnight Worship" }).click();
         const dialog = adminPage.getByRole("dialog", { name: "Edit Overnight Worship" });
         await dialog.getByLabel("End time").fill("03:00");
         await dialog.getByRole("button", { name: "Save changes" }).click();
@@ -1750,7 +1752,7 @@ test("manual staffing orders candidates qualified for the target Position first 
         await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
         const keyboardSection = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Keyboard", exact: true }) });
         await keyboardSection.getByRole("button", { name: "Add person" }).click();
-        const dialog = page.getByRole("dialog", { name: "Add person" });
+        const dialog = page.getByRole("dialog", { name: "Add person to Keyboard" });
         await expect(dialog.getByRole("listitem").first()).toContainText("ZAlice Any");
         await expect(dialog.getByRole("listitem").nth(1)).toContainText("ZBob Keyboard");
         await expect(dialog.getByRole("listitem").nth(2)).toContainText("ACarol Vocals");
@@ -2168,5 +2170,184 @@ test("monthly auto-fill supports All Ministries and single Ministry, omits selec
             anonApi.dispose(),
             keyApi.dispose(),
         ]);
+    }
+});
+
+test("staffing a Schedule by keyboard and screen reader keeps focus, names every control, trims serialized data and fits a phone", async ({
+    browser,
+    request,
+    baseURL,
+}) => {
+    const suffix = Date.now();
+    const longName = "W".repeat(80);
+    const plantedReason = `PLANTED_CONFLICT_REASON_${suffix}`;
+    const plantedEmail = `planted-hidden-${suffix}@example.test`;
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const base = `/api/v1/churches/${church.id}`;
+    const api = administrator.context.request;
+    const page = await administrator.context.newPage();
+
+    try {
+        const music = await (await api.post(`${base}/ministries`, { data: { name: "Music" } })).json();
+        const welcome = await (await api.post(`${base}/ministries`, { data: { name: "Welcome" } })).json();
+        const keyboard = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Keyboard", defaultCoverage: 2 } })
+        ).json();
+        const vocals = await (
+            await api.post(`${base}/ministries/${music.id}/positions`, { data: { name: "Vocals", defaultCoverage: 2 } })
+        ).json();
+
+        const people = await Promise.all(
+            Array.from({ length: 10 }, (_, index) =>
+                api
+                    .post(`${base}/persons`, {
+                        data: {
+                            name: index === 0 ? longName : `Staff Person ${index + 1}`,
+                            email: index === 0 ? plantedEmail : `staff-${index}-${suffix}@example.test`,
+                        },
+                    })
+                    .then((response) => response.json()),
+            ),
+        );
+        await Promise.all(
+            people.map((person, index) =>
+                api.post(`${base}/ministries/${music.id}/people`, {
+                    data: { personId: person.id, positionIds: [index < 5 ? keyboard.id : vocals.id] },
+                }),
+            ),
+        );
+
+        // Plant an Unavailability on person 0 so a Conflict with a reason appears on the Schedule
+        expect(
+            (
+                await api.post(`${base}/persons/${people[0].id}/unavailabilities`, {
+                    data: { kind: "dates", startDate: "2029-03-03", endDate: "2029-03-03", reason: plantedReason },
+                })
+            ).status(),
+        ).toBe(201);
+
+        const service = await (
+            await api.post(`${base}/services`, {
+                data: {
+                    name: longName,
+                    localDate: "2029-03-03",
+                    startTime: "09:00",
+                    endTime: "11:00",
+                    endsNextDay: false,
+                    ministries: [
+                        { ministryId: music.id, positions: [{ positionId: keyboard.id }, { positionId: vocals.id }] },
+                        { ministryId: welcome.id, positions: [{ positionId: `implicit:${welcome.id}` }] },
+                    ],
+                },
+            })
+        ).json();
+
+        const schedulePath = `${base}/schedules/${service.id}/${music.id}`;
+        await api.post(`${schedulePath}/assignments`, { data: { personId: people[0].id, positionId: keyboard.id } });
+        for (let index = 1; index < 10; index++) {
+            await api.post(`${schedulePath}/assignments`, {
+                data: { personId: people[index].id, positionId: index < 5 ? keyboard.id : vocals.id },
+            });
+        }
+
+        // Check raw HTML for SC-15 & SC-20: the planted Unavailability reason and person contact appear only where rendered,
+        // never serialized as JSON object props (`"reason":...` / `"email":...`) for a client component.
+        const htmlResponse = await api.get(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        expect(htmlResponse.status()).toBe(200);
+        const html = await htmlResponse.text();
+        expect(html).toContain(plantedReason);
+        expect(html).not.toMatch(new RegExp(String.raw`\\?"reason\\?":\\?"${plantedReason}\\?"`));
+        expect(html).toContain(plantedEmail);
+        expect(html).not.toMatch(new RegExp(String.raw`\\?"email\\?":\\?"${plantedEmail}\\?"`));
+
+        await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(page.getByRole("heading", { level: 1, name: "Music" })).toBeVisible();
+
+        // SC-10: with 10 people, each Remove, Move and Add person has a distinct accessible name starting with its visible text
+        const readButtonNames = async (prefix: string) => {
+            const buttons = page.getByRole("button", { name: new RegExp(`^${prefix} `) });
+            const count = await buttons.count();
+            const names = await Promise.all(
+                Array.from({ length: count }, (_, i) =>
+                    buttons
+                        .nth(i)
+                        .evaluate((el: HTMLElement) => (el.getAttribute("aria-label") ?? el.textContent ?? "").replace(/\s+/g, " ").trim()),
+                ),
+            );
+            return names;
+        };
+        const removeNames = await readButtonNames("Remove");
+        expect(removeNames).toHaveLength(10);
+        expect(new Set(removeNames).size).toBe(10);
+        const moveNames = await readButtonNames("Move");
+        expect(moveNames).toHaveLength(10);
+        expect(new Set(moveNames).size).toBe(10);
+        const addNames = await readButtonNames("Add person");
+        expect(addNames).toHaveLength(2);
+        expect(new Set(addNames).size).toBe(2);
+
+        // SC-11: focus stays on Save target after saving
+        const keyboardRegion = page.getByRole("region", { name: "Keyboard" });
+        await keyboardRegion.getByLabel("Target override Keyboard").fill("3");
+        const saveTarget = keyboardRegion.getByRole("button", { name: "Save target Keyboard" });
+        await saveTarget.click();
+        await expect(page.getByText("Coverage target saved.")).toBeVisible();
+        await expect(keyboardRegion.getByText("Coverage target: 3")).toBeVisible();
+        await expect(saveTarget).toBeFocused();
+
+        // SC-11: focus stays on Move after moving a person to another Position
+        const movePerson2 = page.getByRole("button", { name: "Move Staff Person 2", exact: true });
+        await movePerson2.click();
+        await expect(page.getByText("Assignment moved.")).toBeVisible();
+        await expect(
+            page.getByRole("region", { name: "Vocals" }).getByRole("button", { name: "Move Staff Person 2", exact: true }),
+        ).toBeFocused();
+
+        // SC-10 & SC-11: Remove asks naming the person and Position, and focuses the Position's heading afterwards
+        await page.getByRole("region", { name: "Vocals" }).getByRole("button", { name: "Remove Staff Person 2" }).click();
+        const confirm = page.getByRole("alertdialog");
+        await expect(confirm).toContainText("Staff Person 2");
+        await expect(confirm).toContainText("Vocals");
+        await confirm.getByRole("button", { name: "Remove" }).click();
+        await expect(page.getByText("Assignment removed.")).toBeVisible();
+        await expect(page.getByRole("heading", { level: 2, name: "Vocals" })).toBeFocused();
+
+        // SC-26: publish and cancel the Service so the static cancelled notice shows, and verify no initial notice is role="alert"
+        expect((await api.post(`${schedulePath}/publish`)).status()).toBe(200);
+        expect((await api.post(`${base}/services/${service.id}/cancel`)).status()).toBe(200);
+        await page.goto(`/${church.slug}/schedules/${service.id}/${music.id}`);
+        await expect(page.getByText("This Service was cancelled. Responses are closed.")).toBeVisible();
+        await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+        await page.goto(`/${church.slug}/schedules/${service.id}`);
+        await expect(page.getByText("This Service was cancelled. Responses are closed.")).toBeVisible();
+        await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+
+        // SC-24 & SC-25 on a 390 px phone: 80-letter name wraps without horizontal overflow, and both selects are >= 16 px
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto(`/${church.slug}/schedules?month=2029-03`);
+        await expect(page.getByText(longName).first()).toBeVisible();
+        const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+        expect(overflow).toBe(false);
+
+        const filterFontSize = await page
+            .getByLabel("Ministry", { exact: true })
+            .evaluate((el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize));
+        expect(filterFontSize).toBeGreaterThanOrEqual(16);
+
+        await page.getByRole("button", { name: "Publish month" }).click();
+        const publishDialog = page.getByRole("dialog");
+        const dialogSelectFontSize = await publishDialog
+            .getByRole("combobox", { name: "Ministry" })
+            .evaluate((el: HTMLElement) => parseFloat(getComputedStyle(el).fontSize));
+        expect(dialogSelectFontSize).toBeGreaterThanOrEqual(16);
+
+        // SC-10 on Services: each Edit button has a distinct accessible name starting with "Edit"
+        await page.goto(`/${church.slug}/services?month=2029-03`);
+        await expect(page.getByRole("button", { name: `Edit ${longName}` })).toBeVisible();
+        await expectAccessible(page, { label: "Services on phone with long name" });
+    } finally {
+        await request.delete(base, { data: { name: church.name } });
+        await administrator.context.close();
     }
 });

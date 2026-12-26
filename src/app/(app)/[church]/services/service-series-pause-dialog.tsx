@@ -5,6 +5,7 @@ import { useState } from "react";
 import { FormDialog } from "@/components/form-dialog";
 import { FormSkeleton } from "@/components/form-skeleton";
 import { OnDemand, preloadOnApproach } from "@/components/on-demand";
+import { RowVerb } from "@/components/row-verb";
 import { Button } from "@/components/ui/button";
 import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -30,7 +31,7 @@ export function PauseServiceSeriesDialog(props: PauseServiceSeriesFormProps) {
         <FormDialog
             trigger={
                 <Button variant="outline" {...preloadOnApproach(loadPauseForm)}>
-                    {t("pauseSeries")}
+                    <RowVerb of={props.series.name}>{t("pauseSeries")}</RowVerb>
                 </Button>
             }>
             <PauseServiceSeries {...props} />
@@ -61,7 +62,7 @@ export function ResumeServiceSeriesDialog(props: ResumeServiceSeriesFormProps) {
         <FormDialog
             trigger={
                 <Button variant="outline" {...preloadOnApproach(loadResumeForm)}>
-                    {t("resumeSeries")}
+                    <RowVerb of={props.series.name}>{t("resumeSeries")}</RowVerb>
                 </Button>
             }>
             <ResumeServiceSeries {...props} />
