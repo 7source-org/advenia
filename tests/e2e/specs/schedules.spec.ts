@@ -2100,6 +2100,7 @@ test("monthly auto-fill supports All Ministries and single Ministry, omits selec
         const dialog = page.getByRole("dialog", { name: /Auto-fill January 2029/ });
         await expect(dialog.getByText("Suggested additions (4)")).toBeVisible();
         await expect(dialog.getByRole("combobox", { name: "Ministry" })).toContainText("All ministries");
+        expect((await dialog.boundingBox())!.width).toBeGreaterThan(450);
 
         await expectAccessible(page, { label: "monthly auto-fill dialog", colorSchemes: ["light", "dark"] });
 
@@ -2132,6 +2133,7 @@ test("monthly auto-fill supports All Ministries and single Ministry, omits selec
         await page.getByRole("button", { name: "Publish month" }).click();
         const publishDialog = page.getByRole("dialog", { name: /Publish January 2029/ });
         await expect(publishDialog.getByText("Ready to publish (2)")).toBeVisible();
+        expect((await publishDialog.boundingBox())!.width).toBeGreaterThan(450);
         await publishDialog.getByRole("button", { name: "Publish 2 Schedules" }).click();
         await expect(publishDialog).toBeHidden();
         await expect(page.getByText("Published", { exact: true }).first()).toBeVisible();

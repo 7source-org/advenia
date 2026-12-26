@@ -1630,10 +1630,13 @@
         "suggestionOrder": "Available people come first, then those already serving in this Ministry.",
         "searchPeople": "Find by name",
         "search": "Search",
+        "searching": "Searching…",
         "serving": "Serves in this Ministry",
         "addNamedPerson": "Add {name}",
         "add": "Add",
+        "adding": "Adding…",
         "noCandidates": "No active people match the search.",
+        "candidatesSummary": "{count, plural, =0 {No active people match the search.} one {# person found.} other {# people found.}}",
         "personAdded": "Person assigned.",
         "moveTo": "Move to",
         "move": "Move",
@@ -1670,6 +1673,9 @@
         "publishMonthTitle": "Publish {month} Schedules",
         "publishMonthDescription": "Review which Drafts are ready to publish and which still have blockers.",
         "previewStaleNotice": "The selected Drafts changed since you opened this preview. Review the updated list before confirming.",
+        "previewStaleReload": "The selected Drafts changed since you opened this preview. Load a new preview before publishing.",
+        "publishMonthSummary": "{count, plural, =0 {No Drafts ready to publish.} one {# Draft ready to publish.} other {# Drafts ready to publish.}}",
+        "publishing": "Publishing…",
         "readyToPublish": "Ready to publish ({count, number})",
         "noReadyDrafts": "No Drafts are ready to publish for this month.",
         "blockedDrafts": "Blocked Drafts ({count, number})",
@@ -1713,6 +1719,8 @@
             "monthTitle": "Auto-fill {month} Schedules",
             "monthDescription": "Review the suggested Draft Assignments before applying. Published Schedules and existing manual Assignments stay untouched.",
             "staleNotice": "The schedule state changed since you opened this preview. Review the updated suggestion before applying.",
+            "staleReload": "The schedule state changed since you opened this preview. Load a new suggestion before applying.",
+            "summary": "{count, plural, =0 {No open vacancies can be filled right now.} one {# suggestion} other {# suggestions}}",
             "proposedSection": "Suggested additions ({count, number})",
             "noProposals": "No open vacancies can be filled right now.",
             "sameDayWarning": "Same day",
@@ -1733,7 +1741,9 @@
                 "positionNeedsReview": "Position needs review in the Service plan"
             },
             "generateAnother": "Generate another suggestion",
+            "generating": "Generating…",
             "applyToDrafts": "Apply to drafts",
+            "applying": "Applying…",
             "loadError": "Could not load the suggestion. Try again.",
             "retry": "Try again",
             "appliedToast": "{count, plural, one {# Draft Assignment added.} other {# Draft Assignments added.}}"
@@ -1756,7 +1766,8 @@
             "unpublishedByMinistry": "Not published yet, and will not be on the sheets:",
             "notPublishedYet": "These Services have no published Schedule yet:",
             "timePending": "The hours of these Services are under review: they will be printed as announced.",
-            "nothing": "Nothing is published for this month yet, so there is nothing to print."
+            "nothing": "Nothing is published for this month yet, so there is nothing to print.",
+            "summary": "{count, plural, =0 {Nothing is published for this month yet.} one {# published Service ready to print.} other {# published Services ready to print.}}"
         },
         "sheet": {
             "title": "Notice board",

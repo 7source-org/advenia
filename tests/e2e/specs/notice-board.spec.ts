@@ -346,6 +346,7 @@ test("a leader prints the month of the Ministries they lead, after reading what 
         await page.goto(schedules);
         await page.getByRole("button", { name: "Notice board" }).click();
         await expect(ministry).toContainText("Welcome");
+        expect((await dialog.boundingBox())!.width).toBeGreaterThan(450);
         await expect(dialog.getByText("Nothing is published for this month yet, so there is nothing to print.")).toBeVisible();
         await expect(dialog.getByRole("listitem")).toHaveText([/^Sabbath worship/]);
         await expect(download).toHaveCount(0);

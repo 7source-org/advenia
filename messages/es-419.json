@@ -1630,10 +1630,13 @@
         "suggestionOrder": "Primero aparecen las personas disponibles y luego quienes ya sirven en este ministerio.",
         "searchPeople": "Buscar por nombre",
         "search": "Buscar",
+        "searching": "Buscando…",
         "serving": "Sirve en este ministerio",
         "addNamedPerson": "Agregar a {name}",
         "add": "Agregar",
+        "adding": "Agregando…",
         "noCandidates": "No hay personas activas que coincidan con la búsqueda.",
+        "candidatesSummary": "{count, plural, =0 {No hay personas activas que coincidan con la búsqueda.} one {# persona encontrada.} other {# personas encontradas.}}",
         "personAdded": "Se asignó a la persona.",
         "moveTo": "Mover a",
         "move": "Mover",
@@ -1670,6 +1673,9 @@
         "publishMonthTitle": "Publicar turnos de {month}",
         "publishMonthDescription": "Revisa qué borradores están listos para publicar y cuáles todavía tienen bloqueos.",
         "previewStaleNotice": "Los borradores seleccionados cambiaron desde que abriste esta vista previa. Revisa la lista actualizada antes de confirmar.",
+        "previewStaleReload": "Los borradores seleccionados cambiaron desde que abriste esta vista previa. Carga una nueva vista previa antes de publicar.",
+        "publishMonthSummary": "{count, plural, =0 {Ningún borrador listo para publicar.} one {# borrador listo para publicar.} other {# borradores listos para publicar.}}",
+        "publishing": "Publicando…",
         "readyToPublish": "Listos para publicar ({count, number})",
         "noReadyDrafts": "No hay borradores listos para publicar en este mes.",
         "blockedDrafts": "Borradores bloqueados ({count, number})",
@@ -1713,6 +1719,8 @@
             "monthTitle": "Autocompletar turnos de {month}",
             "monthDescription": "Revisa las asignaciones sugeridas antes de aplicarlas a los borradores. Los turnos publicados y las asignaciones manuales no cambian.",
             "staleNotice": "El estado del turno cambió desde que abriste esta vista previa. Revisa la sugerencia actualizada antes de aplicar.",
+            "staleReload": "El estado del turno cambió desde que abriste esta vista previa. Carga una nueva sugerencia antes de aplicar.",
+            "summary": "{count, plural, =0 {No hay vacantes abiertas que se puedan cubrir ahora.} one {# sugerencia} other {# sugerencias}}",
             "proposedSection": "Asignaciones sugeridas ({count, number})",
             "noProposals": "No hay vacantes abiertas que se puedan cubrir ahora.",
             "sameDayWarning": "Mismo día",
@@ -1733,7 +1741,9 @@
                 "positionNeedsReview": "La función necesita revisión en la planificación del culto"
             },
             "generateAnother": "Generar otra sugerencia",
+            "generating": "Generando…",
             "applyToDrafts": "Aplicar a los borradores",
+            "applying": "Aplicando…",
             "loadError": "No se pudo cargar la sugerencia. Inténtalo de nuevo.",
             "retry": "Intentar de nuevo",
             "appliedToast": "{count, plural, one {Se agregó # asignación al borrador.} other {Se agregaron # asignaciones a los borradores.}}"
@@ -1756,7 +1766,8 @@
             "unpublishedByMinistry": "Aún sin turno publicado y fuera de las hojas:",
             "notPublishedYet": "Estos cultos aún no tienen un turno publicado:",
             "timePending": "El horario de estos cultos está en revisión: se imprimirá el horario anunciado.",
-            "nothing": "Aún no hay nada publicado para este mes, así que no hay qué imprimir."
+            "nothing": "Aún no hay nada publicado para este mes, así que no hay qué imprimir.",
+            "summary": "{count, plural, =0 {Aún no hay nada publicado para este mes.} one {# culto publicado listo para imprimir.} other {# cultos publicados listos para imprimir.}}"
         },
         "sheet": {
             "title": "Tablero de avisos",

@@ -11,6 +11,7 @@ import nextConfig from "eslint-config-next";
 import prettier from "eslint-config-prettier";
 import globals from "globals";
 import { authErrorThroughHelper } from "./eslint/auth-error-through-helper.mjs";
+import { dialogWidth } from "./eslint/dialog-width.mjs";
 import { noAutofocus } from "./eslint/no-autofocus.mjs";
 import { noQueryInLoop } from "./eslint/no-query-in-loop.mjs";
 import { noTransitionAll } from "./eslint/no-transition-all.mjs";
@@ -98,6 +99,7 @@ const noDirectRoleChecks = [
 const advenia = {
     rules: {
         "auth-error-through-helper": authErrorThroughHelper,
+        "dialog-width": dialogWidth,
         "no-autofocus": noAutofocus,
         "no-query-in-loop": noQueryInLoop,
         "no-transition-all": noTransitionAll,
@@ -341,7 +343,7 @@ const config = [
         // autoFocus pulls focus away from where the reader expects it; uses that stay carry a written reason
         files: ["src/**/*.tsx"],
         plugins: { advenia },
-        rules: { "advenia/no-autofocus": "error" },
+        rules: { "advenia/no-autofocus": "error", "advenia/dialog-width": "error" },
     },
     {
         // the cells of a table, and the focus on their buttons, outlive a render (.claude/rules/ui.md)

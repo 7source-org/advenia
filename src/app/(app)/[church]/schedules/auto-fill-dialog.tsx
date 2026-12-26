@@ -1,10 +1,10 @@
 "use client";
 
-import { type ComponentType, type ReactNode, useId, useState, useTransition } from "react";
+import { type ComponentType, type ReactNode, useId } from "react";
 import { SparklesIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -15,54 +15,13 @@ import type { ActionResult } from "@/lib/action";
 import { applyMonthAutoFillAction, applySingleAutoFillAction, previewMonthAutoFillAction, previewSingleAutoFillAction } from "./actions";
 import { MonthPreview, SchedulePreview } from "./auto-fill-lists";
 import { previewOfRefusal } from "./preview-of-refusal";
+import { ReviewedPreviewBody } from "./reviewed-preview-body";
+import { useReviewedPreview } from "./use-reviewed-preview";
 
 const ALL_MINISTRIES_VALUE = "__all__";
 const localDateOf = (value: string) => new Date(`${value}T00:00:00Z`);
 
 type PreviewComponent = ComponentType<{ preview: AutoFillPreview }>;
-
-function AutoFillPreviewBody({
-    preview,
-    pending,
-    loadError,
-    staleNotice,
-    Preview,
-    onRetry,
-}: {
-    preview: AutoFillPreview | null;
-    pending: boolean;
-    loadError: boolean;
-    staleNotice: boolean;
-    Preview: PreviewComponent;
-    onRetry: () => void;
-}) {
-    const t = useTranslations("Schedules");
-    const common = useTranslations("Common");
-
-    return (
-        <>
-            {staleNotice && (
-                <p role="alert" className="rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
-                    {t("autoFill.staleNotice")}
-                </p>
-            )}
-            <div className="max-h-96 space-y-4 overflow-y-auto" aria-busy={pending}>
-                {preview ? (
-                    <Preview preview={preview} />
-                ) : loadError && !pending ? (
-                    <div role="alert" className="space-y-2 rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
-                        <p>{t("autoFill.loadError")}</p>
-                        <Button type="button" variant="outline" size="sm" onClick={onRetry}>
-                            {t("autoFill.retry")}
-                        </Button>
-                    </div>
-                ) : (
-                    <p className="text-sm text-muted-foreground">{common("pleaseWait")}</p>
-                )}
-            </div>
-        </>
-    );
-}
 
 function AutoFillDialogShell<T>({
     triggerLabel,
@@ -79,104 +38,73 @@ function AutoFillDialogShell<T>({
     description: string;
     Preview: PreviewComponent;
     initialTarget: T;
-    controls?: (helpers: { target: T; pending: boolean; selectTarget: (nextTarget: T) => void }) => ReactNode;
+    controls?: (helpers: { target: T; applying: boolean; selectTarget: (nextTarget: T) => void }) => ReactNode;
     fetchPreview: (target: T, variant: number) => Promise<ActionResult<AutoFillPreview>>;
     applyPreview: (target: T, preview: AutoFillPreview) => Promise<ActionResult<AutoFillResult>>;
 }) {
     const t = useTranslations("Schedules");
     const common = useTranslations("Common");
 
-    const [open, setOpen] = useState(false);
-    const [pending, startTransition] = useTransition();
-    const [target, setTarget] = useState<T>(initialTarget);
-    const [variant, setVariant] = useState(0);
-    const [preview, setPreview] = useState<AutoFillPreview | null>(null);
-    const [loadError, setLoadError] = useState(false);
-    const [staleNotice, setStaleNotice] = useState(false);
+    const reviewed = useReviewedPreview<{ value: T; variant: number }, AutoFillPreview, AutoFillResult>({
+        initialTarget: { value: initialTarget, variant: 0 },
+        read: ({ value, variant }) => fetchPreview(value, variant),
+        apply: ({ value }, data) => applyPreview(value, data),
+        stalePreview: (refusal) => previewOfRefusal(refusal, ({ autoFillPreviewSchema }) => autoFillPreviewSchema),
+        onApplied: (data) => toast.success(t("autoFill.appliedToast", { count: data.addedCount })),
+    });
 
-    function loadPreview(nextTarget: T, nextVariant: number, clearExisting = false) {
-        setTarget(nextTarget);
-        setVariant(nextVariant);
-        setStaleNotice(false);
-        setLoadError(false);
-        if (clearExisting) setPreview(null);
-        startTransition(async () => {
-            const result = await fetchPreview(nextTarget, nextVariant);
-            if (result.ok) {
-                setPreview(result.data);
-            } else {
-                setLoadError(true);
-                toastFailure(result);
-            }
-        });
-    }
-
-    function confirmApply() {
-        if (!preview || preview.proposedCount === 0) return;
-        startTransition(async () => {
-            const result = await applyPreview(target, preview);
-            if (result.ok) {
-                setOpen(false);
-                toast.success(t("autoFill.appliedToast", { count: result.data.addedCount }));
-                return;
-            }
-            const updated = await previewOfRefusal(result, ({ autoFillPreviewSchema }) => autoFillPreviewSchema);
-            if (updated) {
-                setPreview(updated);
-                setVariant(updated.variant);
-                setStaleNotice(true);
-                return;
-            }
-            toastFailure(result);
-        });
-    }
+    const hasProposals = reviewed.canApply && (reviewed.preview?.proposedCount ?? 0) > 0;
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                if (pending) return;
-                setOpen(next);
-                if (next) {
-                    loadPreview(initialTarget, 0, true);
-                }
-            }}>
+        <Dialog open={reviewed.open} onOpenChange={reviewed.onOpenChange}>
             <DialogTrigger render={<Button variant="outline" />}>
                 <SparklesIcon aria-hidden="true" />
                 {triggerLabel}
             </DialogTrigger>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
                 {controls?.({
-                    target,
-                    pending,
-                    selectTarget: (nextTarget) => loadPreview(nextTarget, 0, true),
+                    target: reviewed.target.value,
+                    applying: reviewed.applying,
+                    selectTarget: (nextTarget) => reviewed.select({ value: nextTarget, variant: 0 }),
                 })}
-                <AutoFillPreviewBody
-                    preview={preview}
-                    pending={pending}
-                    loadError={loadError}
-                    staleNotice={staleNotice}
-                    Preview={Preview}
-                    onRetry={() => loadPreview(target, variant, true)}
-                />
+                <ReviewedPreviewBody
+                    state={reviewed.state}
+                    announce={(data) => t("autoFill.summary", { count: data.proposedCount })}
+                    onRetry={reviewed.retry}
+                    staleReplacedText={t("autoFill.staleNotice")}
+                    staleReloadText={t("autoFill.staleReload")}
+                    replacingLabel={t("autoFill.generating")}>
+                    {(data) => <Preview preview={data} />}
+                </ReviewedPreviewBody>
                 <DialogFooter className="flex-wrap gap-2">
-                    <Button
+                    <PendingButton
                         type="button"
                         variant="outline"
-                        disabled={pending || !preview || preview.proposedCount === 0}
-                        onClick={() => loadPreview(target, variant + 1)}>
+                        pending={reviewed.replacing}
+                        pendingLabel={t("autoFill.generating")}
+                        disabled={reviewed.applying || !hasProposals}
+                        onClick={() => {
+                            if (reviewed.preview) {
+                                reviewed.replace({ value: reviewed.target.value, variant: reviewed.preview.variant + 1 });
+                            }
+                        }}>
                         {t("autoFill.generateAnother")}
-                    </Button>
-                    <Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>
+                    </PendingButton>
+                    <Button type="button" variant="outline" disabled={reviewed.applying} onClick={() => reviewed.onOpenChange(false)}>
                         {common("cancel")}
                     </Button>
-                    <Button type="button" disabled={pending || !preview || preview.proposedCount === 0} onClick={confirmApply}>
+                    <PendingButton
+                        type="button"
+                        pending={reviewed.applying}
+                        pendingLabel={t("autoFill.applying")}
+                        disabled={!hasProposals}
+                        onClick={reviewed.confirm}>
                         {t("autoFill.applyToDrafts")}
-                    </Button>
+                    </PendingButton>
                 </DialogFooter>
             </DialogContent>
         </Dialog>
@@ -260,14 +188,14 @@ export function MonthAutoFillDialog({
                     fingerprint: preview.fingerprint,
                 })
             }
-            controls={({ target, pending, selectTarget }) =>
+            controls={({ target, applying, selectTarget }) =>
                 ministries.length > 1 ? (
                     <Field>
                         <FieldLabel htmlFor={selectId}>{t("ministry")}</FieldLabel>
                         <Select
                             items={Object.fromEntries(choices.map(({ value, label }) => [value, label]))}
                             value={target}
-                            disabled={pending}
+                            disabled={applying}
                             onValueChange={(value) => {
                                 if (typeof value === "string" && value !== target) {
                                     selectTarget(value);

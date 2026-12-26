@@ -142,4 +142,40 @@ describe("PublishMonthDialog", () => {
         expect(screen.queryByRole("alert")).not.toBeInTheDocument();
         expect(screen.getByText("Choir Sabbath, today")).toBeInTheDocument();
     });
+
+    it("shows an error with Try again when the first read fails for a single Ministry", async () => {
+        read.mockResolvedValueOnce(refused).mockResolvedValueOnce(previewOf(music, "Choir Sabbath"));
+        const user = userEvent.setup();
+        renderWithIntl(<PublishMonthDialog churchId="c1" month="2028-11" ministries={[music]} />);
+
+        await user.click(screen.getByRole("button", { name: "Publish month" }));
+        expect(await screen.findByRole("alert")).toHaveTextContent("Too many requests");
+
+        await user.click(screen.getByRole("button", { name: "Try again" }));
+        expect(await screen.findByText("Choir Sabbath")).toBeInTheDocument();
+    });
+
+    it("announces the result in one short sentence", async () => {
+        read.mockResolvedValueOnce(previewOf(music, "Choir Sabbath"));
+        await openDialog();
+        await screen.findByText("Choir Sabbath");
+
+        expect(within(screen.getByRole("dialog")).getByRole("status")).toHaveTextContent("1 Draft ready to publish.");
+    });
+
+    it("refuses to apply a stale preview without a replacement and offers a new one", async () => {
+        read.mockResolvedValueOnce(previewOf(music, "Choir Sabbath")).mockResolvedValueOnce(previewOf(music, "Fresh Sabbath"));
+        publish.mockResolvedValueOnce({ ok: false, error: "Changed", code: "SCHEDULE_PREVIEW_STALE" });
+        const user = await openDialog();
+        await screen.findByText("Choir Sabbath");
+
+        await user.click(publishButton());
+        const dialog = screen.getByRole("dialog");
+        expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
+        expect(publishButton()).toBeDisabled();
+
+        await user.click(within(dialog).getByRole("button", { name: "Try again" }));
+        expect(await within(dialog).findByText("Fresh Sabbath")).toBeInTheDocument();
+        expect(publishButton()).toBeEnabled();
+    });
 });

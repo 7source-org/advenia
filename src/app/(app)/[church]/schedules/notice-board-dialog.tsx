@@ -1,8 +1,7 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
-import { toastFailure } from "@/components/action-failure";
+import { useId } from "react";
 import { FileDownload } from "@/components/file-download";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -12,6 +11,8 @@ import type { MonthSheetsPreview } from "@/features/schedules/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { formatServiceHours } from "../services/format-service-hours";
 import { previewMonthSheetsAction } from "./actions";
+import { ReviewedPreviewBody } from "./reviewed-preview-body";
+import { useReviewedPreview } from "./use-reviewed-preview";
 
 /** A file the dialog may generate: where it comes from, and the Ministry it is about (none: the whole month). */
 type Choice = { value: string; label: string; path: string; ministryId?: string };
@@ -79,37 +80,22 @@ export function NoticeBoardDialog({
     ];
     // The Ministry being looked at; with no filter, every one of them where it can be printed
     const initial = choices.find(({ ministryId }) => ministryId && ministryId === selectedMinistryId) ?? choices[0]!;
+    const choiceOf = (value: string) => choices.find((option) => option.value === value) ?? initial;
 
-    const [open, setOpen] = useState(false);
-    const [pending, startTransition] = useTransition();
-    const [choice, setChoice] = useState(initial);
-    const [preview, setPreview] = useState<MonthSheetsPreview | null>(null);
+    const reviewed = useReviewedPreview<string, MonthSheetsPreview>({
+        initialTarget: initial.value,
+        read: (value) => call(previewMonthSheetsAction, churchId, { month, ministryId: choiceOf(value).ministryId }),
+    });
 
-    function choose(chosen: Choice) {
-        setChoice(chosen);
-        setPreview(null);
-        startTransition(async () => {
-            const result = await call(previewMonthSheetsAction, churchId, { month, ministryId: chosen.ministryId });
-            if (result.ok) setPreview(result.data);
-            else toastFailure(result);
-        });
-    }
-
-    const printable = preview !== null && preview.published.length > 0;
-    const underReview = preview?.published.filter(({ timeStatus }) => timeStatus === "pending") ?? [];
-    const unpublished = preview?.unpublished ?? [];
+    const choice = choiceOf(reviewed.target);
+    const printable = reviewed.preview !== undefined && reviewed.preview.published.length > 0;
     const byMinistry = !choice.ministryId;
     const monthLabel = format.dateTime(new Date(`${month}-01T00:00:00Z`), { month: "long", year: "numeric", timeZone: "UTC" });
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(next) => {
-                setOpen(next);
-                if (next) choose(initial);
-            }}>
+        <Dialog open={reviewed.open} onOpenChange={reviewed.onOpenChange}>
             <DialogTrigger render={<Button variant="outline" />}>{t("sheet.title")}</DialogTrigger>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t("month.title", { month: monthLabel })}</DialogTitle>
                     <DialogDescription>{t("month.description")}</DialogDescription>
@@ -119,10 +105,10 @@ export function NoticeBoardDialog({
                     <Select
                         items={Object.fromEntries(choices.map(({ value, label }) => [value, label]))}
                         value={choice.value}
-                        disabled={pending}
                         onValueChange={(value) => {
-                            const chosen = choices.find((option) => option.value === value);
-                            if (chosen) choose(chosen);
+                            if (typeof value === "string" && value !== choice.value) {
+                                reviewed.select(value);
+                            }
                         }}>
                         <SelectTrigger id={selectId} className="w-full">
                             <SelectValue />
@@ -136,26 +122,46 @@ export function NoticeBoardDialog({
                         </SelectContent>
                     </Select>
                 </Field>
-                <div className="max-h-80 space-y-3 overflow-y-auto" aria-busy={pending} aria-live="polite">
-                    {pending && <p className="text-muted-foreground">{common("pleaseWait")}</p>}
-                    {preview && !printable && <p>{t("month.nothing")}</p>}
-                    {underReview.length > 0 && (
-                        <div className="space-y-1">
-                            <p>{t("month.timePending")}</p>
-                            <ServiceList entries={underReview.map((service) => ({ service }))} />
-                        </div>
-                    )}
-                    {unpublished.length > 0 && (
-                        <div className="space-y-1">
-                            <p>
-                                {t(!printable ? "month.notPublishedYet" : byMinistry ? "month.unpublishedByMinistry" : "month.unpublished")}
-                            </p>
-                            <ServiceList entries={byMinistry ? unpublished : unpublished.map(({ service }) => ({ service }))} />
-                        </div>
-                    )}
-                </div>
+                <ReviewedPreviewBody
+                    state={reviewed.state}
+                    announce={(data) => t("month.summary", { count: data.published.length })}
+                    onRetry={reviewed.retry}>
+                    {(preview) => {
+                        const hasPrintable = preview.published.length > 0;
+                        const underReview = preview.published.filter(({ timeStatus }) => timeStatus === "pending");
+                        return (
+                            <div className="space-y-3">
+                                {!hasPrintable && <p>{t("month.nothing")}</p>}
+                                {underReview.length > 0 && (
+                                    <div className="space-y-1">
+                                        <p>{t("month.timePending")}</p>
+                                        <ServiceList entries={underReview.map((service) => ({ service }))} />
+                                    </div>
+                                )}
+                                {preview.unpublished.length > 0 && (
+                                    <div className="space-y-1">
+                                        <p>
+                                            {t(
+                                                !hasPrintable
+                                                    ? "month.notPublishedYet"
+                                                    : byMinistry
+                                                      ? "month.unpublishedByMinistry"
+                                                      : "month.unpublished",
+                                            )}
+                                        </p>
+                                        <ServiceList
+                                            entries={
+                                                byMinistry ? preview.unpublished : preview.unpublished.map(({ service }) => ({ service }))
+                                            }
+                                        />
+                                    </div>
+                                )}
+                            </div>
+                        );
+                    }}
+                </ReviewedPreviewBody>
                 <DialogFooter>
-                    <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                    <Button type="button" variant="outline" onClick={() => reviewed.onOpenChange(false)}>
                         {common("cancel")}
                     </Button>
                     {printable && (

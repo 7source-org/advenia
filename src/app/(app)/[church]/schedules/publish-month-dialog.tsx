@@ -1,9 +1,9 @@
 "use client";
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { toast } from "sonner";
-import { toastFailure } from "@/components/action-failure";
+import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -13,6 +13,8 @@ import { formatServiceHours } from "../services/format-service-hours";
 import { previewMonthlyPublicationAction, publishMonthSchedulesAction } from "./actions";
 import { ScheduleConflictList } from "./conflict-list";
 import { previewOfRefusal } from "./preview-of-refusal";
+import { ReviewedPreviewBody } from "./reviewed-preview-body";
+import { useReviewedPreview } from "./use-reviewed-preview";
 
 type ManageableMinistry = { ministryId: string; name: string };
 
@@ -36,72 +38,32 @@ export function PublishMonthDialog({
     const format = useFormatter();
     const selectId = useId();
     const ministryHeadingId = useId();
+    const readyHeadingId = useId();
+    const blockedHeadingId = useId();
 
     const defaultMinistryId =
         ministries.find(({ ministryId }) => ministryId === selectedMinistryId)?.ministryId ?? ministries[0]?.ministryId ?? "";
 
-    const [open, setOpen] = useState(false);
-    const [reading, startReading] = useTransition();
-    const [publishing, startPublishing] = useTransition();
-    const [ministryId, setMinistryId] = useState(defaultMinistryId);
-    const [preview, setPreview] = useState<MonthPublishPreview | null>(null);
-    const [readError, setReadError] = useState<string | null>(null);
-    const [staleNotice, setStaleNotice] = useState(false);
-    const latestRead = useRef(0);
-    const previewRef = useRef<HTMLDivElement>(null);
-
-    // Publishing notifies people: what is on screen is always the chosen Ministry's preview, or none. Only the answer to
-    // the latest read counts; closing the dialog drops the one on its way.
-    function loadPreview(targetMinistryId: string) {
-        const read = ++latestRead.current;
-        setMinistryId(targetMinistryId);
-        setPreview(null);
-        setReadError(null);
-        setStaleNotice(false);
-        startReading(async () => {
-            const result = await call(previewMonthlyPublicationAction, churchId, month, targetMinistryId);
-            if (read !== latestRead.current) return;
-            if (result.ok) setPreview(result.data);
-            else setReadError(result.error);
-        });
-    }
-
-    function changeOpen(next: boolean) {
-        if (publishing) return;
-        setOpen(next);
-        if (!next) latestRead.current++;
-        else if (defaultMinistryId) loadPreview(defaultMinistryId);
-    }
-
-    function confirmPublish() {
-        if (!preview || !preview.ready.length) return;
-        startPublishing(async () => {
-            const result = await call(publishMonthSchedulesAction, churchId, {
+    const reviewed = useReviewedPreview<string, MonthPublishPreview, { published: unknown[] }>({
+        initialTarget: defaultMinistryId,
+        read: (targetMinistryId) => call(previewMonthlyPublicationAction, churchId, month, targetMinistryId),
+        apply: (_, preview) =>
+            call(publishMonthSchedulesAction, churchId, {
                 month: preview.month,
                 ministryId: preview.ministry.ministryId,
                 selection: preview.ready.map(({ scheduleId, fingerprint }) => ({ scheduleId, fingerprint })),
-            });
-            if (result.ok) {
-                setOpen(false);
-                toast.success(t("monthPublishedToast", { count: result.data.published.length }));
-                return;
-            }
-            const updated = await previewOfRefusal(result, ({ monthPublishPreviewSchema }) => monthPublishPreviewSchema);
-            if (updated) {
-                setPreview(updated);
-                setStaleNotice(true);
-                return;
-            }
-            toastFailure(result);
-        });
-    }
+            }),
+        stalePreview: (refusal) => previewOfRefusal(refusal, ({ monthPublishPreviewSchema }) => monthPublishPreviewSchema),
+        onApplied: (data) => toast.success(t("monthPublishedToast", { count: data.published.length })),
+    });
 
     const monthLabel = format.dateTime(localDateOf(`${month}-01`), { month: "long", year: "numeric", timeZone: "UTC" });
+    const readyCount = reviewed.preview?.ready.length ?? 0;
 
     return (
-        <Dialog open={open} onOpenChange={changeOpen}>
+        <Dialog open={reviewed.open} onOpenChange={reviewed.onOpenChange}>
             <DialogTrigger render={<Button variant="default" />}>{t("publishMonth")}</DialogTrigger>
-            <DialogContent className="max-w-lg">
+            <DialogContent className="sm:max-w-lg">
                 <DialogHeader>
                     <DialogTitle>{t("publishMonthTitle", { month: monthLabel })}</DialogTitle>
                     <DialogDescription>{t("publishMonthDescription")}</DialogDescription>
@@ -112,9 +74,9 @@ export function PublishMonthDialog({
                         {/* eslint-disable-next-line no-restricted-syntax -- native select kept for existing Playwright selectOption flow */}
                         <select
                             id={selectId}
-                            value={ministryId}
-                            disabled={publishing}
-                            onChange={(event) => loadPreview(event.target.value)}
+                            value={reviewed.target}
+                            disabled={reviewed.applying}
+                            onChange={(event) => reviewed.select(event.target.value)}
                             className="h-9 rounded-md border bg-background px-2 text-sm">
                             {ministries.map(({ ministryId: id, name }) => (
                                 <option key={id} value={id}>
@@ -124,23 +86,19 @@ export function PublishMonthDialog({
                         </select>
                     </Field>
                 )}
-                {staleNotice && (
-                    <p role="alert" className="rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
-                        {t("previewStaleNotice")}
-                    </p>
-                )}
-                <div
-                    ref={previewRef}
-                    tabIndex={-1}
-                    className="max-h-80 space-y-4 overflow-y-auto outline-none"
-                    aria-busy={reading || publishing}>
-                    {preview ? (
+                <ReviewedPreviewBody
+                    state={reviewed.state}
+                    announce={(data) => t("publishMonthSummary", { count: data.ready.length })}
+                    onRetry={reviewed.retry}
+                    staleReplacedText={t("previewStaleNotice")}
+                    staleReloadText={t("previewStaleReload")}>
+                    {(preview) => (
                         <section aria-labelledby={ministryHeadingId} className="space-y-4">
                             <h3 id={ministryHeadingId} className="font-semibold">
                                 {preview.ministry.name}
                             </h3>
-                            <section aria-labelledby="ready-drafts" className="space-y-2">
-                                <h4 id="ready-drafts" className="text-sm font-semibold">
+                            <section aria-labelledby={readyHeadingId} className="space-y-2">
+                                <h4 id={readyHeadingId} className="text-sm font-semibold">
                                     {t("readyToPublish", { count: preview.ready.length })}
                                 </h4>
                                 {preview.ready.length > 0 ? (
@@ -200,8 +158,8 @@ export function PublishMonthDialog({
                                 )}
                             </section>
                             {preview.blocked.length > 0 && (
-                                <section aria-labelledby="blocked-drafts" className="space-y-2">
-                                    <h4 id="blocked-drafts" className="text-sm font-semibold">
+                                <section aria-labelledby={blockedHeadingId} className="space-y-2">
+                                    <h4 id={blockedHeadingId} className="text-sm font-semibold">
                                         {t("blockedDrafts", { count: preview.blocked.length })}
                                     </h4>
                                     <ul className="divide-y rounded-md border">
@@ -224,34 +182,20 @@ export function PublishMonthDialog({
                                 </section>
                             )}
                         </section>
-                    ) : readError ? (
-                        <div className="space-y-2">
-                            <p role="alert" className="text-sm text-destructive">
-                                {readError}
-                            </p>
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                    // This button goes away while it reads
-                                    previewRef.current?.focus();
-                                    loadPreview(ministryId);
-                                }}>
-                                {common("tryAgain")}
-                            </Button>
-                        </div>
-                    ) : (
-                        <p className="text-sm text-muted-foreground">{common("pleaseWait")}</p>
                     )}
-                </div>
+                </ReviewedPreviewBody>
                 <DialogFooter>
-                    <Button type="button" variant="outline" disabled={publishing} onClick={() => changeOpen(false)}>
+                    <Button type="button" variant="outline" disabled={reviewed.applying} onClick={() => reviewed.onOpenChange(false)}>
                         {common("cancel")}
                     </Button>
-                    <Button type="button" disabled={publishing || !preview?.ready.length} onClick={confirmPublish}>
-                        {t("confirmPublishMonth", { count: preview?.ready.length ?? 0 })}
-                    </Button>
+                    <PendingButton
+                        type="button"
+                        pending={reviewed.applying}
+                        pendingLabel={t("publishing")}
+                        disabled={!reviewed.canApply || readyCount === 0}
+                        onClick={reviewed.confirm}>
+                        {t("confirmPublishMonth", { count: readyCount })}
+                    </PendingButton>
                 </DialogFooter>
             </DialogContent>
         </Dialog>

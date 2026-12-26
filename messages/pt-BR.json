@@ -1630,10 +1630,13 @@
         "suggestionOrder": "Quem está disponível aparece primeiro, depois quem já serve neste ministério.",
         "searchPeople": "Buscar por nome",
         "search": "Buscar",
+        "searching": "Buscando…",
         "serving": "Serve neste ministério",
         "addNamedPerson": "Adicionar {name}",
         "add": "Adicionar",
+        "adding": "Adicionando…",
         "noCandidates": "Nenhuma pessoa ativa corresponde à busca.",
+        "candidatesSummary": "{count, plural, =0 {Nenhuma pessoa ativa corresponde à busca.} one {# pessoa encontrada.} other {# pessoas encontradas.}}",
         "personAdded": "Pessoa escalada.",
         "moveTo": "Mover para",
         "move": "Mover",
@@ -1670,6 +1673,9 @@
         "publishMonthTitle": "Publicar escalas de {month}",
         "publishMonthDescription": "Revise quais rascunhos estão prontos para publicar e quais ainda têm pendências.",
         "previewStaleNotice": "Os rascunhos selecionados mudaram desde que você abriu esta pré-visualização. Revise a lista atualizada antes de confirmar.",
+        "previewStaleReload": "Os rascunhos selecionados mudaram desde que você abriu esta pré-visualização. Carregue uma nova pré-visualização antes de publicar.",
+        "publishMonthSummary": "{count, plural, =0 {Nenhum rascunho pronto para publicar.} one {# rascunho pronto para publicar.} other {# rascunhos prontos para publicar.}}",
+        "publishing": "Publicando…",
         "readyToPublish": "Prontos para publicar ({count, number})",
         "noReadyDrafts": "Nenhum rascunho está pronto para publicar neste mês.",
         "blockedDrafts": "Rascunhos bloqueados ({count, number})",
@@ -1713,6 +1719,8 @@
             "monthTitle": "Gerar escalas de {month}",
             "monthDescription": "Revise as escalações sugeridas antes de aplicar aos rascunhos. Escalas publicadas e escalações manuais continuam iguais.",
             "staleNotice": "O estado da escala mudou desde que você abriu esta prévia. Revise a sugestão atualizada antes de aplicar.",
+            "staleReload": "O estado da escala mudou desde que você abriu esta prévia. Carregue uma nova sugestão antes de aplicar.",
+            "summary": "{count, plural, =0 {Nenhuma vaga em aberto pode ser preenchida agora.} one {# sugestão} other {# sugestões}}",
             "proposedSection": "Escalações sugeridas ({count, number})",
             "noProposals": "Nenhuma vaga em aberto pode ser preenchida agora.",
             "sameDayWarning": "Mesmo dia",
@@ -1733,7 +1741,9 @@
                 "positionNeedsReview": "A função precisa de revisão no planejamento do culto"
             },
             "generateAnother": "Gerar outra sugestão",
+            "generating": "Gerando…",
             "applyToDrafts": "Aplicar aos rascunhos",
+            "applying": "Aplicando…",
             "loadError": "Não foi possível carregar a sugestão. Tente de novo.",
             "retry": "Tentar novamente",
             "appliedToast": "{count, plural, one {# escalação adicionada ao rascunho.} other {# escalações adicionadas aos rascunhos.}}"
@@ -1756,7 +1766,8 @@
             "unpublishedByMinistry": "Ainda sem escala publicada e fora das folhas:",
             "notPublishedYet": "Estes cultos ainda não têm escala publicada:",
             "timePending": "O horário destes cultos está em revisão: será impresso o horário anunciado.",
-            "nothing": "Nada foi publicado para este mês ainda, então não há o que imprimir."
+            "nothing": "Nada foi publicado para este mês ainda, então não há o que imprimir.",
+            "summary": "{count, plural, =0 {Ainda não há nada publicado para este mês.} one {# culto publicado pronto para imprimir.} other {# cultos publicados prontos para imprimir.}}"
         },
         "sheet": {
             "title": "Mural da igreja",
