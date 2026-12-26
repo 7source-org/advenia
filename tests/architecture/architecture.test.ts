@@ -699,6 +699,87 @@ describe("Forms submitted by JavaScript", () => {
     });
 });
 
+describe("Church links and forms", () => {
+    // Rendering a Church page — a prefetch too — records it as the last used or audits an Instance administrator's visit
+    // (`src/app/(app)/[church]/current-church.ts`). Every link or `next/form` that can open a Church must set `prefetch={false}`.
+    const NON_CHURCH_HREFS = [
+        "/settings/",
+        "/churches",
+        "/users",
+        "/api-keys",
+        "/audit-log",
+        "/history",
+        "/api-docs",
+        "/sign-in",
+        "/sign-up",
+        "/forgot-password",
+        "/reset-password",
+        "/two-factor",
+        "/consent",
+        "/invitation",
+        "/stop-reminders",
+        "/whatsapp-opt-out",
+    ];
+    const isNonChurchStaticHref = (tag: string) => {
+        const match = /\bhref="([^"]+)"/.exec(tag);
+        if (!match) return false;
+        const href = match[1];
+        return href === "/" || NON_CHURCH_HREFS.some((prefix) => href === prefix || href.startsWith(prefix));
+    };
+    const hasPrefetchFalse = (tag: string, source: string) => {
+        if (/\bprefetch=\{false\}/.test(tag)) return true;
+        // Spread props (e.g. `<Link {...listLink}>` where `listLink` declares `prefetch: false`)
+        const spread = /\{\.\.\.(\w+)\}/.exec(tag);
+        if (spread && new RegExp(`\\b${spread[1]}\\b[\\s\\S]{0,200}prefetch:\\s*false`).test(source)) return true;
+        // Dynamic prop from menu entry (`prefetch={item.prefetch}` where Church items set `prefetch: false`)
+        if (/\bprefetch=\{item\.prefetch\}/.test(tag) && /prefetch:\s*false/.test(source)) return true;
+        return false;
+    };
+
+    it("every Link or NavigationLink that opens a Church sets prefetch={false}", () => {
+        const files = filesUnder("src", /\.tsx$/).filter(
+            (file) => !file.endsWith(".test.tsx") && !file.startsWith("src/emails/") && file !== "src/components/layout/link-pending.tsx",
+        );
+        const violations: string[] = [];
+        for (const file of files) {
+            const source = read(file);
+            for (const match of source.matchAll(/<(Link|NavigationLink)\b((?:[^>]|=>)*)>/g)) {
+                const tag = match[0];
+                if (isNonChurchStaticHref(tag)) continue;
+                const inChurch = file.includes("/[church]/");
+                const dynamicChurchHref =
+                    /\bhref=\{(?:`\/\$\{|\w*pathOf\(|notification\.path|event\.href|href\b)/.test(tag) &&
+                    !/href=\{`\/(?:settings|consent-management|churches|users|api-keys|audit-log)/.test(tag) &&
+                    !/href=\{(?:signInPage|withCallbackUrl)/.test(tag);
+                if (!inChurch && !dynamicChurchHref) continue;
+                if (!hasPrefetchFalse(tag, source)) {
+                    const line = source.slice(0, match.index).split("\n").length;
+                    violations.push(`${file}:${line}`);
+                }
+            }
+        }
+        expect(violations).toEqual([]);
+    });
+
+    it("every next/form Form sets prefetch={false}", () => {
+        const files = filesUnder("src", /\.tsx$/).filter(
+            (file) => !file.endsWith(".test.tsx") && /from\s+["']next\/form["']/.test(read(file)),
+        );
+        expect(files.length).toBeGreaterThan(0);
+        const violations: string[] = [];
+        for (const file of files) {
+            const source = read(file);
+            for (const match of source.matchAll(/<Form\b((?:[^>]|=>)*)>/g)) {
+                if (!/\bprefetch=\{false\}/.test(match[0])) {
+                    const line = source.slice(0, match.index).split("\n").length;
+                    violations.push(`${file}:${line}`);
+                }
+            }
+        }
+        expect(violations).toEqual([]);
+    });
+});
+
 describe("Welcome phrases", () => {
     /**
      * Pages without a Welcome phrase, each with why (see the screen eligibility rules): nothing that

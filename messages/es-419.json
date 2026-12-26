@@ -21,7 +21,8 @@
         "copy": "Copiar",
         "copied": "Copiado",
         "copyFailed": "El navegador no pudo copiar automáticamente. El texto está seleccionado: cópialo con el teclado o con el menú del navegador.",
-        "download": "Descargar"
+        "download": "Descargar",
+        "clear": "Limpiar"
     },
     "UnsavedChanges": {
         "title": "¿Descartar los cambios?",
@@ -490,7 +491,12 @@
         "reactivate": "Reactivar",
         "deactivateTitle": "¿Desactivar a {name}?",
         "deactivateDescription": "Se cerrará su sesión y no podrá iniciar sesión ni usar sus claves de API hasta que se reactive.",
-        "updated": "Usuario actualizado"
+        "updated": "Usuario actualizado",
+        "empty": "Aún no hay usuarios.",
+        "makeAdminTitle": "¿Hacer a {name} administrador de la instalación?",
+        "makeAdminDescription": "Podrá administrar todas las Iglesias, usuarios y configuraciones de esta instalación.",
+        "makeUserTitle": "¿Quitar a {name} como administrador de la instalación?",
+        "makeUserDescription": "Ya no podrá administrar esta instalación."
     },
     "DataTable": {
         "empty": "No se encontraron registros.",
@@ -645,7 +651,10 @@
         "myChurches": "Mis iglesias",
         "printExport": "Imprimir mis datos",
         "receiveReminders": "Recibir recordatorios",
-        "receiveRemindersHint": "Antes de cada culto en que sirves y antes de los plazos de confirmación, en todas las iglesias. Los mensajes esenciales, como asignaciones nuevas o modificadas y cancelaciones, siempre llegan."
+        "receiveRemindersHint": "Antes de cada culto en que sirves y antes de los plazos de confirmación, en todas las iglesias. Los mensajes esenciales, como asignaciones nuevas o modificadas y cancelaciones, siempre llegan.",
+        "removeAvatarTitle": "¿Quitar tu foto?",
+        "removeAvatarDescription": "Se mostrarán tus iniciales en su lugar.",
+        "backToSettings": "Configuración"
     },
     "Emails": {
         "footer": "Recibiste este correo por tu cuenta en {app}.",
@@ -1145,7 +1154,9 @@
         "removedPerson": "Persona eliminada",
         "empty": "No se encontraron registros.",
         "imported": "Importado",
-        "sourceLogin": "Acceso de la instalación de origen"
+        "sourceLogin": "Acceso de la instalación de origen",
+        "noResults": "Ningún registro coincide con este filtro.",
+        "expandDetails": "Detalles"
     },
     "TwoFactor": {
         "metaTitle": "Verificación en dos pasos",
@@ -2424,7 +2435,9 @@
         "leave": "Salir de esta iglesia",
         "typeName": "Escribe {church} exactamente como aparece.",
         "left": "Saliste de esta iglesia. Sus datos sobre ti se eliminaron.",
-        "revoked": "Tu consentimiento fue revocado. Tu vínculo está inactivo y los datos quedan hasta su eliminación."
+        "revoked": "Tu consentimiento fue revocado. Tu vínculo está inactivo y los datos quedan hasta su eliminación.",
+        "backToSettings": "Configuración",
+        "backToChurches": "Mis Iglesias"
     },
     "Notifications": {
         "bell": "Notificaciones",
@@ -2594,7 +2607,8 @@
             "templatePaused": "Meta pausó la plantilla para este idioma.",
             "templateMarketing": "Meta clasificó la plantilla para este idioma como Marketing.",
             "templateOriginChanged": "La plantilla de Meta espera aprobación para la nueva dirección de la instancia."
-        }
+        },
+        "noResults": "Ningún envío coincide con estos filtros."
     },
     "Unavailability": {
         "title": "Cuándo no puedo servir",
@@ -3085,7 +3099,8 @@
             "noRate": "Nadie asignado",
             "positionOf": "Función de {ministry}",
             "positionFigures": "{filled, number} de {target, number} cubiertas",
-            "noRateMark": "—"
+            "noRateMark": "—",
+            "noRateLegend": "{mark}: Nadie asignado."
         },
         "withMarks": "{name} ({marks})",
         "swaps": {

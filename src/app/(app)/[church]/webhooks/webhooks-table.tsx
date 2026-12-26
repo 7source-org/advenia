@@ -3,11 +3,12 @@
 import { MoreHorizontalIcon } from "lucide-react";
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useTransition } from "react";
+import { createContext, use, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingYet } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -27,6 +28,9 @@ import { deleteWebhookAction, sendTestWebhookAction, updateWebhookAction } from 
 type EndpointRow = Omit<WebhookEndpoint, "updatedAt"> & { updatedAt: string };
 
 type ChurchRef = { id: string; slug: string };
+
+type WebhookDialogHandlers = { onDelete: (endpoint: EndpointRow) => void };
+const WebhookDialogContext = createContext<WebhookDialogHandlers | null>(null);
 
 type Column = "columnUrl" | "columnEvents" | "columnStatus" | "columnCreated" | "actions";
 
@@ -48,8 +52,8 @@ function CreatedAt({ value }: { value: Date }) {
 function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; endpoint: EndpointRow; canManage: boolean }) {
     const t = useTranslations("Webhooks");
     const call = useServerAction();
+    const handlers = use(WebhookDialogContext);
     const [pending, startTransition] = useTransition();
-    const confirmDelete = useConfirmDialog();
 
     const run = (action: () => Promise<ActionResult>, success: string) =>
         startTransition(async () => {
@@ -57,62 +61,40 @@ function EndpointActions({ church, endpoint, canManage }: { church: ChurchRef; e
             if (result.ok) toast.success(success);
             else toastFailure(result);
         });
-    const remove = async () => {
-        const result = await call(deleteWebhookAction, church.id, endpoint.id);
-        if (result.ok) toast.success(t("deleted"));
-        return result;
-    };
 
     return (
-        <>
-            <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={<Button variant="ghost" size="icon" disabled={pending} aria-label={t("actionsFor", { url: endpoint.url })} />}>
-                    <MoreHorizontalIcon />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    <DropdownMenuItem render={<Link href={`/${church.slug}/webhooks/${endpoint.id}`} />}>
-                        {t("viewDeliveries")}
-                    </DropdownMenuItem>
-                    {canManage && (
-                        <>
-                            <DropdownMenuItem onClick={() => run(() => call(sendTestWebhookAction, church.id, endpoint.id), t("testSent"))}>
-                                {t("sendTest")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                                onClick={() =>
-                                    run(
-                                        () =>
-                                            call(
-                                                updateWebhookAction,
-                                                church.id,
-                                                endpoint.id,
-                                                { active: !endpoint.active },
-                                                endpoint.updatedAt,
-                                            ),
-                                        t("updated"),
-                                    )
-                                }>
-                                {endpoint.active ? t("pause") : t("resume")}
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem variant="destructive" onClick={confirmDelete.show}>
-                                {t("delete")}
-                            </DropdownMenuItem>
-                        </>
-                    )}
-                </DropdownMenuContent>
-            </DropdownMenu>
-            <ConfirmDialog
-                open={confirmDelete.open}
-                onOpenChange={confirmDelete.onOpenChange}
-                title={t("deleteTitle")}
-                description={t("deleteDescription")}
-                confirmLabel={t("delete")}
-                destructive
-                onConfirm={remove}
-            />
-        </>
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={<Button variant="ghost" size="icon" disabled={pending} aria-label={t("actionsFor", { url: endpoint.url })} />}>
+                <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem render={<Link href={`/${church.slug}/webhooks/${endpoint.id}`} prefetch={false} />}>
+                    {t("viewDeliveries")}
+                </DropdownMenuItem>
+                {canManage && (
+                    <>
+                        <DropdownMenuItem onClick={() => run(() => call(sendTestWebhookAction, church.id, endpoint.id), t("testSent"))}>
+                            {t("sendTest")}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                            onClick={() =>
+                                run(
+                                    () =>
+                                        call(updateWebhookAction, church.id, endpoint.id, { active: !endpoint.active }, endpoint.updatedAt),
+                                    t("updated"),
+                                )
+                            }>
+                            {endpoint.active ? t("pause") : t("resume")}
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onClick={() => handlers?.onDelete(endpoint)}>
+                            {t("delete")}
+                        </DropdownMenuItem>
+                    </>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -124,6 +106,7 @@ const columnsFor = (church: ChurchRef, canManage: boolean): DataTableColumn<Endp
             <div className="flex max-w-md flex-col">
                 <Link
                     href={`/${church.slug}/webhooks/${row.original.id}`}
+                    prefetch={false}
                     className="truncate font-medium underline-offset-4 hover:underline">
                     {row.original.url}
                 </Link>
@@ -174,16 +157,44 @@ type WebhooksTableProps = {
 
 export function WebhooksTable({ church, canManage, data, pagination, sort }: WebhooksTableProps) {
     const t = useTranslations("Webhooks");
+    const call = useServerAction();
+    const confirmDelete = useConfirmDialog();
+    const [deleting, setDeleting] = useState<EndpointRow | null>(null);
     // By its values: the page sends a new `church` on every refresh
     const { id, slug } = church;
     const columns = useMemo(() => columnsFor({ id, slug }, canManage), [id, slug, canManage]);
+
+    const handlers: WebhookDialogHandlers = {
+        onDelete: (endpoint) => {
+            setDeleting(endpoint);
+            confirmDelete.show();
+        },
+    };
+
     return (
-        <AddressDataTable
-            columns={columns}
-            data={data}
-            pagination={pagination}
-            sort={{ value: sort, fields: ["url", "createdAt"] }}
-            emptyMessage={t("empty")}
-        />
+        <WebhookDialogContext value={handlers}>
+            <AddressDataTable
+                columns={columns}
+                data={data}
+                pagination={pagination}
+                sort={{ value: sort, fields: ["url", "createdAt"] }}
+                emptyMessage={<NothingYet>{t("empty")}</NothingYet>}
+            />
+            {deleting && (
+                <ConfirmDialog
+                    open={confirmDelete.open}
+                    onOpenChange={confirmDelete.onOpenChange}
+                    title={t("deleteTitle")}
+                    description={t("deleteDescription")}
+                    confirmLabel={t("delete")}
+                    destructive
+                    onConfirm={async () => {
+                        const result = await call(deleteWebhookAction, id, deleting.id);
+                        if (result.ok) toast.success(t("deleted"));
+                        return result;
+                    }}
+                />
+            )}
+        </WebhookDialogContext>
     );
 }

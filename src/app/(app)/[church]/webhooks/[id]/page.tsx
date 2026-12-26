@@ -44,7 +44,10 @@ async function WebhookPage({ params, searchParams }: WebhookPageProps) {
     return (
         <>
             <div className="flex flex-col gap-3">
-                <Link href={`/${slug}/webhooks`} className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
+                <Link
+                    href={`/${slug}/webhooks`}
+                    prefetch={false}
+                    className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
                     <ArrowLeftIcon /> {t("back")}
                 </Link>
                 <div className="flex flex-wrap items-center gap-2">

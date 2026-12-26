@@ -61,7 +61,12 @@ async function DeliveryLogPage({ params, searchParams }: DeliveryLogPageProps) {
                 <p className="max-w-prose text-muted-foreground">{t("description", { name: context.church.name })}</p>
             </div>
             <DeliveryLogFilters ministries={ministries} filters={filters} />
-            <DeliveryLogTable churchId={context.church.id} data={entries.data} pagination={entries.pagination} />
+            <DeliveryLogTable
+                churchId={context.church.id}
+                data={entries.data}
+                pagination={entries.pagination}
+                filtered={Boolean(filters.from || filters.to || filters.status || filters.ministryId)}
+            />
             <WelcomePhrase subject="administration" />
         </>
     );

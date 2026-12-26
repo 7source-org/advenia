@@ -1,7 +1,10 @@
 "use client";
+
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingYet } from "@/components/empty-state";
+import { Badge } from "@/components/ui/badge";
 import type { MyChurch } from "@/features/privacy/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 
@@ -12,12 +15,12 @@ function Header({ column }: { column: "church" | "status" | "consent" }) {
 
 function Status({ active }: { active: boolean }) {
     const t = useTranslations("MyChurches");
-    return t(active ? "active" : "inactive");
+    return <Badge variant={active ? "outline" : "destructive"}>{t(active ? "active" : "inactive")}</Badge>;
 }
 
 function ConsentState({ state }: { state: MyChurch["consent"]["state"] }) {
     const t = useTranslations("Consent");
-    return t(`states.${state}`);
+    return <Badge variant="outline">{t(`states.${state}`)}</Badge>;
 }
 
 const columns: DataTableColumn<MyChurch>[] = [
@@ -26,7 +29,7 @@ const columns: DataTableColumn<MyChurch>[] = [
         accessorFn: (row) => row.church.name,
         header: () => <Header column="church" />,
         cell: ({ row }) => (
-            <Link className="underline underline-offset-2" href={`/settings/churches/${row.original.church.id}`}>
+            <Link className="font-medium underline-offset-4 hover:underline" href={`/settings/churches/${row.original.church.id}`}>
                 {row.original.church.name}
             </Link>
         ),
@@ -42,5 +45,12 @@ const columns: DataTableColumn<MyChurch>[] = [
 
 export function MyChurchesTable({ churches }: { churches: Paginated<MyChurch> }) {
     const t = useTranslations("MyChurches");
-    return <AddressDataTable columns={columns} data={churches.data} pagination={churches.pagination} emptyMessage={t("empty")} />;
+    return (
+        <AddressDataTable
+            columns={columns}
+            data={churches.data}
+            pagination={churches.pagination}
+            emptyMessage={<NothingYet>{t("empty")}</NothingYet>}
+        />
+    );
 }

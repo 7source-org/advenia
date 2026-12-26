@@ -21,7 +21,8 @@
         "copy": "Copy",
         "copied": "Copied",
         "copyFailed": "Your browser could not copy automatically. The text is selected: copy it with the keyboard or the browser’s menu.",
-        "download": "Download"
+        "download": "Download",
+        "clear": "Clear"
     },
     "UnsavedChanges": {
         "title": "Discard the changes?",
@@ -490,7 +491,12 @@
         "reactivate": "Reactivate",
         "deactivateTitle": "Deactivate {name}?",
         "deactivateDescription": "They’ll be signed out and won’t be able to sign in or use their API keys until reactivated.",
-        "updated": "User updated"
+        "updated": "User updated",
+        "empty": "No users yet.",
+        "makeAdminTitle": "Make {name} an Instance administrator?",
+        "makeAdminDescription": "They will be able to manage every Church, user and setting of this Instance.",
+        "makeUserTitle": "Remove {name} as Instance administrator?",
+        "makeUserDescription": "They will no longer be able to manage this Instance."
     },
     "DataTable": {
         "empty": "No records found.",
@@ -645,7 +651,10 @@
         "myChurches": "My Churches",
         "printExport": "Print my data",
         "receiveReminders": "Receive reminders",
-        "receiveRemindersHint": "Before each Service you serve in and before confirmation deadlines, in every Church. Essential messages, such as new or changed Assignments and cancellations, always arrive."
+        "receiveRemindersHint": "Before each Service you serve in and before confirmation deadlines, in every Church. Essential messages, such as new or changed Assignments and cancellations, always arrive.",
+        "removeAvatarTitle": "Remove your photo?",
+        "removeAvatarDescription": "Your initials will be shown instead.",
+        "backToSettings": "Settings"
     },
     "Emails": {
         "footer": "You received this e-mail because of your account at {app}.",
@@ -1145,7 +1154,9 @@
         "removedPerson": "Removed person",
         "empty": "No entries found.",
         "imported": "Imported",
-        "sourceLogin": "Login of the source Instance"
+        "sourceLogin": "Login of the source Instance",
+        "noResults": "No entries match this filter.",
+        "expandDetails": "Details"
     },
     "TwoFactor": {
         "metaTitle": "Two-factor authentication",
@@ -2424,7 +2435,9 @@
         "leave": "Leave this Church",
         "typeName": "Type {church} exactly as shown.",
         "left": "You left this Church. Its data about you was removed.",
-        "revoked": "Your consent was revoked. Your Link is inactive and your data stays until removal."
+        "revoked": "Your consent was revoked. Your Link is inactive and your data stays until removal.",
+        "backToSettings": "Settings",
+        "backToChurches": "My Churches"
     },
     "Notifications": {
         "bell": "Notifications",
@@ -2594,7 +2607,8 @@
             "templatePaused": "Meta paused the template for this language.",
             "templateMarketing": "Meta classified the template for this language as Marketing.",
             "templateOriginChanged": "The Meta template awaits approval for the Instance’s new address."
-        }
+        },
+        "noResults": "No deliveries match these filters."
     },
     "Unavailability": {
         "title": "When I can’t serve",
@@ -3085,7 +3099,8 @@
             "noRate": "No one assigned",
             "positionOf": "Position of {ministry}",
             "positionFigures": "{filled, number} of {target, number} filled",
-            "noRateMark": "—"
+            "noRateMark": "—",
+            "noRateLegend": "{mark}: No one assigned."
         },
         "withMarks": "{name} ({marks})",
         "swaps": {

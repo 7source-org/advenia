@@ -51,7 +51,7 @@ type TableProps<TData extends RowData> = {
     /** Stable: see `DataTableColumn` */
     columns: DataTableColumn<TData>[];
     data: TData[];
-    emptyMessage?: string;
+    emptyMessage?: React.ReactNode;
 };
 
 type SortState = "asc" | "desc" | false;
@@ -71,7 +71,7 @@ function useServerRows<TData extends RowData>(columns: DataTableColumn<TData>[],
 
 type TableViewProps<TData extends RowData> = {
     table: Pick<ReturnType<typeof useServerRows<TData>>, "getHeaderGroups" | "getRowModel" | "FlexRender">;
-    emptyMessage?: string;
+    emptyMessage?: React.ReactNode;
     /** Other rows are on their way */
     busy?: boolean;
     /** How a column is ordered, and what its header does; undefined = its header is only text */
@@ -126,7 +126,9 @@ function TableView<TData extends RowData>({ table, emptyMessage, busy, sortOf, c
                             ))
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={groups[0]?.headers.length} className="h-24 text-center text-muted-foreground">
+                                <TableCell
+                                    colSpan={groups[0]?.headers.length}
+                                    className="h-24 whitespace-normal text-center text-muted-foreground">
                                     {emptyMessage ?? t("empty")}
                                 </TableCell>
                             </TableRow>

@@ -54,7 +54,7 @@ function Rate({ value }: { value: number | null }) {
     const format = useFormatter();
     if (value === null) {
         return (
-            <span title={t("noRate")} className="text-muted-foreground">
+            <span className="text-muted-foreground">
                 <span aria-hidden="true">{t("noRateMark")}</span>
                 <span className="sr-only">{t("noRate")}</span>
             </span>
@@ -92,6 +92,7 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
     const t = useTranslations("Reports");
     const tPositions = useTranslations("Positions");
     const rows = rowsOf(ministries);
+    const hasNoRate = rows.some((row) => row.confirmationRate === null || row.declineRate === null);
     const sortOptions = [
         { value: "name", label: t("frequency.columns.name") },
         ...COUNTS.map((count) => ({ value: count, label: t(`frequency.columns.${count}`) })),
@@ -151,6 +152,9 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
                     ))}
                 </ul>
             </div>
+            {hasNoRate && (
+                <p className="text-xs text-muted-foreground">{t("frequency.noRateLegend", { mark: t("frequency.noRateMark") })}</p>
+            )}
         </>
     );
 }

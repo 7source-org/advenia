@@ -12,8 +12,8 @@ test("upload and remove the profile picture in settings", async ({ browser, base
     await page.getByLabel("Upload picture").setInputFiles({ name: "me.png", mimeType: "image/png", buffer: PNG });
     await expect(page.getByText("Picture updated")).toBeVisible();
 
-    // The app shell (user menu) shows the new picture, served by the authenticated API
-    const image = page.getByRole("button", { name: "User menu" }).getByRole("img", { name: user.name });
+    // The profile card shows the new picture, served by the authenticated API
+    const image = page.getByRole("img", { name: user.name });
     // The <img> only appears once the image has loaded — the first request compiles the route in `next dev`
     await expect(image).toHaveAttribute("src", /\/api\/v1\/users\/.+\/avatar\?v=\d+/, { timeout: 60_000 });
     const served = await context.request.get((await image.getAttribute("src"))!);
@@ -21,8 +21,12 @@ test("upload and remove the profile picture in settings", async ({ browser, base
     expect(Buffer.from(await served.body())).toEqual(PNG);
 
     await page.getByRole("button", { name: "Remove picture" }).click();
+    const confirm = page.getByRole("alertdialog", { name: "Remove your photo?" });
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole("button", { name: "Remove picture" }).click();
     await expect(page.getByText("Picture removed")).toBeVisible();
-    await expect(page.getByRole("button", { name: "User menu" }).getByRole("img")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Remove picture" })).toHaveCount(0);
+    await expect(image).not.toHaveAttribute("src");
     await context.close();
 });
 

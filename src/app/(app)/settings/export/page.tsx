@@ -1,6 +1,9 @@
+import { ArrowLeftIcon } from "lucide-react";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { PrivacyDataBlock, UnavailabilityRecords } from "@/components/privacy-data-block";
 import { PrintDataButton } from "@/components/print-data-button";
+import { buttonVariants } from "@/components/ui/button";
 import { exportAccountData } from "@/features/account/service";
 import { withMessages } from "@/i18n/area-messages";
 import { requireActor } from "@/lib/auth";
@@ -12,7 +15,12 @@ async function AccountExportPage() {
     const t = await getTranslations("Settings");
     return (
         <article className="privacy-export mx-auto flex w-full max-w-3xl flex-col gap-6">
-            <h1 className="type-title">{t("dataTitle")}</h1>
+            <div className="flex flex-col gap-3">
+                <Link href="/settings" className={buttonVariants({ variant: "ghost", size: "sm", className: "print-hidden self-start" })}>
+                    <ArrowLeftIcon /> {t("backToSettings")}
+                </Link>
+                <h1 className="type-title">{t("dataTitle")}</h1>
+            </div>
             <p>{data.user.name}</p>
             <p>{data.user.email}</p>
             <div className="print-hidden">

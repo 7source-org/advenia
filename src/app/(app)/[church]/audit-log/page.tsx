@@ -26,7 +26,8 @@ async function ChurchAuditLogPage({ params, searchParams }: ChurchAuditLogPagePr
 
     const t = await getTranslations("ChurchAuditLog");
     // Same filters as GET /api/v1/churches/{id}/audit-logs; invalid params fall back to the first page without filters
-    const query = listAuditLogsQuery.catch(listAuditLogsQuery.parse({})).parse(await searchParams);
+    const { action, ...address } = await searchParams;
+    const query = listAuditLogsQuery.catch(listAuditLogsQuery.parse({})).parse({ ...address, action: action || undefined });
 
     return (
         <>

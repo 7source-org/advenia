@@ -1,11 +1,13 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo } from "react";
+import { createContext, use, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingInFilter, NothingYet } from "@/components/empty-state";
 import { formatNotifiedDate } from "@/components/format-notified-date";
+import { useAddressWith } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { type DeliveryLogEntry, assignmentRole, resendDeliveryReason, whatsAppDeliveryReason } from "@/features/notifications/schemas";
@@ -14,6 +16,9 @@ import type { Paginated } from "@/lib/api/pagination";
 import { resendDeliveryAction } from "./actions";
 
 type Column = "columnTime" | "columnRecipient" | "columnKind" | "columnChannel" | "columnStatus" | "columnAssignments" | "columnActions";
+
+type DeliveryLogDialogHandlers = { onResend: (entry: DeliveryLogEntry) => void };
+const DeliveryLogDialogContext = createContext<DeliveryLogDialogHandlers | null>(null);
 
 function Header({ column }: { column: Column }) {
     const t = useTranslations("DeliveryLog");
@@ -88,32 +93,18 @@ function Assignments({ entry }: { entry: DeliveryLogEntry }) {
     );
 }
 
-function Resend({ churchId, entry }: { churchId: string; entry: DeliveryLogEntry }) {
+function Resend({ entry }: { entry: DeliveryLogEntry }) {
     const t = useTranslations("DeliveryLog");
-    const call = useServerAction();
-    const confirm = useConfirmDialog();
+    const handlers = use(DeliveryLogDialogContext);
     if (!entry.canResend) return null;
     return (
-        <>
-            <Button type="button" size="sm" variant="outline" onClick={confirm.show}>
-                {t("resend")}
-            </Button>
-            <ConfirmDialog
-                {...confirm}
-                title={t("resendTitle")}
-                description={t("resendDescription", { name: entry.recipient.name ?? t("removedPerson") })}
-                confirmLabel={t("resend")}
-                onConfirm={async () => {
-                    const result = await call(resendDeliveryAction, churchId, entry.id);
-                    if (result.ok) toast.success(t("resent", { count: result.data.resent }));
-                    return result;
-                }}
-            />
-        </>
+        <Button type="button" size="sm" variant="outline" onClick={() => handlers?.onResend(entry)}>
+            {t("resend")}
+        </Button>
     );
 }
 
-const columnsFor = (churchId: string): DataTableColumn<DeliveryLogEntry>[] => [
+const columns: DataTableColumn<DeliveryLogEntry>[] = [
     {
         id: "createdAt",
         header: () => <Header column="columnTime" />,
@@ -158,14 +149,60 @@ const columnsFor = (churchId: string): DataTableColumn<DeliveryLogEntry>[] => [
             </span>
         ),
         enableSorting: false,
-        cell: ({ row }) => <Resend churchId={churchId} entry={row.original} />,
+        cell: ({ row }) => <Resend entry={row.original} />,
     },
 ];
 
-type DeliveryLogTableProps = { churchId: string; data: DeliveryLogEntry[]; pagination: Paginated<DeliveryLogEntry>["pagination"] };
+type DeliveryLogTableProps = {
+    churchId: string;
+    data: DeliveryLogEntry[];
+    pagination: Paginated<DeliveryLogEntry>["pagination"];
+    filtered?: boolean;
+};
 
-export function DeliveryLogTable({ churchId, data, pagination }: DeliveryLogTableProps) {
+export function DeliveryLogTable({ churchId, data, pagination, filtered = false }: DeliveryLogTableProps) {
     const t = useTranslations("DeliveryLog");
-    const columns = useMemo(() => columnsFor(churchId), [churchId]);
-    return <AddressDataTable columns={columns} data={data} pagination={pagination} emptyMessage={t("empty")} />;
+    const call = useServerAction();
+    const addressWith = useAddressWith();
+    const confirm = useConfirmDialog();
+    const [resending, setResending] = useState<DeliveryLogEntry | null>(null);
+
+    const handlers: DeliveryLogDialogHandlers = {
+        onResend: (entry) => {
+            setResending(entry);
+            confirm.show();
+        },
+    };
+
+    return (
+        <DeliveryLogDialogContext value={handlers}>
+            <AddressDataTable
+                columns={columns}
+                data={data}
+                pagination={pagination}
+                emptyMessage={
+                    filtered ? (
+                        <NothingInFilter clearHref={addressWith({ from: null, to: null, status: null, ministryId: null, page: null })}>
+                            {t("noResults")}
+                        </NothingInFilter>
+                    ) : (
+                        <NothingYet>{t("empty")}</NothingYet>
+                    )
+                }
+            />
+            {resending && (
+                <ConfirmDialog
+                    {...confirm}
+                    title={t("resendTitle")}
+                    description={t("resendDescription", { name: resending.recipient.name ?? t("removedPerson") })}
+                    confirmLabel={t("resend")}
+                    onConfirm={async () => {
+                        const result = await call(resendDeliveryAction, churchId, resending.id);
+                        if (result.ok) toast.success(t("resent", { count: result.data.resent }));
+                        return result;
+                    }}
+                />
+            )}
+        </DeliveryLogDialogContext>
+    );
 }

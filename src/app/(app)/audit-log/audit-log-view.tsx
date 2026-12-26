@@ -1,6 +1,5 @@
 import { getTranslations } from "next-intl/server";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AddressSearch } from "@/components/address-search";
 import type { AuditLogEntry, ListAuditLogsQuery } from "@/features/audit/schemas";
 import type { Paginated } from "@/lib/api/pagination";
 import { AuditLogTable } from "./audit-log-table";
@@ -17,14 +16,8 @@ export async function AuditLogView({ title, description, entries, query }: Audit
                 <h1 className="type-title">{title}</h1>
                 <p className="max-w-prose text-muted-foreground">{description}</p>
             </div>
-            {/* Plain GET form: the filter lives in the URL (shareable, works without JavaScript) */}
-            <form className="flex max-w-md gap-2" role="search">
-                <Input name="action" defaultValue={query.action} placeholder={t("filterPlaceholder")} aria-label={t("filterLabel")} />
-                <Button type="submit" variant="outline">
-                    {t("filter")}
-                </Button>
-            </form>
-            <AuditLogTable data={entries.data} pagination={entries.pagination} sort={query.sort} />
+            <AddressSearch param="action" label={t("filterLabel")} placeholder={t("filterPlaceholder")} submitLabel={t("filter")} />
+            <AuditLogTable data={entries.data} pagination={entries.pagination} sort={query.sort} filtered={Boolean(query.action)} />
         </>
     );
 }

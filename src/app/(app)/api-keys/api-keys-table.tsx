@@ -1,9 +1,11 @@
 "use client";
 
 import { useFormatter, useTranslations } from "next-intl";
+import { createContext, use, useState } from "react";
 import { toast } from "sonner";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { ClientDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingYet } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ApiKeySummary } from "@/features/api-keys/schemas";
@@ -11,6 +13,9 @@ import { useServerAction } from "@/hooks/use-server-action";
 import { revokeApiKeyAction } from "./actions";
 
 type HeaderKey = "columnName" | "columnKey" | "columnAccess" | "columnCreated" | "columnExpires" | "columnLastUsed" | "actions";
+
+type ApiKeyDialogHandlers = { onRevoke: (key: ApiKeySummary) => void };
+const ApiKeyDialogContext = createContext<ApiKeyDialogHandlers | null>(null);
 
 // Headers and cells render components so they can use translations and the locale-aware formatter
 const columns: DataTableColumn<ApiKeySummary>[] = [
@@ -44,7 +49,7 @@ const columns: DataTableColumn<ApiKeySummary>[] = [
         id: "actions",
         header: () => <Header label="actions" />,
         enableSorting: false,
-        cell: ({ row }) => <RevokeButton id={row.original.id} name={row.original.name} />,
+        cell: ({ row }) => <RevokeButton apiKey={row.original} />,
     },
 ];
 
@@ -65,39 +70,53 @@ function DateCell({ value, fallback }: { value: Date | null; fallback?: "never" 
     return format.dateTime(value, "table");
 }
 
-function RevokeButton({ id, name }: { id: string; name: string | null }) {
+function RevokeButton({ apiKey }: { apiKey: ApiKeySummary }) {
     const t = useTranslations("ApiKeys");
-    const call = useServerAction();
-    const confirm = useConfirmDialog();
+    const handlers = use(ApiKeyDialogContext);
 
     return (
-        <>
-            <Button
-                variant="ghost"
-                size="sm"
-                className="text-destructive"
-                onClick={confirm.show}
-                aria-label={`${t("revoke")} ${name ?? ""}`}>
-                {t("revoke")}
-            </Button>
-            <ConfirmDialog
-                open={confirm.open}
-                onOpenChange={confirm.onOpenChange}
-                title={t("revokeTitle")}
-                description={t("revokeDescription")}
-                confirmLabel={t("revoke")}
-                destructive
-                onConfirm={async () => {
-                    const result = await call(revokeApiKeyAction, id);
-                    if (result.ok) toast.success(t("revoked"));
-                    return result;
-                }}
-            />
-        </>
+        <Button
+            variant="ghost"
+            size="sm"
+            className="text-destructive"
+            onClick={() => handlers?.onRevoke(apiKey)}
+            aria-label={`${t("revoke")} ${apiKey.name ?? ""}`}>
+            {t("revoke")}
+        </Button>
     );
 }
 
 export function ApiKeysTable({ data }: { data: ApiKeySummary[] }) {
     const t = useTranslations("ApiKeys");
-    return <ClientDataTable columns={columns} data={data} emptyMessage={t("empty")} />;
+    const call = useServerAction();
+    const confirm = useConfirmDialog();
+    const [revoking, setRevoking] = useState<ApiKeySummary | null>(null);
+
+    const handlers: ApiKeyDialogHandlers = {
+        onRevoke: (apiKey) => {
+            setRevoking(apiKey);
+            confirm.show();
+        },
+    };
+
+    return (
+        <ApiKeyDialogContext value={handlers}>
+            <ClientDataTable columns={columns} data={data} emptyMessage={<NothingYet>{t("empty")}</NothingYet>} />
+            {revoking && (
+                <ConfirmDialog
+                    open={confirm.open}
+                    onOpenChange={confirm.onOpenChange}
+                    title={t("revokeTitle")}
+                    description={t("revokeDescription")}
+                    confirmLabel={t("revoke")}
+                    destructive
+                    onConfirm={async () => {
+                        const result = await call(revokeApiKeyAction, revoking.id);
+                        if (result.ok) toast.success(t("revoked"));
+                        return result;
+                    }}
+                />
+            )}
+        </ApiKeyDialogContext>
+    );
 }

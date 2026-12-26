@@ -44,3 +44,30 @@ it("follows an address changed elsewhere, and keeps what is typed while one's ow
     await act(async () => rerender(ui()));
     expect(box()).toHaveValue("");
 });
+
+it("supports a custom query parameter, preserves sort and pageSize in hidden inputs, and offers Clear", async () => {
+    address.query = "action=user.update&sort=action%3Aasc&pageSize=50&page=2";
+    const user = userEvent.setup();
+    renderWithIntl(
+        <AddressSearch
+            param="action"
+            label={messages.AuditLog.filterLabel}
+            placeholder={messages.AuditLog.filterPlaceholder}
+            submitLabel={messages.AuditLog.filter}
+        />,
+    );
+
+    const form = screen.getByRole("search");
+    expect(form.querySelector('input[type="hidden"][name="sort"]')).toHaveValue("action:asc");
+    expect(form.querySelector('input[type="hidden"][name="pageSize"]')).toHaveValue("50");
+    expect(form.querySelector('input[type="hidden"][name="page"]')).toBeNull();
+    expect(form.querySelector('input[type="hidden"][name="action"]')).toBeNull();
+
+    const clear = screen.getByRole("link", { name: "Clear" });
+    expect(clear).toHaveAttribute("href", "/central/ministries?sort=action%3Aasc&pageSize=50");
+
+    const input = screen.getByRole("searchbox", { name: "Filter by action" });
+    await user.clear(input);
+    await user.type(input, "church.create{Enter}");
+    expect(asked()).toEqual(["/central/ministries?action=church.create&sort=action%3Aasc&pageSize=50"]);
+});

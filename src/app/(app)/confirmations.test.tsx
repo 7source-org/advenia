@@ -10,7 +10,7 @@ import { WebhooksTable } from "./[church]/webhooks/webhooks-table";
 import { revokeApiKeyAction } from "./api-keys/actions";
 import { ApiKeysTable } from "./api-keys/api-keys-table";
 import { deleteChurchAction, setChurchActiveAction } from "./churches/actions";
-import { ChurchActions } from "./churches/church-actions";
+import { ChurchesTable } from "./churches/churches-table";
 import { AccountData } from "./settings/account-data";
 import { deleteAccountAction } from "./settings/actions";
 import { updateUserAction } from "./users/actions";
@@ -36,9 +36,24 @@ beforeEach(() => vi.resetAllMocks());
 
 const at = new Date("2028-01-01T10:00:00.000Z");
 const pagination = { page: 1, pageSize: 20, total: 1, totalPages: 1 };
-const church = { id: "c1", name: "Central", active: true, updatedAt: at.toISOString(), importedAt: null, importActivatedAt: null };
+const church = {
+    id: "c1",
+    name: "Central",
+    slug: "central",
+    active: true,
+    countryName: "Brazil",
+    activePersonCount: 1,
+    administratorCount: 1,
+    whatsApp: null,
+    createdAt: at,
+    updatedAt: at.toISOString(),
+    importedAt: null,
+    importActivatedAt: null,
+};
 const refused = { ok: false, error: "Refused by the service" } as const;
-const churchActions = <ChurchActions church={church as unknown as ComponentProps<typeof ChurchActions>["church"]} />;
+const churchActions = (
+    <ChurchesTable data={[church] as unknown as ComponentProps<typeof ChurchesTable>["data"]} pagination={pagination} sort="name:asc" />
+);
 
 type Case = { name: string; screen: ReactElement; action: unknown; menu?: string; open: string; confirm: string };
 

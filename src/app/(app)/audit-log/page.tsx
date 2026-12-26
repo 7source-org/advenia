@@ -23,7 +23,8 @@ async function AuditLogPage({ searchParams }: AuditLogPageProps) {
 
     const t = await getTranslations("AuditLog");
     // Same filters as GET /api/v1/audit-logs; invalid params fall back to the first page without filters
-    const query = listAuditLogsQuery.catch(listAuditLogsQuery.parse({})).parse(await searchParams);
+    const { action, ...address } = await searchParams;
+    const query = listAuditLogsQuery.catch(listAuditLogsQuery.parse({})).parse({ ...address, action: action || undefined });
 
     return (
         <>

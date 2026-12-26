@@ -1,4 +1,7 @@
+import { ArrowLeftIcon } from "lucide-react";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
+import { buttonVariants } from "@/components/ui/button";
 import { paginationQuery } from "@/lib/api/pagination";
 import { requireActor } from "@/lib/auth";
 import { listMyChurches } from "@/features/privacy/service";
@@ -13,8 +16,15 @@ async function MyChurchesPage({ searchParams }: { searchParams: Promise<Record<s
     const churches = await listMyChurches(await requireActor(), query);
     return (
         <div className="flex flex-col gap-6">
-            <h1 className="type-title">{t("title")}</h1>
-            <p className="text-muted-foreground">{t("description")}</p>
+            <div className="flex flex-col gap-3">
+                <Link href="/settings" className={buttonVariants({ variant: "ghost", size: "sm", className: "self-start" })}>
+                    <ArrowLeftIcon /> {t("backToSettings")}
+                </Link>
+                <div className="flex flex-col gap-1">
+                    <h1 className="type-title">{t("title")}</h1>
+                    <p className="text-muted-foreground">{t("description")}</p>
+                </div>
+            </div>
             <MyChurchesTable churches={churches} />
         </div>
     );

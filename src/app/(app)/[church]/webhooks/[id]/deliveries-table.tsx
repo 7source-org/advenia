@@ -4,9 +4,10 @@ import { useFormatter, useTranslations } from "next-intl";
 import { useMemo, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
-import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { AddressDataTable, type DataTableColumn, ProseCell } from "@/components/data-table";
+import { NothingYet } from "@/components/empty-state";
+import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
 import { redeliverWebhookAction } from "../actions";
@@ -30,9 +31,10 @@ function DeliveryStatus({ status }: { status: DeliveryRow["status"] }) {
 function Response({ delivery }: { delivery: DeliveryRow }) {
     const t = useTranslations("Webhooks");
     return (
-        <span className="text-sm" title={delivery.lastError ?? undefined}>
-            {delivery.responseStatus ?? <span className="text-muted-foreground">{t("noResponse")}</span>}
-        </span>
+        <div className="flex flex-col gap-1 text-sm">
+            <span>{delivery.responseStatus ?? <span className="text-muted-foreground">{t("noResponse")}</span>}</span>
+            {delivery.lastError && <ProseCell className="text-xs text-muted-foreground">{delivery.lastError}</ProseCell>}
+        </div>
     );
 }
 
@@ -53,10 +55,10 @@ function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpo
     if (delivery.status === "pending") return null;
 
     return (
-        <Button
+        <PendingButton
             variant="ghost"
             size="sm"
-            disabled={pending}
+            pending={pending}
             onClick={() =>
                 startTransition(async () => {
                     const result = await call(redeliverWebhookAction, churchId, endpointId, delivery.id);
@@ -65,7 +67,7 @@ function Redeliver({ churchId, endpointId, delivery }: { churchId: string; endpo
                 })
             }>
             {t("redeliver")}
-        </Button>
+        </PendingButton>
     );
 }
 
@@ -115,5 +117,12 @@ type DeliveriesTableProps = {
 export function DeliveriesTable({ churchId, canManage, endpointId, data, pagination }: DeliveriesTableProps) {
     const t = useTranslations("Webhooks");
     const columns = useMemo(() => columnsFor(churchId, endpointId, canManage), [churchId, endpointId, canManage]);
-    return <AddressDataTable columns={columns} data={data} pagination={pagination} emptyMessage={t("noDeliveries")} />;
+    return (
+        <AddressDataTable
+            columns={columns}
+            data={data}
+            pagination={pagination}
+            emptyMessage={<NothingYet>{t("noDeliveries")}</NothingYet>}
+        />
+    );
 }

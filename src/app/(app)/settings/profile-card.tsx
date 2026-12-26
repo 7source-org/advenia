@@ -6,6 +6,7 @@ import { useMemo, useRef, useTransition } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ActionFailure, toastFailure } from "@/components/action-failure";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { PhoneInput } from "@/components/phone-input";
 import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
@@ -135,6 +136,7 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
     const call = useServerAction();
     const input = useRef<HTMLInputElement>(null);
     const [pending, startTransition] = useTransition();
+    const confirmRemove = useConfirmDialog();
 
     function upload(file: File | undefined) {
         if (!file) return;
@@ -151,12 +153,10 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
         });
     }
 
-    function remove() {
-        startTransition(async () => {
-            const result = await call(removeAvatarAction);
-            if (!result.ok) return void toastFailure(result);
-            toast.success(t("avatarRemoved"));
-        });
+    async function remove() {
+        const result = await call(removeAvatarAction);
+        if (result.ok) toast.success(t("avatarRemoved"));
+        return result;
     }
 
     return (
@@ -184,13 +184,22 @@ function ProfilePicture({ user }: { user: { name: string; image: string | null }
                         {t("uploadAvatar")}
                     </PendingButton>
                     {user.image && (
-                        <Button type="button" variant="ghost" disabled={pending} onClick={remove}>
+                        <Button type="button" variant="ghost" disabled={pending} onClick={confirmRemove.show}>
                             {t("removeAvatar")}
                         </Button>
                     )}
                 </div>
                 <p className="text-sm text-muted-foreground">{t("avatarDescription", { max: AVATAR_MAX_SIZE_MB })}</p>
             </div>
+            <ConfirmDialog
+                open={confirmRemove.open}
+                onOpenChange={confirmRemove.onOpenChange}
+                title={t("removeAvatarTitle")}
+                description={t("removeAvatarDescription")}
+                confirmLabel={t("removeAvatar")}
+                destructive
+                onConfirm={remove}
+            />
         </div>
     );
 }

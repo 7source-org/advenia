@@ -2,11 +2,12 @@
 
 import { MoreHorizontalIcon } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import { useMemo, useTransition } from "react";
+import { createContext, use, useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { toastFailure } from "@/components/action-failure";
 import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingYet } from "@/components/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -30,6 +31,13 @@ type UsersTableProps = {
     sort: string;
     canManage: boolean;
 };
+
+type UserDialogHandlers = {
+    onChangeRole: (user: UserRow) => void;
+    onDeactivate: (user: UserRow) => void;
+};
+
+const UserDialogContext = createContext<UserDialogHandlers | null>(null);
 
 type Column = "name" | "email" | "role" | "status" | "createdAt" | "actions";
 
@@ -56,51 +64,36 @@ function StatusBadge({ active }: { active: boolean }) {
 function UserActions({ user }: { user: UserRow }) {
     const t = useTranslations("Users");
     const call = useServerAction();
+    const handlers = use(UserDialogContext);
     const [pending, startTransition] = useTransition();
-    const confirmDeactivate = useConfirmDialog();
 
-    const change = async (input: { role?: UserRow["role"]; active?: boolean }) => {
-        const result = await call(updateUserAction, user.id, input, user.updatedAt);
-        if (result.ok) toast.success(t("updated"));
-        return result;
-    };
-    const update = (input: Parameters<typeof change>[0]) =>
+    const reactivate = () =>
         startTransition(async () => {
-            const result = await change(input);
-            if (!result.ok) toastFailure(result);
+            const result = await call(updateUserAction, user.id, { active: true }, user.updatedAt);
+            if (result.ok) toast.success(t("updated"));
+            else toastFailure(result);
         });
 
     return (
-        <>
-            <DropdownMenu>
-                <DropdownMenuTrigger
-                    render={<Button variant="ghost" size="icon" disabled={pending} aria-label={t("actionsFor", { name: user.name })} />}>
-                    <MoreHorizontalIcon />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => update({ role: user.role === "admin" ? "user" : "admin" })}>
-                        {user.role === "admin" ? t("makeUser") : t("makeAdmin")}
+        <DropdownMenu>
+            <DropdownMenuTrigger
+                render={<Button variant="ghost" size="icon" disabled={pending} aria-label={t("actionsFor", { name: user.name })} />}>
+                <MoreHorizontalIcon />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => handlers?.onChangeRole(user)}>
+                    {user.role === "admin" ? t("makeUser") : t("makeAdmin")}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {user.active ? (
+                    <DropdownMenuItem variant="destructive" onClick={() => handlers?.onDeactivate(user)}>
+                        {t("deactivate")}
                     </DropdownMenuItem>
-                    <DropdownMenuSeparator />
-                    {user.active ? (
-                        <DropdownMenuItem variant="destructive" onClick={confirmDeactivate.show}>
-                            {t("deactivate")}
-                        </DropdownMenuItem>
-                    ) : (
-                        <DropdownMenuItem onClick={() => update({ active: true })}>{t("reactivate")}</DropdownMenuItem>
-                    )}
-                </DropdownMenuContent>
-            </DropdownMenu>
-            <ConfirmDialog
-                open={confirmDeactivate.open}
-                onOpenChange={confirmDeactivate.onOpenChange}
-                title={t("deactivateTitle", { name: user.name })}
-                description={t("deactivateDescription")}
-                confirmLabel={t("deactivate")}
-                destructive
-                onConfirm={() => change({ active: false })}
-            />
-        </>
+                ) : (
+                    <DropdownMenuItem onClick={reactivate}>{t("reactivate")}</DropdownMenuItem>
+                )}
+            </DropdownMenuContent>
+        </DropdownMenu>
     );
 }
 
@@ -144,13 +137,71 @@ const columnsFor = (currentUserId: string, canManage: boolean): DataTableColumn<
 ];
 
 export function UsersTable({ data, pagination, currentUserId, canManage, sort }: UsersTableProps) {
+    const t = useTranslations("Users");
+    const call = useServerAction();
+    const confirmRole = useConfirmDialog();
+    const confirmDeactivate = useConfirmDialog();
+    const [changingRole, setChangingRole] = useState<UserRow | null>(null);
+    const [deactivating, setDeactivating] = useState<UserRow | null>(null);
     const columns = useMemo(() => columnsFor(currentUserId, canManage), [currentUserId, canManage]);
+
+    const handlers: UserDialogHandlers = {
+        onChangeRole: (user) => {
+            setChangingRole(user);
+            confirmRole.show();
+        },
+        onDeactivate: (user) => {
+            setDeactivating(user);
+            confirmDeactivate.show();
+        },
+    };
+
+    const demoting = changingRole?.role === "admin";
+
     return (
-        <AddressDataTable
-            columns={columns}
-            data={data}
-            pagination={pagination}
-            sort={{ value: sort, fields: ["name", "email", "role", "createdAt"] }}
-        />
+        <UserDialogContext value={handlers}>
+            <AddressDataTable
+                columns={columns}
+                data={data}
+                pagination={pagination}
+                sort={{ value: sort, fields: ["name", "email", "role", "createdAt"] }}
+                emptyMessage={<NothingYet>{t("empty")}</NothingYet>}
+            />
+            {changingRole && (
+                <ConfirmDialog
+                    open={confirmRole.open}
+                    onOpenChange={confirmRole.onOpenChange}
+                    title={t(demoting ? "makeUserTitle" : "makeAdminTitle", { name: changingRole.name })}
+                    description={t(demoting ? "makeUserDescription" : "makeAdminDescription")}
+                    confirmLabel={t(demoting ? "makeUser" : "makeAdmin")}
+                    destructive={demoting}
+                    onConfirm={async () => {
+                        const result = await call(
+                            updateUserAction,
+                            changingRole.id,
+                            { role: demoting ? "user" : "admin" },
+                            changingRole.updatedAt,
+                        );
+                        if (result.ok) toast.success(t("updated"));
+                        return result;
+                    }}
+                />
+            )}
+            {deactivating && (
+                <ConfirmDialog
+                    open={confirmDeactivate.open}
+                    onOpenChange={confirmDeactivate.onOpenChange}
+                    title={t("deactivateTitle", { name: deactivating.name })}
+                    description={t("deactivateDescription")}
+                    confirmLabel={t("deactivate")}
+                    destructive
+                    onConfirm={async () => {
+                        const result = await call(updateUserAction, deactivating.id, { active: false }, deactivating.updatedAt);
+                        if (result.ok) toast.success(t("updated"));
+                        return result;
+                    }}
+                />
+            )}
+        </UserDialogContext>
     );
 }

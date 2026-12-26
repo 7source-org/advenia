@@ -218,6 +218,9 @@ test("an Instance administrator names another one from the users screen, who the
     const row = page.getByRole("row", { name: new RegExp(user.email) });
     await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
     await page.getByRole("menuitem", { name: "Name Instance administrator" }).click();
+    const promoteDialog = page.getByRole("alertdialog", { name: `Make ${user.name} an Instance administrator?` });
+    await expect(promoteDialog).toBeVisible();
+    await promoteDialog.getByRole("button", { name: "Name Instance administrator" }).click();
     await expect(page.getByText("User updated")).toBeVisible();
     await expect(row).toContainText("Instance administrator");
 
@@ -229,6 +232,9 @@ test("an Instance administrator names another one from the users screen, who the
 
     await row.getByRole("button", { name: `Actions for ${user.name}` }).click();
     await page.getByRole("menuitem", { name: "Remove Instance administrator" }).click();
+    const demoteDialog = page.getByRole("alertdialog", { name: `Remove ${user.name} as Instance administrator?` });
+    await expect(demoteDialog).toBeVisible();
+    await demoteDialog.getByRole("button", { name: "Remove Instance administrator" }).click();
     await expect(row).not.toContainText("Instance administrator");
     await context.close();
 });
@@ -301,7 +307,7 @@ test.describe("own identity", () => {
         // A wrong phone is refused on its field
         await page.getByLabel("Phone (optional)").fill("12");
         await page.getByRole("button", { name: "Save profile" }).click();
-        await expect(page.getByText("This phone number isn't valid")).toBeVisible();
+        await expect(page.getByText("This phone number isn’t valid")).toBeVisible();
         await context.close();
     });
 

@@ -18,11 +18,11 @@
             "reason": "Cards that keep what is typed while another of the same record is saved (usePageForm). About 4 KB of the growth came with earlier changes"
         },
         "/[church]/assistant/usage": {
-            "size": 296847
+            "size": 296833
         },
         "/[church]/audit-log": {
-            "size": 303394,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 309141,
+            "reason": "AddressSearch (next/form) and EmptyState on audit-log routes"
         },
         "/[church]/chat": {
             "size": 364370
@@ -66,8 +66,7 @@
             "size": 298115
         },
         "/[church]/reports/swaps": {
-            "size": 354754,
-            "reason": "Report filters validation, busy region, Suspense skeleton, phone card sort, and retry button"
+            "size": 354746
         },
         "/[church]/schedules": {
             "size": 312027
@@ -107,8 +106,8 @@
             "size": 309270
         },
         "/audit-log": {
-            "size": 302833,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 308366,
+            "reason": "AddressSearch (next/form) and EmptyState on audit-log routes"
         },
         "/churches": {
             "size": 369500
@@ -118,7 +117,7 @@
             "reason": "5.4 KB since the last record: incremental changes, mostly forms and tabs that keep what is typed. The last change crossed the limit with 0.3 KB"
         },
         "/churches/ai/usage": {
-            "size": 295891
+            "size": 295877
         },
         "/churches/whatsapp-settings": {
             "size": 371540

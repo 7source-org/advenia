@@ -88,7 +88,8 @@ test("an administrator resends a not-notified Assignment after fixing the e-mail
         await page.getByRole("option", { name: "Failed" }).click();
         await apply.click();
         await expect(page).toHaveURL(/status=failed/);
-        await expect(page.getByText("Nothing was sent in this period.")).toBeVisible();
+        await expect(page.getByText("No deliveries match these filters.")).toBeVisible();
+        await expect(page.getByRole("link", { name: "Clear filters" })).toBeVisible();
         await page.getByRole("combobox", { name: "Status" }).click();
         await page.getByRole("option", { name: "Every status" }).click();
         await apply.click();
@@ -102,7 +103,7 @@ test("an administrator resends a not-notified Assignment after fixing the e-mail
         await expect(page).not.toHaveURL(/from=/);
         await apply.click();
         await expect(page).toHaveURL(/from=2099-01-01/);
-        await expect(page.getByText("Nothing was sent in this period.")).toBeVisible();
+        await expect(page.getByText("No deliveries match these filters.")).toBeVisible();
         await page.goBack();
         await expect(page).not.toHaveURL(/from=/);
         await expect(from).toHaveValue("");

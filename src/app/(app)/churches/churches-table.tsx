@@ -2,10 +2,18 @@
 
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
+import { createContext, use, useState } from "react";
+import { toast } from "sonner";
+import { ConfirmDialog, useConfirmDialog } from "@/components/confirm-dialog";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingInFilter, NothingYet } from "@/components/empty-state";
+import { useAddressWith } from "@/components/pager";
+import { TypedConfirmDialog } from "@/components/typed-confirm-dialog";
 import { Badge } from "@/components/ui/badge";
+import { useServerAction } from "@/hooks/use-server-action";
 import type { Paginated } from "@/lib/api/pagination";
-import { ChurchActions } from "./church-actions";
+import { deleteChurchAction, setChurchActiveAction } from "./actions";
+import { type ChurchActionRow, ChurchActions } from "./church-actions";
 import type { ChurchRow } from "./church-row";
 
 type ChurchesTableProps = {
@@ -13,8 +21,21 @@ type ChurchesTableProps = {
     pagination: Paginated<ChurchRow>["pagination"];
     /** Current `sort` of the list query */
     sort: string;
-    emptyMessage: string;
+    filtered?: boolean;
 };
+
+type ChurchDialogHandlers = {
+    onDeactivate: (church: ChurchActionRow) => void;
+    onDelete: (church: ChurchActionRow) => void;
+};
+
+const ChurchDialogContext = createContext<ChurchDialogHandlers | null>(null);
+
+function ActionsCell({ church }: { church: ChurchRow }) {
+    const handlers = use(ChurchDialogContext);
+    if (!handlers) return null;
+    return <ChurchActions church={church} onDeactivate={handlers.onDeactivate} onDelete={handlers.onDelete} />;
+}
 
 const pathOf = (slug: string) => `/${slug}`;
 
@@ -117,17 +138,76 @@ const columns: DataTableColumn<ChurchRow>[] = [
         header: () => <Header column="createdAt" />,
         cell: ({ row }) => <DateTime value={row.original.createdAt} />,
     },
-    { id: "actions", header: () => <Header column="actions" />, cell: ({ row }) => <ChurchActions church={row.original} /> },
+    { id: "actions", header: () => <Header column="actions" />, cell: ({ row }) => <ActionsCell church={row.original} /> },
 ];
 
-export function ChurchesTable({ data, pagination, sort, emptyMessage }: ChurchesTableProps) {
+export function ChurchesTable({ data, pagination, sort, filtered = false }: ChurchesTableProps) {
+    const t = useTranslations("Churches");
+    const call = useServerAction();
+    const addressWith = useAddressWith();
+    const confirmDeactivate = useConfirmDialog();
+    const confirmDelete = useConfirmDialog();
+    const [deactivating, setDeactivating] = useState<ChurchActionRow | null>(null);
+    const [deleting, setDeleting] = useState<ChurchActionRow | null>(null);
+
+    const handlers: ChurchDialogHandlers = {
+        onDeactivate: (church) => {
+            setDeactivating(church);
+            confirmDeactivate.show();
+        },
+        onDelete: (church) => {
+            setDeleting(church);
+            confirmDelete.show();
+        },
+    };
+
     return (
-        <AddressDataTable
-            columns={columns}
-            data={data}
-            emptyMessage={emptyMessage}
-            pagination={pagination}
-            sort={{ value: sort, fields: ["name", "slug", "country", "createdAt"] }}
-        />
+        <ChurchDialogContext value={handlers}>
+            <AddressDataTable
+                columns={columns}
+                data={data}
+                emptyMessage={
+                    filtered ? (
+                        <NothingInFilter clearHref={addressWith({ search: null, page: null })}>{t("noResults")}</NothingInFilter>
+                    ) : (
+                        <NothingYet>{t("emptyTitle")}</NothingYet>
+                    )
+                }
+                pagination={pagination}
+                sort={{ value: sort, fields: ["name", "slug", "country", "createdAt"] }}
+            />
+            {deactivating && (
+                <ConfirmDialog
+                    open={confirmDeactivate.open}
+                    onOpenChange={confirmDeactivate.onOpenChange}
+                    title={t("deactivateTitle", { name: deactivating.name })}
+                    description={t("deactivateDescription")}
+                    confirmLabel={t("deactivate")}
+                    onConfirm={async () => {
+                        const result = await call(setChurchActiveAction, deactivating.id, false, deactivating.updatedAt);
+                        if (result.ok) toast.success(t("deactivated", { name: deactivating.name }));
+                        return result;
+                    }}
+                />
+            )}
+            {deleting && (
+                <TypedConfirmDialog
+                    open={confirmDelete.open}
+                    onOpenChange={confirmDelete.onOpenChange}
+                    title={t("deleteTitle", { name: deleting.name })}
+                    description={t("deleteDescription")}
+                    expected={deleting.name}
+                    label={t("deleteConfirmLabel")}
+                    hint={t("deleteConfirmHint", { name: deleting.name })}
+                    confirmLabel={t("deleteForGood")}
+                    pendingLabel={t("deleting")}
+                    onConfirm={async (name) => {
+                        const result = await call(deleteChurchAction, deleting.id, { name });
+                        if (result.ok) toast.success(t("deleted", { name: deleting.name }));
+                        return result;
+                    }}
+                />
+            )}
+        </ChurchDialogContext>
     );
 }

@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { AddressSearch } from "@/components/address-search";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { currentChurchImports } from "@/features/church-transfer/church-import";
 import { listChurchesQuery } from "@/features/churches/schemas";
@@ -11,6 +10,7 @@ import { listChurches } from "@/features/churches/service";
 import { ministryCatalogIn } from "@/features/ministries/service";
 import { type Locale, locales } from "@/i18n/config";
 import { TIME_ZONE_COOKIE, isTimeZone } from "@/i18n/time-zone";
+import { pageOrLast } from "@/lib/api/pagination";
 import { requireActor } from "@/lib/auth";
 import { can } from "@/lib/auth/permissions";
 import { env } from "@/lib/env";
@@ -35,9 +35,10 @@ async function ChurchesPage({ searchParams }: ChurchesPageProps) {
 
     const t = await getTranslations("Churches");
     const locale = await getLocale();
-    // Same service as GET /api/v1/churches — invalid params fall back to page 1
-    const query = listChurchesQuery.catch(listChurchesQuery.parse({})).parse(await searchParams);
-    const [churches, imports] = await Promise.all([listChurches(actor, query), currentChurchImports(actor)]);
+    // Same service as GET /api/v1/churches — invalid params fall back to page 1; an empty search is none
+    const { search, ...address } = await searchParams;
+    const query = listChurchesQuery.catch(listChurchesQuery.parse({})).parse({ ...address, search: search || undefined });
+    const [churches, imports] = await Promise.all([pageOrLast((asked) => listChurches(actor, asked), query), currentChurchImports(actor)]);
     // No Church at all (not just none matching a search): the page invites the first one
     const isEmpty = churches.pagination.total === 0 && !query.search;
 
@@ -74,23 +75,12 @@ async function ChurchesPage({ searchParams }: ChurchesPageProps) {
                 </div>
             ) : (
                 <>
-                    <form role="search" className="flex max-w-md gap-2">
-                        <Input
-                            name="search"
-                            type="search"
-                            defaultValue={query.search}
-                            placeholder={t("searchPlaceholder")}
-                            aria-label={t("search")}
-                        />
-                        <Button type="submit" variant="outline">
-                            {t("searchSubmit")}
-                        </Button>
-                    </form>
+                    <AddressSearch label={t("search")} placeholder={t("searchPlaceholder")} submitLabel={t("searchSubmit")} />
                     <ChurchesTable
                         data={churches.data.map((church) => toChurchRow(church, locale))}
                         pagination={churches.pagination}
                         sort={query.sort}
-                        emptyMessage={t("noResults")}
+                        filtered={Boolean(query.search)}
                     />
                 </>
             )}

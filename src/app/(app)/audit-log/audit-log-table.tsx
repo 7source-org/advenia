@@ -2,6 +2,8 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { AddressDataTable, type DataTableColumn } from "@/components/data-table";
+import { NothingInFilter, NothingYet } from "@/components/empty-state";
+import { useAddressWith } from "@/components/pager";
 import { Badge } from "@/components/ui/badge";
 import type { AuditLogEntry } from "@/features/audit/schemas";
 import type { Paginated } from "@/lib/api/pagination";
@@ -36,12 +38,32 @@ function Entity({ entry: { entity, entityId, entityName } }: { entry: AuditLogEn
     const t = useTranslations("AuditLog");
     if (!entity) return null;
     return (
-        <div className="flex flex-col" title={entityId ?? undefined}>
+        <div className="flex flex-col">
             {entity === "person" && (
                 <span className={entityName ? undefined : "text-muted-foreground"}>{entityName ?? t("removedPerson")}</span>
             )}
             <span className="text-xs text-muted-foreground">{entity}</span>
+            {entityId && <code className="text-xs break-all text-muted-foreground">{entityId}</code>}
         </div>
+    );
+}
+
+/** Expandable entry details, readable on touch screens and by keyboard without relying on a hover tooltip. */
+function Details({ metadata }: { metadata: AuditLogEntry["metadata"] }) {
+    const t = useTranslations("AuditLog");
+    if (metadata == null) return null;
+    const compact = JSON.stringify(metadata);
+    const pretty = JSON.stringify(metadata, null, 2);
+    return (
+        <details className="max-w-xs text-xs text-muted-foreground">
+            <summary className="cursor-pointer truncate font-mono text-foreground hover:underline">
+                <span className="sr-only">{t("expandDetails")}: </span>
+                {compact}
+            </summary>
+            <pre className="mt-1 max-w-sm overflow-x-auto rounded bg-muted p-2 font-mono text-xs whitespace-pre-wrap break-all text-foreground">
+                {pretty}
+            </pre>
+        </details>
     );
 }
 
@@ -73,28 +95,33 @@ const columns: DataTableColumn<AuditLogEntry>[] = [
         accessorKey: "metadata",
         header: () => <Header column="columnDetails" />,
         enableSorting: false,
-        cell: ({ row }) =>
-            row.original.metadata != null && (
-                <code
-                    className="block max-w-xs truncate text-xs text-muted-foreground"
-                    title={JSON.stringify(row.original.metadata, null, 2)}>
-                    {JSON.stringify(row.original.metadata)}
-                </code>
-            ),
+        cell: ({ row }) => <Details metadata={row.original.metadata} />,
     },
 ];
 
-type AuditLogTableProps = { data: AuditLogEntry[]; pagination: Paginated<AuditLogEntry>["pagination"]; sort: string };
+type AuditLogTableProps = {
+    data: AuditLogEntry[];
+    pagination: Paginated<AuditLogEntry>["pagination"];
+    sort: string;
+    filtered?: boolean;
+};
 
-export function AuditLogTable({ data, pagination, sort }: AuditLogTableProps) {
+export function AuditLogTable({ data, pagination, sort, filtered = false }: AuditLogTableProps) {
     const t = useTranslations("AuditLog");
+    const addressWith = useAddressWith();
     return (
         <AddressDataTable
             columns={columns}
             data={data}
             pagination={pagination}
             sort={{ value: sort, fields: ["createdAt", "action"] }}
-            emptyMessage={t("empty")}
+            emptyMessage={
+                filtered ? (
+                    <NothingInFilter clearHref={addressWith({ action: null, page: null })}>{t("noResults")}</NothingInFilter>
+                ) : (
+                    <NothingYet>{t("empty")}</NothingYet>
+                )
+            }
         />
     );
 }
