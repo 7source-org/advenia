@@ -1,26 +1,12 @@
 "use client";
 
 import { BellIcon, CheckCheckIcon } from "lucide-react";
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { useTransition } from "react";
 import { markAllNotificationsReadAction, markNotificationReadAction } from "@/app/(app)/notifications/actions";
 import { toastFailure } from "@/components/action-failure";
 import { formatNotifiedDate } from "@/components/format-notified-date";
 import { buttonVariants } from "@/components/ui/button";
-import {
-    type AssignmentChange,
-    type NotificationKind,
-    assignmentRole,
-    churchExportPath,
-    isLeaderKind,
-    isPrivacyKind,
-    isSwapKind,
-    leaderCount,
-    myChurchPath,
-} from "@/features/notifications/kinds";
-import type { NotifiedSwap } from "@/features/notifications/schemas";
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -30,28 +16,34 @@ import {
     DropdownMenuSeparator,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { type NotificationKind, isLeaderKind, isPrivacyKind, isSwapKind } from "@/features/notifications/kinds";
+import type { NotifiedSwap } from "@/features/notifications/schemas";
 import { useServerAction } from "@/hooks/use-server-action";
 import { cn } from "@/lib/utils";
+import { NavigationLink } from "./link-pending";
 
-/** A Notification as the bell shows it (plain data from the shell's server component). */
+/** A Notification as the bell shows it (only the fields rendered, projected by `toBellNotification`). */
 export type BellNotification = {
     id: string;
     kind: NotificationKind;
-    /** A reminder: how many days before the Service (null otherwise) */
-    days: number | null;
-    /** A Swap or Handover Notification's structured payload (null otherwise) */
-    swap: NotifiedSwap | null;
-    /** The export a Church export Notification is about (null otherwise) */
-    churchExport: { id: string } | null;
-    church: { id: string; slug: string; name: string };
-    assignments: {
-        ministry: string;
-        position: string | null;
+    /** Where choosing this Notification leads */
+    path: string;
+    churchName: string;
+    /** Reminder days, leader decline/kept count, or total Assignments count (null when the kind uses no count) */
+    count: number | null;
+    /** `assignments` kind: true when any Assignment changed, was removed or cancelled rather than added */
+    assignmentsChanged: boolean;
+    /** Swap/Handover kinds: "swap" or "handover" (null otherwise) */
+    swapKind: NotifiedSwap["kind"] | null;
+    /** `swapVoided` kind: why the request became Void (null otherwise) */
+    voidReason: NonNullable<NotifiedSwap["voidReason"]> | null;
+    /** The first Assignment shown in the bell line (null when there are none) */
+    firstAssignment: {
+        role: string;
         startsAt: string | null;
         localDate?: string;
         timeZone: string;
-        change: AssignmentChange;
-    }[];
+    } | null;
     read: boolean;
     createdAt: string;
 };
@@ -62,31 +54,18 @@ type NotificationBellProps = {
     notifications: BellNotification[];
 };
 
-/** What a bell item says and where it leads: Consent and Privacy notice items open the Church in "My Churches", Swaps open the request directly, a WhatsApp disconnection the Church settings, a Church export its file, the others the Church. */
-function presentation(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
-    const { kind, church, assignments, swap } = notification;
-    const count = assignments.length;
-    if (isPrivacyKind(kind)) return { title: t(kind), path: myChurchPath(church.id) };
-    if (isSwapKind(kind)) {
-        const swapKind = swap?.kind ?? "swap";
-        const path = swap ? `/${church.slug}/swaps?request=${swap.requestId}` : `/${church.slug}/swaps`;
-        return { title: t(`${kind}.${swapKind}`), path };
-    }
-    // A leader's message: titled by the declines it states (the kept Assignments it may also list are named inside)
-    if (isLeaderKind(kind)) return { title: t(kind, { count: leaderCount(kind, assignments) }), path: `/${church.slug}/schedules` };
-    if (kind === "reminder") return { title: t("reminder", { days: notification.days ?? 1 }), path: `/${church.slug}` };
-    if (kind === "deadlineReminder") return { title: t("deadlineReminder"), path: `/${church.slug}` };
-    if (kind === "churchExportReady")
-        return {
-            title: t("churchExportReady"),
-            path: notification.churchExport ? churchExportPath(church.slug, notification.churchExport.id) : `/${church.slug}/settings`,
-        };
-    if (kind === "whatsappDisconnected") return { title: t("whatsappDisconnected"), path: `/${church.slug}/settings` };
-    if (kind === "assistantBudget") return { title: t("assistantBudget"), path: `/${church.slug}/assistant/usage` };
-    return {
-        title: assignments.every(({ change }) => change === "added") ? t("assignments", { count }) : t("assignmentsChanged", { count }),
-        path: `/${church.slug}`,
-    };
+/** What a bell item's title says. */
+function titleOf(notification: BellNotification, t: ReturnType<typeof useTranslations<"Notifications">>) {
+    const { kind, count, assignmentsChanged, swapKind } = notification;
+    if (isPrivacyKind(kind)) return t(kind);
+    if (isSwapKind(kind)) return t(`${kind}.${swapKind ?? "swap"}`);
+    if (isLeaderKind(kind)) return t(kind, { count: count ?? 0 });
+    if (kind === "reminder") return t("reminder", { days: count ?? 1 });
+    if (kind === "deadlineReminder") return t("deadlineReminder");
+    if (kind === "churchExportReady") return t("churchExportReady");
+    if (kind === "whatsappDisconnected") return t("whatsappDisconnected");
+    if (kind === "assistantBudget") return t("assistantBudget");
+    return assignmentsChanged ? t("assignmentsChanged", { count: count ?? 0 }) : t("assignments", { count: count ?? 0 });
 }
 
 /** The person's Notifications across their Churches: unread count, the latest ones, mark as read. */
@@ -95,19 +74,15 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
     const tSwaps = useTranslations("Swaps");
     const call = useServerAction();
     const format = useFormatter();
-    const router = useRouter();
     const [pending, startTransition] = useTransition();
 
-    const open = (notification: BellNotification, path: string) =>
-        startTransition(async () => {
-            if (!notification.read) {
-                const result = await call(markNotificationReadAction, notification.id);
-                if (!result.ok) toastFailure(result);
-                // Without a connection the page it leads to would not open either: this one stays
-                if (!result.ok && result.code === "NO_CONNECTION") return;
-            }
-            router.push(path);
+    const markRead = (notification: BellNotification) => {
+        if (notification.read) return;
+        // Let the link navigate (or open a new tab on Ctrl/Cmd/middle-click) without waiting for this write
+        void call(markNotificationReadAction, notification.id).then((result) => {
+            if (!result.ok) toastFailure(result);
         });
+    };
     const markAll = () =>
         startTransition(async () => {
             const result = await call(markAllNotificationsReadAction);
@@ -140,42 +115,42 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                 ) : (
                     <DropdownMenuGroup>
                         {notifications.map((notification) => {
-                            const [first] = notification.assignments;
+                            const first = notification.firstAssignment;
                             const firstDate = first
                                 ? formatNotifiedDate(format, first, "table", { weekday: "short", year: undefined })
                                 : null;
-                            const { title, path } = presentation(notification, t);
+                            const title = titleOf(notification, t);
                             return (
                                 <DropdownMenuItem
                                     key={notification.id}
                                     disabled={pending}
                                     className={cn("flex flex-col items-start gap-0.5", !notification.read && "bg-secondary")}
-                                    render={<Link href={path} prefetch={false} />}
-                                    onClick={(event) => {
-                                        event.preventDefault();
-                                        open(notification, path);
+                                    render={<NavigationLink href={notification.path} prefetch={false} />}
+                                    onClick={() => markRead(notification)}
+                                    onAuxClick={(event) => {
+                                        if (event.button === 1) markRead(notification);
                                     }}>
                                     <span className="flex w-full items-center gap-2">
                                         {!notification.read && <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />}
                                         <span className={cn("text-sm", !notification.read && "font-semibold")}>{title}</span>
                                         {!notification.read && <span className="sr-only">{t("unread")}</span>}
                                     </span>
-                                    {notification.kind === "swapVoided" && notification.swap?.voidReason && (
+                                    {notification.voidReason && (
                                         <span className="text-xs text-muted-foreground">
-                                            {tSwaps(`voidReason.${notification.swap.voidReason}`)}
+                                            {tSwaps(`voidReason.${notification.voidReason}`)}
                                         </span>
                                     )}
                                     {first && firstDate && (
                                         <span className="text-xs text-muted-foreground">
                                             {t("firstAssignment", {
                                                 date: firstDate,
-                                                ministry: assignmentRole(first),
+                                                ministry: first.role,
                                             })}
                                         </span>
                                     )}
                                     <span className="text-xs text-muted-foreground">
                                         {t("from", {
-                                            church: notification.church.name,
+                                            church: notification.churchName,
                                             when: format.relativeTime(new Date(notification.createdAt)),
                                         })}
                                     </span>

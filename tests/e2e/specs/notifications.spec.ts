@@ -162,6 +162,44 @@ test("the bell gathers a person's Notifications from two Churches and marks them
     }
 });
 
+test("opening a Notification behaves as a link and keeps the unread count right", async ({ request, browser, baseURL }) => {
+    const first = await churchRunByNewLogin(request, browser, baseURL!);
+    const second = await churchRunByNewLogin(request, browser, baseURL!);
+    const member = await newUserContext(browser, baseURL!, {}, "Esther Akinyi");
+    try {
+        for (const { church, administrator } of [first, second]) {
+            const personId = await linkToChurch(administrator.context.request, church, member);
+            await publishAssignments(administrator.context.request, church, personId, ["2028-11-04"]);
+        }
+        const api = member.context.request;
+        await waitForUnread(api, 2);
+
+        const page = await member.context.newPage();
+        await page.goto("/settings");
+
+        // Ctrl/Cmd+click opens a new tab and marks the Notification as read
+        await page.getByRole("button", { name: "Notifications, 2 unread" }).click();
+        const [newTab] = await Promise.all([
+            member.context.waitForEvent("page"),
+            page.getByRole("menuitem", { name: new RegExp(first.church.name) }).click({ modifiers: ["ControlOrMeta"] }),
+        ]);
+        await expect(newTab).toHaveURL(new RegExp(`/${first.church.slug}$`));
+        await newTab.close();
+        await expect(page).toHaveURL(/\/settings$/);
+        await expect(page.getByRole("button", { name: "Notifications, 1 unread" })).toBeVisible();
+        await waitForUnread(api, 1);
+
+        // Plain click navigates to the Church and shows the updated unread count without disturbing the navigation
+        await page.getByRole("button", { name: "Notifications, 1 unread" }).click();
+        await page.getByRole("menuitem", { name: new RegExp(second.church.name) }).click();
+        await expect(page).toHaveURL(new RegExp(`/${second.church.slug}$`));
+        await expect(page.getByRole("button", { name: "Notifications", exact: true })).toBeVisible();
+        await waitForUnread(api, 0);
+    } finally {
+        await Promise.all([first.administrator.context.close(), second.administrator.context.close(), member.context.close()]);
+    }
+});
+
 test("a decline reaches the Ministry's leader by e-mail and in the bell", async ({ request, browser, baseURL }) => {
     const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
     const leader = await newUserContext(browser, baseURL!, {}, "Lydia Leader");
