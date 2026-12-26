@@ -33,6 +33,8 @@ type AppShellProps = {
     showChurchList: boolean;
     /** The bell: unread count and the latest Notifications across the person's Churches */
     notifications: { unread: number; latest: BellNotification[] };
+    /** Whether the sidebar starts expanded, read from the `sidebar_state` cookie on the server to avoid a jump */
+    defaultSidebarOpen?: boolean;
     children: React.ReactNode;
 };
 
@@ -41,10 +43,18 @@ type AppShellProps = {
  * To use a different layout in a project (top navigation, no sidebar...), replace this component —
  * e.g. start from a shadcn block (`npx shadcn@latest add sidebar-07`) — and keep its props.
  */
-export function AppShell({ user, churches, visitingChurchRoles, showChurchList, notifications, children }: AppShellProps) {
+export function AppShell({
+    user,
+    churches,
+    visitingChurchRoles,
+    showChurchList,
+    notifications,
+    defaultSidebarOpen,
+    children,
+}: AppShellProps) {
     return (
         <NavigationProvider>
-            <SidebarProvider>
+            <SidebarProvider defaultOpen={defaultSidebarOpen}>
                 <AppSidebar user={user} churches={churches} visitingChurchRoles={visitingChurchRoles} />
                 <SidebarInset>
                     <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
@@ -59,7 +69,10 @@ export function AppShell({ user, churches, visitingChurchRoles, showChurchList, 
                         </div>
                     </header>
                     {/* The assistant's launcher floats over the bottom corner: the end of the page scrolls clear of it. */}
-                    <main className="flex flex-1 flex-col gap-6 p-6 has-[#assistant-launcher]:pb-24">
+                    <main
+                        id="content"
+                        tabIndex={-1}
+                        className="flex flex-1 flex-col gap-6 p-6 outline-hidden has-[#assistant-launcher]:pb-24">
                         <ShellAssistant churches={churches}>{children}</ShellAssistant>
                     </main>
                 </SidebarInset>

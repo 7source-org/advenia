@@ -97,3 +97,125 @@ test("an API address that does not exist answers 404 to a system without a sessi
         await signedOut.dispose();
     }
 });
+
+/** First Tab reaches the skip link, following it focuses the single main landmark. */
+async function followSkipLink(page: Page, path: string) {
+    await page.goto(path);
+    await expect(page.getByRole("main")).toHaveCount(1);
+    await expect(page.getByRole("main").getByRole("main")).toHaveCount(0);
+
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to content", exact: true });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
+
+    await page.keyboard.press("Enter");
+}
+
+test("the skip link reaches the single main landmark on app, sign-in, link, public and 404 pages", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    const signedOut = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+        const appPage = await administrator.context.newPage();
+        for (const path of [`/${church.slug}`, `/${church.slug}/no-such-page`]) {
+            await followSkipLink(appPage, path);
+            await expect(appPage.getByRole("main")).toBeFocused();
+        }
+
+        const publicPage = await signedOut.newPage();
+        for (const path of ["/sign-in", "/consent/not-a-real-token", `/${church.slug}/privacy`, "/no-such-page"]) {
+            await followSkipLink(publicPage, path);
+            await expect(publicPage.getByRole("main")).toBeFocused();
+        }
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+        await signedOut.close();
+    }
+});
+
+test("the menu is a named navigation that marks the open page, including subpages", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}`);
+        const nav = page.getByRole("navigation", { name: "Menu", exact: true });
+        await expect(nav.getByRole("link", { name: "Home", exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(nav.getByRole("link", { name: "Reports", exact: true })).not.toHaveAttribute("aria-current", "page");
+
+        // A page below Reports still marks Reports as current
+        await page.goto(`/${church.slug}/reports/frequency`);
+        await expect(nav.getByRole("link", { name: "Reports", exact: true })).toHaveAttribute("aria-current", "page");
+        await expect(nav.getByRole("link", { name: "Home", exact: true })).not.toHaveAttribute("aria-current", "page");
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});
+
+test("Ctrl/Cmd+B bolds in the Privacy notice without moving the menu, and toggles it outside text fields", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}/privacy-notice`);
+        const sidebar = page.locator('[data-slot="sidebar"]');
+        await expect(sidebar).toHaveAttribute("data-state", "expanded");
+
+        const editor = page.getByRole("textbox", { name: "Draft" });
+        await expect(editor).toBeVisible();
+        await editor.click();
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.type("BoldWord");
+        await page.keyboard.press("ControlOrMeta+a");
+        await page.keyboard.press("ControlOrMeta+b");
+
+        await expect(editor.locator("strong")).toContainText("BoldWord");
+        await expect(sidebar).toHaveAttribute("data-state", "expanded");
+
+        // Outside a text field, Ctrl/Cmd+B toggles the sidebar
+        await page.getByRole("heading", { level: 1, name: "Privacy notice" }).click();
+        await page.keyboard.press("ControlOrMeta+b");
+        await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});
+
+test("a collapsed menu stays collapsed after a reload, starting from the server HTML", async ({ request, browser, baseURL }) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        const page = await administrator.context.newPage();
+        await page.goto(`/${church.slug}`);
+        const sidebar = page.locator('[data-slot="sidebar"]');
+        await expect(sidebar).toHaveAttribute("data-state", "expanded");
+
+        const toggle = page.getByRole("banner").getByRole("button", { name: "Toggle Sidebar" });
+        await toggle.click();
+        await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+
+        // The server's first HTML already renders the collapsed state, so there is no jump on reload
+        const html = await (await administrator.context.request.get(`/${church.slug}`)).text();
+        expect(html).toContain('data-state="collapsed"');
+
+        await page.reload();
+        await expect(sidebar).toHaveAttribute("data-state", "collapsed");
+
+        // Expanding persists too
+        await toggle.click();
+        await expect(sidebar).toHaveAttribute("data-state", "expanded");
+        await page.reload();
+        await expect(sidebar).toHaveAttribute("data-state", "expanded");
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});

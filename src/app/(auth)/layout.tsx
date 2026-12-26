@@ -14,7 +14,9 @@ function AuthLayout({ children }: { children: React.ReactNode }) {
                 <LocaleSwitcher />
                 <ThemeToggle />
             </div>
-            {children}
+            <main id="content" tabIndex={-1} className="flex w-full justify-center outline-hidden">
+                {children}
+            </main>
         </div>
     );
 }

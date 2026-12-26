@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { toChatLink } from "@/components/assistant/chat-link";
 import { ChurchLanguageSync } from "@/components/church-language-sync";
 import { DatesInReaderTimeZone } from "@/components/dates-in-reader-time-zone";
@@ -21,11 +22,13 @@ async function AppLayout({ children }: { children: React.ReactNode }) {
     // The Church switcher and menu: the person's own Churches (active Link, active Church) with their roles in each, as
     // the Church context resolves them; the Instance administrator also reaches every other one, read-only
     const page = { page: 1, pageSize: 100 };
-    const [contexts, access, delegated] = await Promise.all([
+    const [contexts, access, delegated, cookieStore] = await Promise.all([
         listMyChurchContexts(actor, myChurchContextsQuery.parse({ pageSize: 100 })),
         actor.via === "session" ? listAssistantAccess(actor, page) : null,
         actor.via === "session" ? delegatedChurches(actor, page) : null,
+        cookies(),
     ]);
+    const defaultSidebarOpen = cookieStore.get("sidebar_state")?.value !== "false";
     // The assistant a person may chat with in each of their Churches (never a minor's, which a Guardian only authorizes)
     const assistants = new Map((access?.data ?? []).filter((a) => a.canChat).map((a) => [a.churchSlug, toChatLink(a)]));
     const churches = contexts.data.map(({ slug, name, churchAdministrator, ministryLeader, hasPendingPersonalAction }) => ({
@@ -70,7 +73,8 @@ async function AppLayout({ children }: { children: React.ReactNode }) {
                 user={shellUser}
                 churches={churches}
                 visitingChurchRoles={churchRolesOf(null, actor)}
-                showChurchList={can(actor, "churches:manage")}>
+                showChurchList={can(actor, "churches:manage")}
+                defaultSidebarOpen={defaultSidebarOpen}>
                 <ChurchLanguageSync enabled={!isLocale(user.locale)} />
                 <DatesInReaderTimeZone />
                 {children}

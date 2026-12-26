@@ -11,10 +11,10 @@ function PublicLayout({ children }: { children: React.ReactNode }) {
                 <LocaleSwitcher />
                 <ThemeToggle />
             </div>
-            <div className="flex w-full max-w-3xl flex-col gap-6">
+            <main id="content" tabIndex={-1} className="flex w-full max-w-3xl flex-col gap-6 outline-hidden">
                 <Logo className="justify-center" />
                 {children}
-            </div>
+            </main>
         </div>
     );
 }

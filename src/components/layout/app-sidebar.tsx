@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { HouseIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -48,6 +49,8 @@ const landingEntry: MenuEntry = { titleKey: "home", href: "/", icon: HouseIcon }
  */
 export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarProps) {
     const t = useTranslations("Nav");
+    const tCommon = useTranslations("Common");
+    const idPrefix = useId();
     const pathname = usePathname();
     // On a phone the menu lies over the page: a choice closes it, the page already open included
     const { setOpenMobile } = useSidebar();
@@ -77,33 +80,45 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
     // Home pages are active only on themselves; any other screen also on the pages below it
     const matches = (href: string) => pathname === href || (href !== "/" && href !== churchHome && pathname.startsWith(`${href}/`));
 
-    const group = (key: string, entries: MenuEntry[], label?: string) =>
-        entries.length > 0 && (
+    const group = (key: string, entries: MenuEntry[], label?: string) => {
+        if (entries.length === 0) return null;
+        const labelId = label ? `${idPrefix}-${key}` : undefined;
+        return (
             <SidebarGroup key={key}>
-                {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
+                {label && <SidebarGroupLabel id={labelId}>{label}</SidebarGroupLabel>}
                 <SidebarGroupContent>
-                    <SidebarMenu>
-                        {entries.map((item) => (
-                            <SidebarMenuItem key={item.href}>
-                                <SidebarMenuButton
-                                    // The design system tells hovering (nav-hover-bg) from the current page (nav-active-bg)
-                                    className="hover:bg-sidebar-hover hover:text-sidebar-foreground data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground"
-                                    isActive={
-                                        matches(item.href) && !entries.some(({ href }) => href.length > item.href.length && matches(href))
-                                    }
-                                    tooltip={t(item.titleKey)}
-                                    render={<NavigationLink href={item.href} prefetch={item.prefetch} onNavigate={closeMenu} />}>
-                                    <LinkPendingIcon>
-                                        <item.icon />
-                                    </LinkPendingIcon>
-                                    <span>{t(item.titleKey)}</span>
-                                </SidebarMenuButton>
-                            </SidebarMenuItem>
-                        ))}
+                    <SidebarMenu aria-labelledby={labelId}>
+                        {entries.map((item) => {
+                            const active =
+                                matches(item.href) && !entries.some(({ href }) => href.length > item.href.length && matches(href));
+                            return (
+                                <SidebarMenuItem key={item.href}>
+                                    <SidebarMenuButton
+                                        // The design system tells hovering (nav-hover-bg) from the current page (nav-active-bg)
+                                        className="hover:bg-sidebar-hover hover:text-sidebar-foreground data-active:hover:bg-sidebar-accent data-active:hover:text-sidebar-accent-foreground"
+                                        isActive={active}
+                                        tooltip={t(item.titleKey)}
+                                        render={
+                                            <NavigationLink
+                                                href={item.href}
+                                                prefetch={item.prefetch}
+                                                onNavigate={closeMenu}
+                                                aria-current={active ? "page" : undefined}
+                                            />
+                                        }>
+                                        <LinkPendingIcon>
+                                            <item.icon />
+                                        </LinkPendingIcon>
+                                        <span>{t(item.titleKey)}</span>
+                                    </SidebarMenuButton>
+                                </SidebarMenuItem>
+                            );
+                        })}
                     </SidebarMenu>
                 </SidebarGroupContent>
             </SidebarGroup>
         );
+    };
 
     return (
         <Sidebar collapsible="icon">
@@ -117,10 +132,12 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
                 </NavigationLink>
             </SidebarHeader>
             <SidebarContent>
-                {group("landing", landingEntries)}
-                {group("church", churchEntries, own?.name ?? t("church"))}
-                {group("instance", instanceEntries, t("instance"))}
-                {group("personal", personalEntries, t("personal"))}
+                <nav aria-label={tCommon("menu")} className="flex flex-1 flex-col">
+                    {group("landing", landingEntries)}
+                    {group("church", churchEntries, own?.name ?? t("church"))}
+                    {group("instance", instanceEntries, t("instance"))}
+                    {group("personal", personalEntries, t("personal"))}
+                </nav>
             </SidebarContent>
             <SidebarFooter>
                 <UserMenu user={user} />

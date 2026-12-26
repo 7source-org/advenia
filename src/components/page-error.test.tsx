@@ -27,3 +27,15 @@ it("the global error page has a title", () => {
     renderWithIntl(<GlobalError error={new Error("layout failed")} retry={vi.fn()} />);
     expect(document.title).toBe("Something went wrong");
 });
+
+it("the root error page has a main landmark and the app error page does not nest one", () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const { unmount } = renderWithIntl(<RootErrorPage error={new Error("root failed")} retry={vi.fn()} />);
+    const main = screen.getByRole("main");
+    expect(main).toHaveAttribute("id", "content");
+    expect(main).toHaveAttribute("tabindex", "-1");
+    unmount();
+
+    renderWithIntl(<AppErrorPage error={new Error("app failed")} retry={vi.fn()} />);
+    expect(screen.queryByRole("main")).toBeNull();
+});

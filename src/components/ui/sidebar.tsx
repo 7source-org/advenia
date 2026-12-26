@@ -74,7 +74,8 @@ function SidebarProvider({
             }
 
             // This sets the cookie to keep the sidebar state.
-            document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`;
+            // Fix: SameSite=Lax so browsers keep the preference without cross-site warnings.
+            document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
         },
         [setOpenProp, open],
     );
@@ -86,8 +87,17 @@ function SidebarProvider({
     }, [setOpen, setOpenMobile]);
 
     // Adds a keyboard shortcut to toggle the sidebar.
+    // Fix: ignore events already handled (e.g. TipTap bold) or fired inside text fields and contenteditable editors.
     React.useEffect(() => {
+        const isEditableTarget = (target: EventTarget | null) => {
+            if (!(target instanceof HTMLElement)) return false;
+            if (target.isContentEditable) return true;
+            if (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
+            return Boolean(target.closest("[contenteditable=''], [contenteditable='true'], [contenteditable='plaintext-only']"));
+        };
+
         const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.defaultPrevented || isEditableTarget(event.target)) return;
             if (event.key === SIDEBAR_KEYBOARD_SHORTCUT && (event.metaKey || event.ctrlKey)) {
                 event.preventDefault();
                 toggleSidebar();
