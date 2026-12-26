@@ -1576,3 +1576,200 @@ test("Swaps and handovers section appears in per-Person export, My Churches and 
         await f.close();
     }
 });
+
+type SlideAnimation = { name: string; pseudo: string; from: string };
+
+/** Records every view-transition CSS animation seen while `act` runs and settles. */
+async function slideAnimationsDuring(page: Page, act: () => Promise<void>): Promise<SlideAnimation[]> {
+    await page.evaluate(async () => {
+        // Wait for any previous view-transition animation to finish before sampling the next move
+        await Promise.all(
+            document
+                .getAnimations()
+                .filter((a) => (a.effect as KeyframeEffect | null)?.pseudoElement?.includes("view-transition"))
+                .map((a) => a.finished.catch(() => {})),
+        );
+        const seen = new Map<string, { name: string; pseudo: string; from: string }>();
+        const w = window as unknown as { __slides: { seen: typeof seen; stop: boolean } };
+        w.__slides = { seen, stop: false };
+        const sample = () => {
+            for (const animation of document.getAnimations()) {
+                const effect = animation.effect as KeyframeEffect | null;
+                if (!effect?.pseudoElement?.includes("view-transition")) continue;
+                const name = (animation as CSSAnimation).animationName ?? "";
+                const pseudo = effect.pseudoElement.replace(/\(.*\)/, "");
+                const from = getComputedStyle(document.documentElement, effect.pseudoElement).getPropertyValue("--slide-from").trim();
+                seen.set(`${name}|${pseudo}|${from}`, { name, pseudo, from });
+            }
+            if (!w.__slides.stop) requestAnimationFrame(sample);
+        };
+        requestAnimationFrame(sample);
+    });
+    await act();
+    return page.evaluate(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        const w = window as unknown as { __slides: { seen: Map<string, { name: string; pseudo: string; from: string }>; stop: boolean } };
+        w.__slides.stop = true;
+        return [...w.__slides.seen.values()];
+    });
+}
+
+test("on a phone, opening a Swap slides from the right, Back slides from the left restoring scroll and focus, and other moves are instant", async ({
+    request,
+    browser,
+    baseURL,
+}) => {
+    const f = await setupSwapChurch(request, browser, baseURL!);
+    try {
+        const api = f.administrator.context.request;
+        // Create 8 more published Services with Handovers to Carol so the list is genuinely scrollable on a phone
+        const swapIds: string[] = [];
+        for (let i = 1; i <= 8; i += 1) {
+            const svc = await (
+                await api.post(`${f.base}/services`, {
+                    data: {
+                        name: `Slide Service ${i}`,
+                        localDate: `2029-07-${String(i).padStart(2, "0")}`,
+                        startTime: "09:00",
+                        endTime: "11:00",
+                        endsNextDay: false,
+                        ministries: [{ ministryId: f.sound.id, positions: [{ positionId: f.operator.id }] }],
+                    },
+                })
+            ).json();
+            expect(
+                (
+                    await api.post(`${f.base}/schedules/${svc.id}/${f.sound.id}/assignments`, {
+                        data: { personId: f.aliceId, positionId: f.operator.id },
+                    })
+                ).status(),
+            ).toBe(201);
+            const pub = await (await api.post(`${f.base}/schedules/${svc.id}/${f.sound.id}/publish`)).json();
+            const assign = pub.positions.flatMap((p: { assignments: { id: string }[] }) => p.assignments)[0]!;
+            const created = await f.alice.context.request.post(`${f.base}/swaps`, {
+                data: {
+                    kind: "handover",
+                    requesterAssignmentId: assign.id,
+                    requesterSchedulePublishedAt: pub.publishedAt,
+                    recipientPersonId: f.carolId,
+                },
+            });
+            expect(created.status()).toBe(201);
+            swapIds.push((await created.json()).id);
+        }
+
+        const swaps = `/${f.church.slug}/swaps`;
+        const page = await f.carol.context.newPage();
+        await page.setViewportSize({ width: 390, height: 600 });
+        await page.goto(swaps);
+
+        // Scroll down to an item near the bottom of the list
+        const requests = page.getByRole("region", { name: "Requests" });
+        const targetItem = requests.getByRole("link", { name: /Slide Service 1/ });
+        await targetItem.scrollIntoViewIfNeeded();
+        const scrollBefore = await page.evaluate(() => window.scrollY);
+        expect(scrollBefore).toBeGreaterThan(100);
+
+        // 1. Opening from the list slides from the right (+24px) and focuses the request title
+        const openAnim = await slideAnimationsDuring(page, async () => {
+            await targetItem.click();
+            await expect(page).toHaveURL(`${swaps}?request=${swapIds[0]}`);
+        });
+        expect(openAnim).toEqual(
+            expect.arrayContaining([
+                { name: "slide-in", pseudo: "::view-transition-new", from: "24px" },
+                { name: "slide-out", pseudo: "::view-transition-old", from: "24px" },
+            ]),
+        );
+        await expect(page.getByRole("heading", { level: 2, name: "Alice Swap → Carol Swap" })).toBeFocused();
+
+        // 2. "Back to requests" slides from the left (-24px), restores scroll, and focuses the request's item
+        const backAnim = await slideAnimationsDuring(page, async () => {
+            await page.getByRole("link", { name: "Back to requests" }).click();
+            await expect(page).toHaveURL(swaps);
+        });
+        expect(backAnim).toEqual(
+            expect.arrayContaining([
+                { name: "slide-in", pseudo: "::view-transition-new", from: "calc(24px * -1)" },
+                { name: "slide-out", pseudo: "::view-transition-old", from: "calc(24px * -1)" },
+            ]),
+        );
+        const scrollAfter = await page.evaluate(() => window.scrollY);
+        expect(Math.abs(scrollAfter - scrollBefore)).toBeLessThanOrEqual(4);
+        await expect(targetItem).toBeFocused();
+
+        // 3. Browser's Back is instant
+        await slideAnimationsDuring(page, async () => {
+            await targetItem.click();
+            await expect(page).toHaveURL(`${swaps}?request=${swapIds[0]}`);
+        });
+        const browserBackAnim = await slideAnimationsDuring(page, async () => {
+            await page.goBack();
+            await expect(page).toHaveURL(swaps);
+        });
+        expect(browserBackAnim.filter((a) => a.name.startsWith("slide-"))).toEqual([]);
+
+        // 4. Answering on a phone does not slide
+        await slideAnimationsDuring(page, async () => {
+            await targetItem.click();
+            await expect(page).toHaveURL(`${swaps}?request=${swapIds[0]}`);
+        });
+        const answerAnim = await slideAnimationsDuring(page, async () => {
+            await page.getByRole("button", { name: "Accept handover" }).click();
+            await expect(page.getByText("Request accepted.")).toBeVisible();
+        });
+        expect(answerAnim.filter((a) => a.name.startsWith("slide-"))).toEqual([]);
+
+        // 5. Opening from a direct link (as from an e-mail) is instant
+        await page.goto(`${swaps}?request=${swapIds[1]}`);
+        await expect(page.getByRole("heading", { level: 2, name: "Alice Swap → Carol Swap" })).toBeVisible();
+        expect(await page.evaluate(() => document.documentElement.dataset.move)).toBeUndefined();
+
+        // 6. Opening from the notification bell while on the Swaps list is instant
+        await page.goto(swaps);
+        await expect(requests).toBeVisible();
+        await page.getByRole("button", { name: /Notifications/ }).click();
+        const notificationItem = page
+            .getByRole("menu")
+            .getByRole("menuitem", { name: /Handover|Swap|requested/i })
+            .first();
+        await expect(notificationItem).toBeVisible();
+        const bellAnim = await slideAnimationsDuring(page, async () => {
+            await notificationItem.click();
+            await expect(page).toHaveURL(/\/swaps\?request=/);
+        });
+        expect(bellAnim.filter((a) => a.name.startsWith("slide-"))).toEqual([]);
+
+        // 7. On a wide screen, opening a request is instant
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(swaps);
+        const wideAnim = await slideAnimationsDuring(page, async () => {
+            await requests.getByRole("link", { name: /Slide Service 2/ }).click();
+            await expect(page).toHaveURL(`${swaps}?request=${swapIds[1]}`);
+        });
+        expect(wideAnim.filter((a) => a.name.startsWith("slide-"))).toEqual([]);
+
+        // 8. With reduced motion on a phone, opening and going back are instant
+        const storageState = await f.carol.context.storageState();
+        const reducedContext = await browser.newContext({ baseURL: baseURL!, storageState, reducedMotion: "reduce" });
+        const reducedPage = await reducedContext.newPage();
+        await reducedPage.setViewportSize({ width: 390, height: 600 });
+        await reducedPage.goto(swaps);
+        const reducedOpen = await slideAnimationsDuring(reducedPage, async () => {
+            await reducedPage
+                .getByRole("region", { name: "Requests" })
+                .getByRole("link", { name: /Slide Service 2/ })
+                .click();
+            await expect(reducedPage).toHaveURL(`${swaps}?request=${swapIds[1]}`);
+        });
+        expect(reducedOpen.filter((a) => a.name)).toEqual([]);
+        const reducedBack = await slideAnimationsDuring(reducedPage, async () => {
+            await reducedPage.getByRole("link", { name: "Back to requests" }).click();
+            await expect(reducedPage).toHaveURL(swaps);
+        });
+        expect(reducedBack.filter((a) => a.name)).toEqual([]);
+        await reducedContext.close();
+    } finally {
+        await f.close();
+    }
+});

@@ -2,7 +2,6 @@ import { ArrowLeftIcon, PlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { NothingInFilter, NothingYet } from "@/components/empty-state";
-import { NavigationLink } from "@/components/layout/link-pending";
 import { AddressPager } from "@/components/pager";
 import { buttonVariants } from "@/components/ui/button";
 import type { SwapRequest } from "@/features/swaps/schemas";
@@ -10,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { MinistryFilter } from "./ministry-filter";
 import type { SwapQueueData } from "./queue-data";
 import { SwapDetail } from "./swap-detail";
+import { SwapBackLink, SwapItemLink, SwapSlide } from "./swap-slide";
 import { type QueueFilters, queueHref } from "./swaps-address";
 import { useAssignmentLine, usePartyName } from "./swap-text";
 
@@ -20,9 +20,9 @@ function QueueItem({ request, href, shown }: { request: SwapRequest; href: strin
     const partyName = usePartyName();
     return (
         <li>
-            <NavigationLink
+            <SwapItemLink
+                swapId={request.id}
                 href={href}
-                prefetch={false}
                 aria-current={shown === "open" ? "true" : undefined}
                 className={cn(
                     "block rounded-lg border p-3 text-left transition",
@@ -59,7 +59,7 @@ function QueueItem({ request, href, shown }: { request: SwapRequest; href: strin
                     })}
                 </p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{line(request.requesterAssignment)}</p>
-            </NavigationLink>
+            </SwapItemLink>
         </li>
     );
 }
@@ -184,7 +184,7 @@ export function SwapQueue({
     const empty = list.data.length === 0;
 
     return (
-        <div className="space-y-6">
+        <SwapSlide requested={requested}>
             {/* A phone goes straight to the request; the title stays for screen readers */}
             <div className={cn("flex flex-wrap items-start justify-between gap-4", requested && "max-lg:sr-only")}>
                 <div className="space-y-1">
@@ -243,13 +243,13 @@ export function SwapQueue({
                 {(requested || !empty) && (
                     <div className={cn("min-w-0 space-y-4", !requested && "max-lg:hidden")}>
                         {requested && (
-                            <NavigationLink
+                            <SwapBackLink
+                                requestId={selected?.id ?? null}
                                 href={queueHref(church.slug, filters)}
-                                prefetch={false}
                                 className={buttonVariants({ variant: "outline", className: "lg:hidden" })}>
                                 <ArrowLeftIcon className="mr-1.5 size-4" aria-hidden="true" />
                                 {t("backToList")}
-                            </NavigationLink>
+                            </SwapBackLink>
                         )}
                         <div className="rounded-xl border bg-card p-4 break-words text-card-foreground sm:p-6">
                             {selected ? (
@@ -267,6 +267,6 @@ export function SwapQueue({
                     </div>
                 )}
             </div>
-        </div>
+        </SwapSlide>
     );
 }

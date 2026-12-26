@@ -115,8 +115,19 @@ function queue({ filters, requests = [fromAlice, fromBob], total = requests.leng
 
 const link = (name: string | RegExp) => screen.getByRole("link", { name });
 
+function stubViewport(wide: boolean) {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query.includes("64rem") ? wide : false,
+        media: query,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+    }));
+}
+
 beforeEach(() => {
     vi.clearAllMocks();
+    stubViewport(true);
+    delete document.documentElement.dataset.move;
     window.history.replaceState(null, "", "/central/swaps");
 });
 
@@ -203,4 +214,51 @@ it("does not ask to select a request where there is none", () => {
     renderWithIntl(queue({ requests: [] }));
     expect(screen.getByText("No Swap or Handover requests here yet.")).toBeInTheDocument();
     expect(screen.queryByText("Select a request to see its details.")).not.toBeInTheDocument();
+});
+
+it("on a phone, opening slides from the right and focuses the title, and Back slides from the left restoring scroll and item focus", async () => {
+    stubViewport(false);
+    const scrollTo = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    Object.defineProperty(window, "scrollY", { value: 360, configurable: true });
+
+    const { rerender } = renderWithIntl(queue());
+    await userEvent.click(link(/Bob → Carol/));
+
+    // Detail opens: slides from the right ("later") and focuses the request title
+    rerender(queue({ selected: fromBob, requested: true }));
+    expect(document.documentElement.dataset.move).toBe("later");
+    expect(screen.getByRole("heading", { level: 2, name: "Bob → Carol" })).toHaveFocus();
+
+    // Back to requests: slides from the left ("earlier"), restores scroll, and focuses the request's item
+    await userEvent.click(link("Back to requests"));
+    rerender(queue());
+    expect(document.documentElement.dataset.move).toBe("earlier");
+    expect(scrollTo).toHaveBeenCalledWith(0, 360);
+    expect(link(/Bob → Carol/)).toHaveFocus();
+
+    scrollTo.mockRestore();
+});
+
+it("does not slide on a wide screen, on browser Back, on direct opening, or after answering", async () => {
+    // 1. Wide screen: opening a request is instant
+    stubViewport(true);
+    const { rerender, unmount } = renderWithIntl(queue());
+    await userEvent.click(link(/Bob → Carol/));
+    rerender(queue({ selected: fromBob, requested: true }));
+    expect(document.documentElement.dataset.move).toBeUndefined();
+    unmount();
+
+    // 2. Phone: direct opening (from e-mail or bell) is instant
+    stubViewport(false);
+    const phone = renderWithIntl(queue({ selected: fromBob, requested: true }));
+    expect(document.documentElement.dataset.move).toBeUndefined();
+
+    // 3. Phone: answering keeps the open request without sliding
+    phone.rerender(queue({ selected: { ...fromBob, status: "accepted", resolvedAt: new Date("2029-05-02T00:00:00Z") }, requested: true }));
+    expect(document.documentElement.dataset.move).toBeUndefined();
+
+    // 4. Phone: browser Back is instant even after clicking Back to requests was cancelled by popstate
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    phone.rerender(queue());
+    expect(document.documentElement.dataset.move).toBeUndefined();
 });
