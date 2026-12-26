@@ -241,9 +241,11 @@ paths:
 - Nothing fixed covers the end of a page: `main` leaves room for the assistant's launcher (`app-shell.tsx`), and toasts show at the
   top (`ui/sonner.tsx`). A box that scrolls over the page takes `overscroll-contain`.
 - Motion: name the properties that animate (lint refuses `transition-all` without a written reason), and never animate
-  what lays the page out (width, height, margin, padding). With reduced motion one block of `src/app/globals.css` keeps only
-  short fades: transforms change at once, loops stand still and view transitions do not run. What would then jump (a
-  `translate` or `scale` that is only there to move) is written with `motion-safe:`, as in `ui/sheet.tsx`.
+  what lays the page out (width, height, margin, padding). Directional slides live in one module (`Slide` and `askSlide`,
+  `src/components/slide.tsx`), which lint keeps as the only place that imports or renders `<ViewTransition>`. With reduced
+  motion one block of `src/app/globals.css` keeps only short fades: transforms change at once, loops stand still and view
+  transitions do not run. What would then jump (a `translate` or `scale` that is only there to move) is written with
+  `motion-safe:`, as in `ui/sheet.tsx`.
 - Optimistic concurrency: lists that edit rows pass the row version (`updatedAt` as ISO) to the action, which sends
   it to the service (`expectedUpdatedAt`) — see `src/app/(app)/users/`.
 - A dialog that edits a record: its form is a component of its own inside `FormDialog`, mounted anew by each opening, which takes

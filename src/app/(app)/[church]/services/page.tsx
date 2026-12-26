@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { z } from "zod";
 import { formatLocalDate } from "@/components/format-local-date";
 import { AddressPager } from "@/components/pager";
+import { Slide } from "@/components/slide";
 import { Badge } from "@/components/ui/badge";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { churchToday } from "@/features/services/local-time";
@@ -73,113 +74,115 @@ async function ServicesPage({ params, searchParams }: Props) {
                     month={month}
                     currentMonth={churchToday(context).toPlainYearMonth().toString()}
                     titleId="service-month"
-                    hrefOf={(target) => `${href}?month=${target}`}
+                    baseHref={href}
                 />
-                <ServiceCalendar month={month} days={days} titleId="service-month" />
-            </section>
-            <section aria-labelledby="service-list" className="space-y-4">
-                <h2 id="service-list" className="text-lg font-semibold">
-                    {t("list")}
-                </h2>
-                {data.length === 0 ? (
-                    <p className="text-muted-foreground">{t("empty")}</p>
-                ) : (
-                    <ul className="divide-y rounded-lg border">
-                        {data.map((service) => {
-                            const date = formatLocalDate(format, service.localDate, "text");
-                            const { start, end } = service.pendingTimes;
-                            const pending = service.timeStatus === "pending";
-                            const cancelled = service.status === "cancelled";
-                            const version = service.updatedAt.toISOString();
-                            return (
-                                <li key={service.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
-                                    <div className="min-w-0 space-y-1">
-                                        <div className="flex flex-wrap items-center gap-2">
-                                            <h3 className="break-words font-semibold">{service.name}</h3>
-                                            {service.seriesId && (
-                                                <Badge variant="outline">
-                                                    {t(service.exceptionFields.length ? "seriesException" : "seriesOccurrence")}
-                                                </Badge>
-                                            )}
-                                            {cancelled && <Badge variant="outline">{t("cancelled")}</Badge>}
-                                            {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
-                                            {service.planStatus === "needsReview" && (
-                                                <Badge variant="secondary">{t("planNeedsReview")}</Badge>
-                                            )}
-                                        </div>
-                                        <p className="text-sm text-muted-foreground">
-                                            {date} · {formatServiceHours(format, t, service)} ·{" "}
-                                            <span translate="no">{service.timeZone}</span>
-                                        </p>
-                                        {start && (
-                                            <p className="text-sm text-muted-foreground">
-                                                {t(start.reason === "skipped" ? "startSkipped" : "startRepeated")}
-                                            </p>
-                                        )}
-                                        {end && (
-                                            <p className="text-sm text-muted-foreground">
-                                                {t(
-                                                    (
-                                                        {
-                                                            skipped: "endSkipped",
-                                                            repeated: "endRepeated",
-                                                            outOfOrder: "endOutOfOrder",
-                                                        } as const
-                                                    )[end.reason],
+                <Slide group="services" id={month} className="space-y-6">
+                    <ServiceCalendar month={month} days={days} titleId="service-month" />
+                    <section aria-labelledby="service-list" className="space-y-4">
+                        <h2 id="service-list" className="text-lg font-semibold">
+                            {t("list")}
+                        </h2>
+                        {data.length === 0 ? (
+                            <p className="text-muted-foreground">{t("empty")}</p>
+                        ) : (
+                            <ul className="divide-y rounded-lg border">
+                                {data.map((service) => {
+                                    const date = formatLocalDate(format, service.localDate, "text");
+                                    const { start, end } = service.pendingTimes;
+                                    const pending = service.timeStatus === "pending";
+                                    const cancelled = service.status === "cancelled";
+                                    const version = service.updatedAt.toISOString();
+                                    return (
+                                        <li key={service.id} className="flex flex-wrap items-start justify-between gap-3 p-4">
+                                            <div className="min-w-0 space-y-1">
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    <h3 className="break-words font-semibold">{service.name}</h3>
+                                                    {service.seriesId && (
+                                                        <Badge variant="outline">
+                                                            {t(service.exceptionFields.length ? "seriesException" : "seriesOccurrence")}
+                                                        </Badge>
+                                                    )}
+                                                    {cancelled && <Badge variant="outline">{t("cancelled")}</Badge>}
+                                                    {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
+                                                    {service.planStatus === "needsReview" && (
+                                                        <Badge variant="secondary">{t("planNeedsReview")}</Badge>
+                                                    )}
+                                                </div>
+                                                <p className="text-sm text-muted-foreground">
+                                                    {date} · {formatServiceHours(format, t, service)} ·{" "}
+                                                    <span translate="no">{service.timeZone}</span>
+                                                </p>
+                                                {start && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        {t(start.reason === "skipped" ? "startSkipped" : "startRepeated")}
+                                                    </p>
                                                 )}
-                                            </p>
-                                        )}
-                                        <ServicePlanSummary ministries={service.ministries} />
-                                    </div>
-                                    {canManage && !service.hasStarted && (
-                                        <div className="flex flex-wrap gap-2">
-                                            {pending && (
-                                                <ResolveTimeDialog
-                                                    churchId={context.church.id}
-                                                    service={{
-                                                        id: service.id,
-                                                        name: service.name,
-                                                        timeZone: service.timeZone,
-                                                        pendingTimes: service.pendingTimes,
-                                                        version,
-                                                    }}
-                                                />
+                                                {end && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        {t(
+                                                            (
+                                                                {
+                                                                    skipped: "endSkipped",
+                                                                    repeated: "endRepeated",
+                                                                    outOfOrder: "endOutOfOrder",
+                                                                } as const
+                                                            )[end.reason],
+                                                        )}
+                                                    </p>
+                                                )}
+                                                <ServicePlanSummary ministries={service.ministries} />
+                                            </div>
+                                            {canManage && !service.hasStarted && (
+                                                <div className="flex flex-wrap gap-2">
+                                                    {pending && (
+                                                        <ResolveTimeDialog
+                                                            churchId={context.church.id}
+                                                            service={{
+                                                                id: service.id,
+                                                                name: service.name,
+                                                                timeZone: service.timeZone,
+                                                                pendingTimes: service.pendingTimes,
+                                                                version,
+                                                            }}
+                                                        />
+                                                    )}
+                                                    <EditServiceDialog
+                                                        churchId={context.church.id}
+                                                        href={href}
+                                                        month={month}
+                                                        timeZone={service.timeZone}
+                                                        availableMinistries={availableMinistries}
+                                                        service={{
+                                                            id: service.id,
+                                                            seriesId: service.seriesId,
+                                                            name: service.name,
+                                                            localDate: service.localDate,
+                                                            startTime: service.startTime,
+                                                            endTime: service.endTime,
+                                                            endsNextDay: service.endsNextDay,
+                                                            ministries: service.ministries,
+                                                            seriesOverrides: seriesOverrides.get(service.id),
+                                                            version,
+                                                        }}
+                                                    />
+                                                    <ServiceLifecycleButtons
+                                                        churchId={context.church.id}
+                                                        id={service.id}
+                                                        name={service.name}
+                                                        cancelled={cancelled}
+                                                        isSeriesOccurrence={Boolean(service.seriesId)}
+                                                        version={version}
+                                                    />
+                                                </div>
                                             )}
-                                            <EditServiceDialog
-                                                churchId={context.church.id}
-                                                href={href}
-                                                month={month}
-                                                timeZone={service.timeZone}
-                                                availableMinistries={availableMinistries}
-                                                service={{
-                                                    id: service.id,
-                                                    seriesId: service.seriesId,
-                                                    name: service.name,
-                                                    localDate: service.localDate,
-                                                    startTime: service.startTime,
-                                                    endTime: service.endTime,
-                                                    endsNextDay: service.endsNextDay,
-                                                    ministries: service.ministries,
-                                                    seriesOverrides: seriesOverrides.get(service.id),
-                                                    version,
-                                                }}
-                                            />
-                                            <ServiceLifecycleButtons
-                                                churchId={context.church.id}
-                                                id={service.id}
-                                                name={service.name}
-                                                cancelled={cancelled}
-                                                isSeriesOccurrence={Boolean(service.seriesId)}
-                                                version={version}
-                                            />
-                                        </div>
-                                    )}
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-                <AddressPager pagination={pagination} startsAt="service-list" />
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        )}
+                        <AddressPager pagination={pagination} startsAt="service-list" />
+                    </section>
+                </Slide>
             </section>
             <ServiceSeriesSection
                 churchId={context.church.id}

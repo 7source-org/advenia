@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { formatLocalDate } from "@/components/format-local-date";
 import { AddressPager } from "@/components/pager";
+import { Slide } from "@/components/slide";
 import { Badge } from "@/components/ui/badge";
 import { WelcomePhrase } from "@/components/welcome-phrase";
 import { listSchedulesQuery } from "@/features/schedules/schemas";
@@ -90,7 +91,8 @@ async function SchedulesPage({ params, searchParams }: Props) {
                         month={month}
                         currentMonth={churchToday(context).toPlainYearMonth().toString()}
                         titleId="schedule-month"
-                        hrefOf={(target) => `${href}?${monthOrigin({ ...query, month: target }, target)}`}
+                        baseHref={href}
+                        params={query.ministryId ? { ministryId: query.ministryId } : undefined}
                     />
                     {ministries.length > 0 && (
                         <MinistryFilter
@@ -100,59 +102,61 @@ async function SchedulesPage({ params, searchParams }: Props) {
                         />
                     )}
                 </div>
-                {data.length ? (
-                    <ul className="divide-y rounded-lg border">
-                        {data.map(({ service, ministries }) => (
-                            <li key={service.id} className="space-y-2 p-4">
-                                <div className="flex flex-wrap items-center gap-2">
-                                    <h3 className="min-w-0 font-semibold">
-                                        {opensUnifiedSchedule(
-                                            context,
-                                            ministries.some(({ status }) => status === "published"),
-                                        ) ? (
-                                            <Link
-                                                href={`${href}/${service.id}?${origin}`}
-                                                prefetch={false}
-                                                className="underline underline-offset-4">
-                                                {service.name}
-                                            </Link>
-                                        ) : (
-                                            service.name
-                                        )}
-                                    </h3>
-                                    {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
-                                    {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
-                                </div>
-                                <p className="text-sm text-muted-foreground">
-                                    {formatLocalDate(format, service.localDate, "text")}
-                                    {" · "}
-                                    {formatServiceHours(format, services, service)}
-                                </p>
-                                <ul className="divide-y">
-                                    {ministries.map(({ ministryId, name, status, conflictCount }) => (
-                                        <li key={ministryId} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                                            <Link
-                                                href={`${href}/${service.id}/${ministryId}?${origin}`}
-                                                prefetch={false}
-                                                className="min-w-0 font-medium underline underline-offset-4">
-                                                {name}
-                                            </Link>
-                                            <div className="flex flex-wrap items-center gap-2">
-                                                {conflictCount !== undefined && conflictCount > 0 && (
-                                                    <Badge variant="destructive">{t("conflictCount", { count: conflictCount })}</Badge>
-                                                )}
-                                                <Badge variant="secondary">{t(status)}</Badge>
-                                            </div>
-                                        </li>
-                                    ))}
-                                </ul>
-                            </li>
-                        ))}
-                    </ul>
-                ) : (
-                    <p className="text-muted-foreground">{t("empty")}</p>
-                )}
-                <AddressPager pagination={pagination} />
+                <Slide group="schedules" id={month} className="space-y-4">
+                    {data.length ? (
+                        <ul className="divide-y rounded-lg border">
+                            {data.map(({ service, ministries }) => (
+                                <li key={service.id} className="space-y-2 p-4">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                        <h3 className="min-w-0 font-semibold">
+                                            {opensUnifiedSchedule(
+                                                context,
+                                                ministries.some(({ status }) => status === "published"),
+                                            ) ? (
+                                                <Link
+                                                    href={`${href}/${service.id}?${origin}`}
+                                                    prefetch={false}
+                                                    className="underline underline-offset-4">
+                                                    {service.name}
+                                                </Link>
+                                            ) : (
+                                                service.name
+                                            )}
+                                        </h3>
+                                        {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
+                                        {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                                    </div>
+                                    <p className="text-sm text-muted-foreground">
+                                        {formatLocalDate(format, service.localDate, "text")}
+                                        {" · "}
+                                        {formatServiceHours(format, services, service)}
+                                    </p>
+                                    <ul className="divide-y">
+                                        {ministries.map(({ ministryId, name, status, conflictCount }) => (
+                                            <li key={ministryId} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                                                <Link
+                                                    href={`${href}/${service.id}/${ministryId}?${origin}`}
+                                                    prefetch={false}
+                                                    className="min-w-0 font-medium underline underline-offset-4">
+                                                    {name}
+                                                </Link>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                    {conflictCount !== undefined && conflictCount > 0 && (
+                                                        <Badge variant="destructive">{t("conflictCount", { count: conflictCount })}</Badge>
+                                                    )}
+                                                    <Badge variant="secondary">{t(status)}</Badge>
+                                                </div>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </li>
+                            ))}
+                        </ul>
+                    ) : (
+                        <p className="text-muted-foreground">{t("empty")}</p>
+                    )}
+                    <AddressPager pagination={pagination} />
+                </Slide>
             </section>
             <WelcomePhrase subject="schedules" />
         </>

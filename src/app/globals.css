@@ -174,6 +174,99 @@
     }
 }
 
+/* Directional slide (src/components/slide.tsx): the old content moves 24 px with a fade in the first 40% of 200 ms,
+   and the new one enters from 24 px on the other side during the rest. Everything outside the slide changes at once. */
+:root {
+    --slide-ms: 200ms;
+    --slide-distance: 24px;
+}
+
+/* The page under a running transition keeps taking clicks */
+::view-transition {
+    pointer-events: none;
+}
+
+/* Everything outside the slide (title, arrows, sidebar) changes at once, with no cross-fade */
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+
+::view-transition-old(root),
+::view-transition-old(app-header),
+::view-transition-old(assistant-launcher) {
+    display: none;
+}
+
+/* New content is painted last by default, over everything fixed: keep the header and assistant launcher on top */
+::view-transition-group(app-header) {
+    z-index: 1;
+    background: var(--background);
+}
+
+::view-transition-group(assistant-launcher) {
+    z-index: 2;
+}
+
+/* Without a direction (browser's Back, menu, refresh) the content changes at once too */
+html:not([data-move])::view-transition-old(.slide) {
+    display: none;
+}
+
+/* Never paint the sliding content over the sidebar */
+::view-transition-group(.slide) {
+    overflow-x: clip;
+    overflow-y: visible;
+}
+
+html[data-move="earlier"] {
+    --slide-from: calc(var(--slide-distance) * -1);
+    --slide-to: var(--slide-distance);
+}
+
+html[data-move="later"] {
+    --slide-from: var(--slide-distance);
+    --slide-to: calc(var(--slide-distance) * -1);
+}
+
+@keyframes slide-in {
+    from {
+        translate: var(--slide-from);
+    }
+}
+
+@keyframes slide-out {
+    to {
+        translate: var(--slide-to);
+    }
+}
+
+@keyframes slide-fade-in {
+    from {
+        opacity: 0;
+    }
+}
+
+@keyframes slide-fade-out {
+    to {
+        opacity: 0;
+    }
+}
+
+html[data-move]::view-transition-old(.slide) {
+    animation:
+        slide-out calc(var(--slide-ms) * 0.4) ease-in both,
+        slide-fade-out calc(var(--slide-ms) * 0.4) ease-in both;
+}
+
+html[data-move]::view-transition-new(.slide) {
+    animation:
+        slide-in calc(var(--slide-ms) * 0.6) ease-out calc(var(--slide-ms) * 0.4) both,
+        slide-fade-in calc(var(--slide-ms) * 0.6) ease-out calc(var(--slide-ms) * 0.4) both;
+}
+
 /* Someone who asked for less motion sees no slide, zoom or loop: only colours and opacity change over time. The fades
    keep their length, so Base UI still waits for them and then removes what closed. Unlayered and `!important`, to win
    over the utilities of every component. */
@@ -201,6 +294,9 @@
         --tw-exit-scale: 1 !important;
         --tw-exit-rotate: 0 !important;
         --tw-exit-blur: 0 !important;
+    }
+    ::view-transition-old(*) {
+        display: none !important;
     }
     ::view-transition-group(*),
     ::view-transition-image-pair(*),

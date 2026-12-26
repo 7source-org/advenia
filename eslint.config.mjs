@@ -65,6 +65,26 @@ const baseUiRootImport = {
     message: "Import from a component subpath (e.g. @base-ui/react/combobox) instead of the package root.",
 };
 
+// Only the shared Slide component uses React's ViewTransition, so transitions stay limited to the agreed moves
+const noViewTransition = [
+    {
+        selector: 'ImportDeclaration[source.value="react"] ImportSpecifier[imported.name="ViewTransition"]',
+        message: "Use Slide from src/components/slide.tsx instead of importing ViewTransition directly.",
+    },
+    {
+        selector: 'JSXOpeningElement[name.name="ViewTransition"]',
+        message: "Use Slide from src/components/slide.tsx instead of rendering <ViewTransition> directly.",
+    },
+    {
+        selector: 'JSXOpeningElement[name.property.name="ViewTransition"]',
+        message: "Use Slide from src/components/slide.tsx instead of rendering <ViewTransition> directly.",
+    },
+    {
+        selector: 'MemberExpression[property.name="ViewTransition"]',
+        message: "Use Slide from src/components/slide.tsx instead of referencing ViewTransition directly.",
+    },
+];
+
 // Text in the attributes people see or hear; react/jsx-no-literals reads only what is between the tags. An address to
 // follow as an example ("https://") is not text.
 const TEXT_ATTRIBUTES = "/^(aria-(label|description|roledescription|valuetext|placeholder)|title|alt|placeholder)$/";
@@ -283,9 +303,9 @@ const config = [
     {
         // authorization goes through authorize()/can() with permissions from permissions.ts — never direct role checks
         files: ["src/**/*.{ts,tsx}"],
-        ignores: ["src/lib/auth/permissions.ts", "src/lib/auth/index.ts", "src/**/*.test.{ts,tsx}"],
+        ignores: ["src/lib/auth/permissions.ts", "src/lib/auth/index.ts", "src/**/*.test.{ts,tsx}", "src/components/slide.tsx"],
         rules: {
-            "no-restricted-syntax": ["error", ...noDirectRoleChecks],
+            "no-restricted-syntax": ["error", ...noDirectRoleChecks, ...noViewTransition],
         },
     },
     {
@@ -406,7 +426,7 @@ const config = [
     },
     {
         files: ["src/app/**/*.tsx", "src/components/**/*.tsx"],
-        ignores: ["src/components/ui/**", "src/app/global-error.tsx"],
+        ignores: ["src/components/ui/**", "src/app/global-error.tsx", "src/components/slide.tsx"],
         rules: {
             // UI text comes from messages/*.json (useTranslations / getTranslations)
             "react/jsx-no-literals": noFixedText,
@@ -416,6 +436,7 @@ const config = [
                 ...noDirectRoleChecks,
                 ...noRawDates,
                 ...noFixedAttributeText,
+                ...noViewTransition,
                 {
                     selector: String.raw`JSXAttribute[name.name="className"] Literal[value=/(^|\s|:)(bg|text|border|ring|fill|stroke|outline|divide|from|via|to|shadow|decoration|accent|caret|placeholder)-(slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(-\d{2,3})?(\/\d+)?(\s|$)/]`,
                     message: "Use theme tokens (bg-primary, text-muted-foreground...) instead of fixed colors.",
@@ -437,7 +458,7 @@ const config = [
         files: ["src/components/ui/**/*.tsx"],
         rules: {
             "react/jsx-no-literals": noFixedText,
-            "no-restricted-syntax": ["error", ...noDirectRoleChecks, ...noFixedAttributeText],
+            "no-restricted-syntax": ["error", ...noDirectRoleChecks, ...noFixedAttributeText, ...noViewTransition],
         },
     },
 ];

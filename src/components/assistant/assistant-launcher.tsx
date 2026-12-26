@@ -202,6 +202,7 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
             <button
                 ref={launcher}
                 id="assistant-launcher"
+                style={{ viewTransitionName: "assistant-launcher" }}
                 type="button"
                 aria-expanded={open}
                 aria-controls={open && !mobile ? "assistant-popup" : undefined}
