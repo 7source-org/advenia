@@ -119,7 +119,8 @@
             "reason": "5.4 KB since the last record: incremental changes, mostly forms and tabs that keep what is typed. The last change crossed the limit with 0.3 KB"
         },
         "/churches/ai/usage": {
-            "size": 291310
+            "size": 296584,
+            "reason": "Shell keyboard guard, nav semantics, and accumulated shared updates"
         },
         "/churches/whatsapp-settings": {
             "size": 371540
