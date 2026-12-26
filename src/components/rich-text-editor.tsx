@@ -52,6 +52,8 @@ type RichTextEditorProps = {
     ref?: Ref<RichTextEditorHandle>;
     /** The label's id: names the editing area */
     labelledBy: string;
+    /** BCP 47 language tag of the text being edited, for spellcheck and screen readers */
+    lang?: string;
     disabled?: boolean;
     className?: string;
 };
@@ -62,7 +64,7 @@ type RichTextEditorProps = {
  *
  * Load it with `OnDemand`, behind `RichTextEditorSkeleton`: it is heavy, and it needs the browser to render at all.
  */
-export function RichTextEditor({ value, onChange, original, ref, labelledBy, disabled = false, className }: RichTextEditorProps) {
+export function RichTextEditor({ value, onChange, original, ref, labelledBy, lang, disabled = false, className }: RichTextEditorProps) {
     /** The text here, as `value` last had it or `onChange` last gave it */
     const shown = useRef(value);
     // This editor, for its paste handler (set before any paste can happen)
@@ -95,6 +97,7 @@ export function RichTextEditor({ value, onChange, original, ref, labelledBy, dis
                 role: "textbox",
                 "aria-multiline": "true",
                 "aria-labelledby": labelledBy,
+                ...(lang ? { lang } : {}),
                 class: cn(EDITOR_TEXT, "outline-none"),
             },
             handlePaste: (_view, event) => {

@@ -107,3 +107,14 @@ it("asks before the tab closes only while the note is unsaved", async () => {
     await waitFor(() => expect(closing()).toBe(false));
     expect(field()).toHaveValue("Keys");
 });
+
+it("explains beside the button when there are no changes to save", async () => {
+    const user = userEvent.setup();
+    renderWithIntl(section("Arrive early.", V1));
+    expect(screen.getByRole("button", { name: "Save note" })).toBeDisabled();
+    expect(screen.getByText("No changes to save.")).toBeInTheDocument();
+
+    await user.type(field(), " Please.");
+    expect(screen.getByRole("button", { name: "Save note" })).toBeEnabled();
+    expect(screen.queryByText("No changes to save.")).not.toBeInTheDocument();
+});

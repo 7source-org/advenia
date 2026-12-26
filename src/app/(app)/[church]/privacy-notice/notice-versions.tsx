@@ -7,7 +7,7 @@ import { RichTextContent } from "@/components/privacy-notice-view";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { PrivacyNoticeVersion } from "@/features/privacy/schemas";
 import { type Locale, localeNames, locales } from "@/i18n/config";
 import type { Paginated } from "@/lib/api/pagination";
@@ -103,18 +103,24 @@ function VersionDialog({ version, defaultLanguage }: { version: VersionRow; defa
                     <PublishedAt value={version.publishedAt} />
                 </DialogDescription>
             </DialogHeader>
-            {languages.length > 1 && (
-                <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)}>
+            {languages.length > 1 ? (
+                <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)} className="gap-4">
                     <TabsList aria-label={t("languages")}>
                         {languages.map((locale) => (
-                            <TabsTrigger key={locale} value={locale}>
+                            <TabsTrigger key={locale} value={locale} lang={locale}>
                                 {localeNames[locale]}
                             </TabsTrigger>
                         ))}
                     </TabsList>
+                    {languages.map((locale) => (
+                        <TabsContent key={locale} value={locale}>
+                            <RichTextContent lang={locale} html={version.texts[locale] ?? ""} />
+                        </TabsContent>
+                    ))}
                 </Tabs>
+            ) : (
+                <RichTextContent lang={language} html={version.texts[language] ?? ""} />
             )}
-            <RichTextContent html={version.texts[language] ?? ""} />
         </DialogContent>
     );
 }

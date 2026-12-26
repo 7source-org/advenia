@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { consentChannelKind } from "@/features/privacy/schemas";
 import { selectElementText, useCopy } from "@/hooks/use-copy";
 import { useServerAction } from "@/hooks/use-server-action";
+import { isLocale, localeNames } from "@/i18n/config";
 import { ConsentBadge } from "./person-badges";
 import type { PersonView } from "./person-view";
 import { requestConsentAction, copyConsentLinkAction } from "./actions";
@@ -30,6 +31,14 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
     const consent = person.consent;
     if (!consent) return null;
     const channelKind = consentChannelKind(consent.channel);
+    const hasContact = Boolean(
+        person.minor
+            ? person.guardian === undefined
+                ? person.email !== undefined
+                : person.guardian?.email || person.guardian?.phone
+            : person.email || person.phone,
+    );
+    const proofLanguage = isLocale(consent.language) ? localeNames[consent.language] : (consent.language ?? "");
     const send = () =>
         start(async () => {
             const result = await call(requestConsentAction, churchId, person.id);
@@ -86,32 +95,32 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                     {t("proof", {
                         date: format.dateTime(new Date(consent.date), "text"),
                         version: consent.version ?? 0,
-                        language: consent.language ?? "",
+                        language: proofLanguage,
                         givenBy: t(consent.givenBy ?? "person"),
                         channel: channelKind ? t(`channels.${channelKind}`) : "",
                     })}
                 </p>
             )}
             {canRequest && person.active && (consent.state !== "given" || (!person.minor && consent.givenBy === "guardian")) && (
-                <div className="flex flex-wrap gap-2">
-                    <Button disabled={pending} variant="outline" onClick={copy}>
-                        {copied ? tCommon("copied") : t("copy")}
-                    </Button>
-                    <Button
-                        // A phone (the adult's, or a minor's Guardian's) may be asked on WhatsApp: the service checks the Church's channel
-                        disabled={
-                            pending ||
-                            !(person.minor
-                                ? person.guardian === undefined
-                                    ? person.email !== undefined
-                                    : person.guardian?.email || person.guardian?.phone
-                                : person.email || person.phone)
-                        }
-                        variant="outline"
-                        onClick={send}>
-                        {t(consent.state === "pending" || consent.state === "expired" ? "resend" : "request")}
-                    </Button>
-                </div>
+                <>
+                    <div className="flex flex-wrap gap-2">
+                        <Button disabled={pending} variant="outline" onClick={copy}>
+                            {copied ? tCommon("copied") : t("copy")}
+                        </Button>
+                        <Button
+                            // A phone (the adult's, or a minor's Guardian's) may be asked on WhatsApp: the service checks the Church's channel
+                            disabled={pending || !hasContact}
+                            variant="outline"
+                            onClick={send}>
+                            {t(consent.state === "pending" || consent.state === "expired" ? "resend" : "request")}
+                        </Button>
+                    </div>
+                    {!hasContact && (
+                        <p className="text-sm text-muted-foreground" role="note">
+                            {t(person.minor ? "guardianContactRequired" : "contactRequired")}
+                        </p>
+                    )}
+                </>
             )}
             {shownManualLink && (
                 <Input

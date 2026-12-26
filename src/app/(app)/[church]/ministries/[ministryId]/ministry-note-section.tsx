@@ -86,7 +86,7 @@ export function MinistryNoteSection({
                         )}
                     />
                     <ActionFailure failure={failureOf(form)} current={page.current} />
-                    <div>
+                    <div className="flex flex-wrap items-center gap-3">
                         <PendingButton
                             type="submit"
                             pending={form.formState.isSubmitting}
@@ -94,6 +94,7 @@ export function MinistryNoteSection({
                             disabled={!form.formState.isDirty}>
                             {t("noteSave")}
                         </PendingButton>
+                        {!form.formState.isDirty && <p className="text-sm text-muted-foreground">{t("noteUnchanged")}</p>}
                     </div>
                 </form>
             ) : (

@@ -107,4 +107,44 @@ describe("PersonConsent (PE-09)", () => {
         });
         expect(screen.getByText(/copy it with the keyboard or the browser/i)).toBeInTheDocument();
     });
+
+    it("explains why consent cannot be requested when the person has no contact", () => {
+        renderWithIntl(<PersonConsent churchId="church-1" person={{ ...person, email: null, phone: null }} />);
+        expect(screen.getByRole("button", { name: "Resend" })).toBeDisabled();
+        expect(screen.getByText("Add an e-mail or phone to send a consent request.")).toBeInTheDocument();
+    });
+
+    it("explains why consent cannot be requested when a minor’s Guardian has no contact", () => {
+        renderWithIntl(
+            <PersonConsent
+                churchId="church-1"
+                person={{ ...person, minor: true, email: null, phone: null, guardian: { name: "Maria", email: null, phone: null } }}
+            />,
+        );
+        expect(screen.getByRole("button", { name: "Resend" })).toBeDisabled();
+        expect(screen.getByText("Add a Guardian’s e-mail or phone to send a consent request.")).toBeInTheDocument();
+    });
+
+    it("shows the language name rather than the locale code in the consent proof", () => {
+        renderWithIntl(
+            <PersonConsent
+                churchId="church-1"
+                person={{
+                    ...person,
+                    consent: {
+                        state: "given",
+                        sentAt: null,
+                        expiresAt: null,
+                        date: "2026-03-01T12:00:00.000Z",
+                        version: 2,
+                        language: "pt-BR",
+                        givenBy: "person",
+                        channel: "email",
+                    },
+                }}
+            />,
+        );
+        expect(screen.getByText(/version 2 · Português \(Brasil\)/)).toBeInTheDocument();
+        expect(screen.queryByText(/pt-BR/)).not.toBeInTheDocument();
+    });
 });

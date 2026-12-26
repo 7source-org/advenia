@@ -5,8 +5,8 @@ import { formatPhone } from "@/lib/phone";
 import { cn } from "@/lib/utils";
 
 type PrivacyNoticeViewProps = {
-    /** The current version, its sanitised HTML (the service's allowlist: never markup from anywhere else) and contact */
-    notice: Pick<PrivacyNotice, "html" | "version" | "publishedAt" | "dataProtectionContact">;
+    /** The current version, its sanitised HTML (the service's allowlist: never markup from anywhere else), language and contact */
+    notice: Pick<PrivacyNotice, "html" | "language" | "version" | "publishedAt" | "dataProtectionContact">;
     /** The Church's country: a national phone reads as one of it */
     country?: string;
     className?: string;
@@ -16,7 +16,7 @@ type PrivacyNoticeViewProps = {
 /** A published Privacy notice: its text, its version and date, and the Data protection contact beside it. */
 export function PrivacyNoticeView({ notice, country, className, collapseLabel }: PrivacyNoticeViewProps) {
     const contactId = useId();
-    const { html, version, publishedAt, dataProtectionContact: contact } = notice;
+    const { html, language, version, publishedAt, dataProtectionContact: contact } = notice;
     const t = useTranslations("PrivacyNotice");
     const format = useFormatter();
     return (
@@ -27,10 +27,10 @@ export function PrivacyNoticeView({ notice, country, className, collapseLabel }:
             {collapseLabel ? (
                 <details>
                     <summary className="cursor-pointer text-sm font-medium">{collapseLabel}</summary>
-                    <RichTextContent className="mt-4" html={html} />
+                    <RichTextContent className="mt-4" html={html} lang={language} />
                 </details>
             ) : (
-                <RichTextContent html={html} />
+                <RichTextContent html={html} lang={language} />
             )}
             {contact && (
                 <section aria-labelledby={contactId} className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-4">
@@ -60,8 +60,8 @@ export function PrivacyNoticeView({ notice, country, className, collapseLabel }:
     );
 }
 
-/** Rich text the server sanitised (the Privacy notice): shown as is, in the design system's type. */
-export function RichTextContent({ html, className }: { html: string; className?: string }) {
+/** Rich text the server sanitised (the Privacy notice): shown as is, in its own language and the design system's type. */
+export function RichTextContent({ html, lang, className }: { html: string; lang?: string; className?: string }) {
     // Safe: only HTML sanitised against the notice's allowlist on every save reaches here
-    return <div className={cn("rich-text", className)} dangerouslySetInnerHTML={{ __html: html }} />;
+    return <div lang={lang} className={cn("rich-text", className)} dangerouslySetInnerHTML={{ __html: html }} />;
 }

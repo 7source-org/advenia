@@ -23,3 +23,15 @@ it("uses url inputMode, no spellcheck, an example placeholder ending in ellipsis
     expect(address).not.toHaveAttribute("autofocus");
     await waitFor(() => expect(address).toHaveFocus());
 });
+
+it("marks the editing area with its language when given", () => {
+    const label = "Draft";
+    renderWithIntl(
+        <div>
+            <span id="notice-label">{label}</span>
+            <RichTextEditor value="<p>Olá</p>" onChange={vi.fn()} labelledBy="notice-label" lang="pt-BR" />
+        </div>,
+    );
+
+    expect(screen.getByRole("textbox", { name: "Draft" })).toHaveAttribute("lang", "pt-BR");
+});

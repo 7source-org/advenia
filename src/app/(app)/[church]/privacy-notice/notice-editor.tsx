@@ -14,8 +14,8 @@ import { PendingButton } from "@/components/pending-button";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { NOTICE_SUMMARY_MAX_LENGTH } from "@/features/privacy/constants";
 import type { NoticeTexts } from "@/features/privacy/schemas";
@@ -100,6 +100,8 @@ export function NoticeEditor({
     const router = useRouter();
     const labelId = useId();
     const summaryId = useId();
+    const summaryErrorId = useId();
+    const summaryRef = useRef<HTMLTextAreaElement>(null);
     const [language, setLanguage] = useState<Locale>(defaultLanguage);
     const editor = useRef<RichTextEditorHandle>(null);
     const { texts, saved, failure, setFailure, write, form } = useNoticeForm(everyLanguage(draft));
@@ -109,6 +111,8 @@ export function NoticeEditor({
     // The number the dialog was opened for: the page refreshes to the next one while it fades out
     const [publishingVersion, setPublishingVersion] = useState(nextVersion);
     const [summary, setSummary] = useState("");
+    const [summaryMissing, setSummaryMissing] = useState(false);
+    const [missingDefaultText, setMissingDefaultText] = useState(false);
     const [publishFailure, setPublishFailure] = useState<Refusal>();
     const [pending, startTransition] = useTransition();
     // The default language first, then the translations
@@ -116,6 +120,7 @@ export function NoticeEditor({
     const changed = locales.filter((locale) => texts[locale] !== saved[locale]);
     const { ask, question } = useUnsavedChanges(changed.length > 0 || summary !== "", { staysOnPage: true });
     const blockedByContact = nextVersion === 1 && !hasContact;
+    const showMissingDefaultText = missingDefaultText && !texts[defaultLanguage];
 
     /** Saves the languages changed; false when it was refused, which the form then shows. */
     async function save(): Promise<boolean> {
@@ -141,7 +146,26 @@ export function NoticeEditor({
         });
     }
 
+    function openPublish() {
+        if (!texts[defaultLanguage]) {
+            setMissingDefaultText(true);
+            setLanguage(defaultLanguage);
+            if (language === defaultLanguage) editor.current?.focus();
+            return;
+        }
+        setMissingDefaultText(false);
+        setPublishingVersion(nextVersion);
+        setSummaryMissing(false);
+        setPublishFailure(undefined);
+        setPublishing(true);
+    }
+
     function onPublish() {
+        if (publishingVersion > 1 && !summary.trim()) {
+            setSummaryMissing(true);
+            summaryRef.current?.focus();
+            return;
+        }
         startTransition(async () => {
             setPublishFailure(undefined);
             // The refusal is about the text, which the dialog covers
@@ -151,6 +175,7 @@ export function NoticeEditor({
             toast.success(t("published", { version: result.data.number }));
             setPublishing(false);
             setSummary("");
+            setSummaryMissing(false);
         });
     }
 
@@ -187,10 +212,10 @@ export function NoticeEditor({
                     }}
                 />
                 <p className="text-sm text-muted-foreground">{changed.length ? t("saveBeforePull") : t("pullReadyTextHint")}</p>
-                <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)}>
+                <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)} className="gap-4">
                     <TabsList aria-label={t("languages")}>
                         {languages.map((locale) => (
-                            <TabsTrigger key={locale} value={locale}>
+                            <TabsTrigger key={locale} value={locale} lang={locale}>
                                 {locale === defaultLanguage
                                     ? t("defaultLanguageTab", { language: localeNames[locale] })
                                     : texts[locale]
@@ -199,25 +224,39 @@ export function NoticeEditor({
                             </TabsTrigger>
                         ))}
                     </TabsList>
+                    {languages.map((locale) => (
+                        <TabsContent key={locale} value={locale} className="flex flex-col gap-4">
+                            <p className="text-muted-foreground text-sm">
+                                {locale === defaultLanguage
+                                    ? t("defaultLanguageHint")
+                                    : t("translationHint", { language: localeNames[defaultLanguage] })}
+                            </p>
+                            <span id={`${labelId}-${locale}`} className="sr-only">
+                                {t("draftEditorLabel", { language: localeNames[locale] })}
+                            </span>
+                            <OnDemand load={loadEditor} fallback={<RichTextEditorSkeleton html={saved[locale]} lang={locale} />}>
+                                {({ RichTextEditor }) => (
+                                    <RichTextEditor
+                                        key={locale}
+                                        ref={editor}
+                                        value={texts[locale]}
+                                        original={saved[locale]}
+                                        onChange={(html) => {
+                                            write(locale, html);
+                                            if (locale === defaultLanguage && html) setMissingDefaultText(false);
+                                        }}
+                                        labelledBy={`${labelId}-${locale}`}
+                                        lang={locale}
+                                        disabled={pending}
+                                    />
+                                )}
+                            </OnDemand>
+                            {locale === defaultLanguage && showMissingDefaultText && (
+                                <FieldError>{t("defaultLanguageRequired", { language: localeNames[defaultLanguage] })}</FieldError>
+                            )}
+                        </TabsContent>
+                    ))}
                 </Tabs>
-                <p className="text-muted-foreground text-sm">
-                    {language === defaultLanguage
-                        ? t("defaultLanguageHint")
-                        : t("translationHint", { language: localeNames[defaultLanguage] })}
-                </p>
-                <OnDemand load={loadEditor} fallback={<RichTextEditorSkeleton html={saved[language]} />}>
-                    {({ RichTextEditor }) => (
-                        <RichTextEditor
-                            key={language}
-                            ref={editor}
-                            value={texts[language]}
-                            original={saved[language]}
-                            onChange={(html) => write(language, html)}
-                            labelledBy={labelId}
-                            disabled={pending}
-                        />
-                    )}
-                </OnDemand>
                 {blockedByContact && (
                     <p className="text-sm" role="note">
                         {t("contactRequired")}{" "}
@@ -241,13 +280,7 @@ export function NoticeEditor({
                     disabled={changed.length === 0}>
                     {t("saveDraft")}
                 </PendingButton>
-                <Button
-                    onClick={() => {
-                        setPublishingVersion(nextVersion);
-                        setPublishFailure(undefined);
-                        setPublishing(true);
-                    }}
-                    disabled={pending || blockedByContact || !texts[defaultLanguage]}>
+                <Button onClick={openPublish} disabled={pending || blockedByContact}>
                     {t("publish", { version: nextVersion })}
                 </Button>
             </CardFooter>
@@ -260,17 +293,24 @@ export function NoticeEditor({
                     {publishingVersion === 1 ? (
                         <p className="text-sm font-medium">{t("answersForText")}</p>
                     ) : (
-                        <Field>
+                        <Field data-invalid={summaryMissing || undefined}>
                             <FieldLabel htmlFor={summaryId}>{t("summary")}</FieldLabel>
                             <Textarea
+                                ref={summaryRef}
                                 id={summaryId}
                                 value={summary}
                                 required
                                 maxLength={NOTICE_SUMMARY_MAX_LENGTH}
-                                onChange={(event) => setSummary(event.target.value)}
+                                aria-invalid={summaryMissing || undefined}
+                                aria-describedby={summaryMissing ? summaryErrorId : undefined}
+                                onChange={(event) => {
+                                    setSummary(event.target.value);
+                                    if (summaryMissing && event.target.value.trim()) setSummaryMissing(false);
+                                }}
                                 rows={2}
                             />
                             <FieldDescription>{t("summaryHint")}</FieldDescription>
+                            {summaryMissing && <FieldError id={summaryErrorId}>{t("summaryRequired")}</FieldError>}
                         </Field>
                     )}
                     <ActionFailure failure={publishFailure} />
@@ -278,11 +318,7 @@ export function NoticeEditor({
                         <Button variant="outline" onClick={() => setPublishing(false)} disabled={pending}>
                             {tCommon("cancel")}
                         </Button>
-                        <PendingButton
-                            onClick={onPublish}
-                            pending={pending}
-                            pendingLabel={t("publishing")}
-                            disabled={publishingVersion > 1 && !summary.trim()}>
+                        <PendingButton onClick={onPublish} pending={pending} pendingLabel={t("publishing")}>
                             {t("publish", { version: publishingVersion })}
                         </PendingButton>
                     </DialogFooter>

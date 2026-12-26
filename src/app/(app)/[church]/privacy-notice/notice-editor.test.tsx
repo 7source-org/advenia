@@ -34,7 +34,7 @@ const notice = (texts: NoticeTexts, version: string) => (
 );
 
 type User = ReturnType<typeof userEvent.setup>;
-const editor = () => screen.findByRole("textbox", { name: "Draft" });
+const editor = () => screen.findByRole("textbox", { name: /^Draft/ });
 const press = (user: User, name: string) => user.click(screen.getByRole("button", { name }));
 const inLanguage = (user: User, name: RegExp) => user.click(screen.getByRole("tab", { name }));
 const closingTheTab = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
@@ -63,7 +63,7 @@ beforeEach(() => {
 
 it("shows the text to read while the editor arrives", async () => {
     renderWithIntl(notice({ en: english }, V1));
-    expect(screen.queryByRole("textbox", { name: "Draft" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: /^Draft/ })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Our data" })).toBeInTheDocument();
     expect(await editor()).toHaveTextContent("Our data");
     expect(screen.getAllByRole("heading", { name: "Our data" })).toHaveLength(1);
@@ -197,5 +197,61 @@ describe("Copy my text", () => {
         expect(await screen.findByText(/It is selected/)).toBeInTheDocument();
         await waitFor(async () => expect(await editor()).toHaveFocus());
         expect(document.getSelection()?.toString()).toContain("Nos reunimos no sábado.");
+    });
+});
+
+describe("Language semantics and publish reasons (PE-19, PE-21, PE-22)", () => {
+    it("gives each language tab a panel, names the editor with the language and marks the text with its lang", async () => {
+        const user = userEvent.setup();
+        renderWithIntl(notice({ en: english, "pt-BR": "<p>Nosso aviso</p>" }, V1));
+
+        const enTab = screen.getByRole("tab", { name: /English/ });
+        const enPanel = screen.getByRole("tabpanel");
+        expect(enTab).toHaveAttribute("aria-controls", enPanel.id);
+
+        const enEditor = await screen.findByRole("textbox", { name: "Draft (English)" });
+        expect(enEditor).toHaveAttribute("lang", "en");
+        expect(enPanel).toContainElement(enEditor);
+
+        const ptTab = screen.getByRole("tab", { name: "Português (Brasil)" });
+        expect(ptTab).toHaveAttribute("lang", "pt-BR");
+        await user.click(ptTab);
+
+        const ptPanel = screen.getByRole("tabpanel");
+        expect(ptTab).toHaveAttribute("aria-controls", ptPanel.id);
+        const ptEditor = await screen.findByRole("textbox", { name: "Draft (Português (Brasil))" });
+        expect(ptEditor).toHaveAttribute("lang", "pt-BR");
+        expect(ptPanel).toContainElement(ptEditor);
+    });
+
+    it("keeps Publish enabled when the default language is empty and explains why beside the field", async () => {
+        const user = userEvent.setup();
+        renderWithIntl(notice({ "pt-BR": "<p>Nosso aviso</p>" }, V1));
+
+        await inLanguage(user, /Português/);
+        const publishButton = screen.getByRole("button", { name: "Publish version 2" });
+        expect(publishButton).toBeEnabled();
+
+        await user.click(publishButton);
+        expect(screen.queryByRole("dialog", { name: "Publish version 2?" })).not.toBeInTheDocument();
+        expect(screen.getByRole("alert")).toHaveTextContent("Write the notice in English before publishing.");
+        expect(screen.getByRole("tab", { name: /English/ })).toHaveAttribute("aria-selected", "true");
+    });
+
+    it("keeps Publish enabled without a summary and shows the reason beside the summary field", async () => {
+        const user = userEvent.setup();
+        renderWithIntl(notice({ en: english }, V1));
+
+        await press(user, "Publish version 2");
+        const dialog = await screen.findByRole("dialog", { name: "Publish version 2?" });
+        const publishConfirm = within(dialog).getByRole("button", { name: "Publish version 2" });
+        expect(publishConfirm).toBeEnabled();
+
+        await user.click(publishConfirm);
+        expect(publishNoticeAction).not.toHaveBeenCalled();
+        const summary = within(dialog).getByLabelText("What changed");
+        expect(summary).toHaveAttribute("aria-invalid", "true");
+        expect(summary).toHaveFocus();
+        expect(within(dialog).getByRole("alert")).toHaveTextContent("Say what changed before publishing.");
     });
 });

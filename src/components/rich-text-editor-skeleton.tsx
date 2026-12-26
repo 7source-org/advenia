@@ -14,7 +14,7 @@ const AS_IN_EDITOR = '[font-feature-settings:"liga"_0] [font-variant-ligatures:n
 const BUTTONS = 7;
 
 /** The rich text editor while its code arrives (`OnDemand`): the text can be read already, and nothing moves when it can be edited. */
-export function RichTextEditorSkeleton({ html }: { html: string }) {
+export function RichTextEditorSkeleton({ html, lang }: { html: string; lang?: string }) {
     const t = useTranslations("Common");
     return (
         <div className={EDITOR_BOX}>
@@ -27,7 +27,7 @@ export function RichTextEditorSkeleton({ html }: { html: string }) {
                 ))}
             </div>
             {/* Safe: a kept text, sanitised against the notice's allowlist on every save */}
-            <div className={cn(EDITOR_TEXT, AS_IN_EDITOR)} dangerouslySetInnerHTML={{ __html: html }} />
+            <div lang={lang} className={cn(EDITOR_TEXT, AS_IN_EDITOR)} dangerouslySetInnerHTML={{ __html: html }} />
         </div>
     );
 }
