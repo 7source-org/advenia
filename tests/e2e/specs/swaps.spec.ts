@@ -1394,8 +1394,8 @@ test("entry points on Church Home and published Schedules, colleague Propose swa
 
         // 6. Published Schedule 3 (Alice's own free Assignment): Alice sees direct "Swap" and "Handover" links
         await alicePage.goto(`/${f.church.slug}/schedules/${f.s3.service.id}/${f.sound.id}`);
-        await expect(alicePage.getByRole("link", { name: "Swap", exact: true })).toBeVisible();
-        await expect(alicePage.getByRole("link", { name: "Handover", exact: true })).toBeVisible();
+        await expect(alicePage.getByRole("link", { name: "Swap Alice Swap", exact: true })).toBeVisible();
+        await expect(alicePage.getByRole("link", { name: "Handover Alice Swap", exact: true })).toBeVisible();
 
         // 7. API parity for `pendingSwap` on my-assignments and Schedule
         const aliceMyApi = await (await f.alice.context.request.get(`${f.base}/schedules/my-assignments`)).json();

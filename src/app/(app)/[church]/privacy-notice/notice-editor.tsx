@@ -215,12 +215,20 @@ export function NoticeEditor({
                 <Tabs value={language} onValueChange={(value) => setLanguage(value as Locale)} className="gap-4">
                     <TabsList aria-label={t("languages")}>
                         {languages.map((locale) => (
-                            <TabsTrigger key={locale} value={locale} lang={locale}>
-                                {locale === defaultLanguage
-                                    ? t("defaultLanguageTab", { language: localeNames[locale] })
-                                    : texts[locale]
-                                      ? localeNames[locale]
-                                      : t("emptyLanguageTab", { language: localeNames[locale] })}
+                            <TabsTrigger key={locale} value={locale}>
+                                {locale === defaultLanguage ? (
+                                    t.rich("defaultLanguageTab", {
+                                        language: localeNames[locale],
+                                        name: (chunks) => <span lang={locale}>{chunks}</span>,
+                                    })
+                                ) : texts[locale] ? (
+                                    <span lang={locale}>{localeNames[locale]}</span>
+                                ) : (
+                                    t.rich("emptyLanguageTab", {
+                                        language: localeNames[locale],
+                                        name: (chunks) => <span lang={locale}>{chunks}</span>,
+                                    })
+                                )}
                             </TabsTrigger>
                         ))}
                     </TabsList>

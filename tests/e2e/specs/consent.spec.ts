@@ -369,7 +369,7 @@ test("A private link's page: choices before the notices, what the Church changed
     await expect(page).toHaveURL(path);
     await page.getByRole("link", { name: "See my data", exact: true }).click();
     await expect(page.getByText(/^This link is no longer valid\. Use the link in the latest message/)).toBeVisible();
-    await expect(page.getByRole("link")).toHaveCount(0);
+    await expect(page.getByRole("main").getByRole("link")).toHaveCount(0);
     await visitor.close();
     await administrator.context.close();
 });

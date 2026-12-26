@@ -208,13 +208,16 @@ describe("Language semantics and publish reasons (PE-19, PE-21, PE-22)", () => {
         const enTab = screen.getByRole("tab", { name: /English/ });
         const enPanel = screen.getByRole("tabpanel");
         expect(enTab).toHaveAttribute("aria-controls", enPanel.id);
+        expect(enTab).not.toHaveAttribute("lang");
+        expect(within(enTab).getByText("English")).toHaveAttribute("lang", "en");
 
         const enEditor = await screen.findByRole("textbox", { name: "Draft (English)" });
         expect(enEditor).toHaveAttribute("lang", "en");
         expect(enPanel).toContainElement(enEditor);
 
         const ptTab = screen.getByRole("tab", { name: "Português (Brasil)" });
-        expect(ptTab).toHaveAttribute("lang", "pt-BR");
+        expect(ptTab).not.toHaveAttribute("lang");
+        expect(within(ptTab).getByText("Português (Brasil)")).toHaveAttribute("lang", "pt-BR");
         await user.click(ptTab);
 
         const ptPanel = screen.getByRole("tabpanel");

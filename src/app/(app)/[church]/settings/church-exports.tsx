@@ -52,16 +52,35 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
     const tCodes = useTranslations("Errors.codes");
     const [page, setPage] = useState(initial.pagination.page);
     const [stale, setStale] = useState(false);
+    const [lastShown, setLastShown] = useState<Paginated<ExportRow>>(initial);
     const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-    useEffect(() => () => clearTimeout(timer.current), []);
+    const pendingPage = useRef<{ page: number; resolve: () => void } | null>(null);
+    useEffect(
+        () => () => {
+            clearTimeout(timer.current);
+            pendingPage.current?.resolve();
+            pendingPage.current = null;
+        },
+        [],
+    );
 
     const path = `/api/v1/churches/${churchId}/exports?page=${page}`;
     const { data, error, isLoading, refresh } = usePrivateRead<Paginated<ExportRow>>({ churchId }, path, {
         enabled: page !== initial.pagination.page || stale,
     });
 
-    const shown: Paginated<ExportRow> =
-        data ?? (page === initial.pagination.page ? initial : { data: [], pagination: { ...initial.pagination, page } });
+    const current = data ?? (page === initial.pagination.page && !stale ? initial : undefined);
+    if (current && current !== lastShown) setLastShown(current);
+    const shown = current ?? lastShown;
+
+    useEffect(() => {
+        const pending = pendingPage.current;
+        if (!pending || pending.page !== page || isLoading) return;
+        if (current !== undefined || error !== undefined) {
+            pendingPage.current = null;
+            pending.resolve();
+        }
+    }, [page, isLoading, current, error]);
 
     function reload() {
         if (stale || page !== initial.pagination.page) void refresh();
@@ -98,8 +117,13 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
                             columns={columns}
                             data={shown.data}
                             pagination={shown.pagination}
-                            onPageChange={async (next) => {
-                                setPage(next);
+                            onPageChange={(next) => {
+                                if (next === page) return Promise.resolve();
+                                return new Promise<void>((resolve) => {
+                                    pendingPage.current?.resolve();
+                                    pendingPage.current = { page: next, resolve };
+                                    setPage(next);
+                                });
                             }}
                             emptyMessage={t("empty")}
                         />

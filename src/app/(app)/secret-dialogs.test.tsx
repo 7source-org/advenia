@@ -123,7 +123,8 @@ describe("one-time secret dialogs (SE-03)", () => {
         const blob = createObjectURL.mock.calls[0]![0] as Blob;
         expect(await blob.text()).toContain("code-1111\ncode-2222\ncode-3333\ncode-4444");
         expect(clicked).toEqual([{ download: "advenia-backup-codes.txt", href: "blob:backup-codes" }]);
-        expect(revokeObjectURL).toHaveBeenCalledWith("blob:backup-codes");
+        expect(revokeObjectURL).not.toHaveBeenCalled();
+        await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:backup-codes"), { timeout: 2000 });
         clickSpy.mockRestore();
     });
 

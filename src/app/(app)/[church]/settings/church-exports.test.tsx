@@ -81,11 +81,10 @@ it("polls a running export and refreshes the list through SWR", async () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/v1/churches/c1/exports?page=1", expect.anything()));
 });
 
-it("reads another page of exports through SWR", async () => {
+it("keeps the previous page visible and stays busy while loading the next page", async () => {
     const fetchMock = vi.mocked(fetch);
-    fetchMock.mockResolvedValueOnce(
-        json({ data: [listed("exp-2", "ready")], pagination: { page: 2, pageSize: 1, total: 2, totalPages: 2 } }),
-    );
+    let resolvePage!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (resolvePage = resolve)));
     const user = userEvent.setup();
     renderWithIntl(
         <PrivateReads userId="u1">
@@ -100,4 +99,20 @@ it("reads another page of exports through SWR", async () => {
 
     await user.click(screen.getByRole("button", { name: "Next" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/v1/churches/c1/exports?page=2", expect.anything()));
+
+    // Previous page row stays visible (no empty-state flash) and the table stays busy
+    expect(screen.getByText("Ada")).toBeInTheDocument();
+    expect(screen.queryByText("No exports yet.")).not.toBeInTheDocument();
+    const busyRegion = screen.getByRole("table").closest("[aria-busy]");
+    expect(busyRegion).toHaveAttribute("aria-busy", "true");
+
+    resolvePage(
+        json({
+            data: [{ ...listed("exp-2", "ready"), requestedBy: { id: "u2", name: "Grace", email: "grace@example.org" } }],
+            pagination: { page: 2, pageSize: 1, total: 2, totalPages: 2 },
+        }),
+    );
+
+    expect(await screen.findByText("Grace")).toBeInTheDocument();
+    await waitFor(() => expect(busyRegion).not.toHaveAttribute("aria-busy"));
 });

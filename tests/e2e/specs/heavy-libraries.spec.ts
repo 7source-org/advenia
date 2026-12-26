@@ -106,8 +106,8 @@ test("a Privacy notice opened from a link shows its phone formatted", async ({ r
     await expect(phone).toBeVisible();
     await page.getByRole("button", { name: "Consent", exact: true }).click();
     await page.getByRole("link", { name: "Manage consent" }).click();
-    // The notice consented to and the current one
-    await expect(phone).toHaveCount(2);
+    // Same version consented to and current: shown once
+    await expect(phone).toHaveCount(1);
     await visitor.close();
     await administrator.context.close();
 });

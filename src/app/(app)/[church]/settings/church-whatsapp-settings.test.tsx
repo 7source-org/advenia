@@ -8,7 +8,8 @@ import { renderWithIntl } from "@test/helpers/render";
 import { ChurchWhatsAppSettings } from "./church-whatsapp-settings";
 import { beginEvolutionPairing, saveChurchWhatsAppSettings } from "./whatsapp-actions";
 
-vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn() }) }));
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn(), refresh }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("./whatsapp-actions", () => ({
     beginEvolutionPairing: vi.fn(),
@@ -161,4 +162,50 @@ it("has an enabled Save button in a form, saves on Enter, and confirms without s
     await choose(user, "Meta Cloud API");
     fireEvent.submit(button.closest("form")!);
     await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith("c1", { provider: "meta" }, opened));
+});
+
+it("offers to load the current version on a 412 conflict and asks before discarding", async () => {
+    save.mockResolvedValue({ ok: false, code: "STALE_RESOURCE", error: "Changed by someone else" });
+    const user = userEvent.setup();
+    const updated = { ...off, provider: "meta", status: "connected", updatedAt: afterGeneral } satisfies Settings;
+    const { rerender } = renderWithIntl(card(off, true));
+    refresh.mockImplementation(() => rerender(card(updated, true)));
+
+    await choose(user, "EvolutionAPI");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("What you wrote is still here");
+    expect(screen.getByLabelText("Provider")).toHaveTextContent("EvolutionAPI");
+
+    await user.click(screen.getByRole("button", { name: "Load the current version" }));
+    await user.click(await screen.findByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Provider")).toHaveTextContent("EvolutionAPI");
+
+    await user.click(screen.getByRole("button", { name: "Load the current version" }));
+    await user.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveTextContent("Meta Cloud API"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+});
+
+it("keeps the pairing button focusable and marks it busy while pairing is pending", async () => {
+    vi.mocked(fetch).mockResolvedValue(json(waiting));
+    let resolvePair!: (result: Awaited<ReturnType<typeof beginEvolutionPairing>>) => void;
+    pair.mockImplementationOnce(() => new Promise((resolve) => (resolvePair = resolve)));
+    const user = userEvent.setup();
+    renderWithIntl(card(waiting, true));
+
+    const connect = screen.getByRole("button", { name: "Connect WhatsApp" });
+    await user.click(connect);
+
+    expect(connect).toHaveAttribute("aria-busy", "true");
+    expect(connect).toHaveAttribute("aria-disabled", "true");
+    expect(connect).not.toBeDisabled();
+
+    // Second click while pending is ignored
+    await user.click(connect);
+    expect(pair).toHaveBeenCalledTimes(1);
+
+    resolvePair({ ok: true, data: { ...waiting, qr, updatedAt: afterWhatsApp } });
+    expect(await screen.findByRole("img", { name: /QR code/ })).toBeInTheDocument();
 });

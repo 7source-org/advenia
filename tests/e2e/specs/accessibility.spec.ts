@@ -212,7 +212,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             await expect(page.getByRole("dialog", { name: "Resolve time for Early worship" })).toBeVisible();
             await expectAccessible(page, { label: "resolve Service time" });
             await page.keyboard.press("Escape");
-            await page.getByRole("button", { name: "Edit", exact: true }).click();
+            await page.getByRole("button", { name: "Edit Early worship", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Edit Early worship" })).toBeVisible();
             await expectAccessible(page, { label: "edit Service" });
             await page.keyboard.press("Escape");
@@ -246,11 +246,11 @@ for (const colorScheme of ["light", "dark"] as const) {
             const { id: seriesId } = await createdSeries.json();
             await page.reload();
             const seriesRegion = page.getByRole("region", { name: "Weekly Service series" });
-            await seriesRegion.getByRole("button", { name: "Edit", exact: true }).click();
+            await seriesRegion.getByRole("button", { name: "Edit Weekly worship", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Edit Weekly worship" })).toBeVisible();
             await expectAccessible(page, { label: "edit Service series" });
             await page.keyboard.press("Escape");
-            await seriesRegion.getByRole("button", { name: "Pause", exact: true }).click();
+            await seriesRegion.getByRole("button", { name: "Pause Weekly worship", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Pause Weekly worship" })).toBeVisible();
             await expectAccessible(page, { label: "pause Service series" });
             await page.keyboard.press("Escape");
@@ -263,7 +263,7 @@ for (const colorScheme of ["light", "dark"] as const) {
             ).toBe(200);
             await page.reload();
             await expectAccessible(page, { label: "paused Service series" });
-            await seriesRegion.getByRole("button", { name: "Resume", exact: true }).click();
+            await seriesRegion.getByRole("button", { name: "Resume Weekly worship", exact: true }).click();
             await expect(page.getByRole("dialog", { name: "Resume Weekly worship" })).toBeVisible();
             await expectAccessible(page, { label: "resume Service series" });
             await page.keyboard.press("Escape");

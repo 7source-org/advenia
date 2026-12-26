@@ -93,6 +93,28 @@ it("frames the photo with four direction buttons that work by click and keyboard
     expect(positionOf(img)).toEqual([0, 0]);
 });
 
+it("moves in the same direction with keyboard arrows on the frame as with the direction buttons", async () => {
+    const { frame, img } = await openCropper();
+    const user = userEvent.setup();
+
+    // Zoom in so vertical movement is also possible (height > 224)
+    frame.focus();
+    await user.keyboard("+++++");
+    const [startX, startY] = positionOf(img);
+
+    await user.keyboard("{ArrowRight}");
+    expect(positionOf(img)).toEqual([startX + 10, startY]);
+
+    await user.keyboard("{ArrowLeft}");
+    expect(positionOf(img)).toEqual([startX, startY]);
+
+    await user.keyboard("{ArrowDown}");
+    expect(positionOf(img)).toEqual([startX, startY + 10]);
+
+    await user.keyboard("{ArrowUp}");
+    expect(positionOf(img)).toEqual([startX, startY]);
+});
+
 it("drags without re-rendering on each pointer move and saves the exact frame shown", async () => {
     let renders = 0;
     const { frame, img, onChange } = await openCropper(() => {

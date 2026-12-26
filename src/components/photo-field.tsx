@@ -197,10 +197,10 @@ export function PhotoField({ id, name, current, hint, value, onChange, onSave, o
 
     function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
         const moves: Record<string, [number, number]> = {
-            ArrowLeft: [STEP, 0],
-            ArrowRight: [-STEP, 0],
-            ArrowUp: [0, STEP],
-            ArrowDown: [0, -STEP],
+            ArrowLeft: [-STEP, 0],
+            ArrowRight: [STEP, 0],
+            ArrowUp: [0, -STEP],
+            ArrowDown: [0, STEP],
         };
         const delta = moves[event.key];
         if (delta) move(...delta);

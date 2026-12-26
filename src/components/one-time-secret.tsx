@@ -41,7 +41,7 @@ export function OneTimeSecret({ title, description, label, doneLabel, downloadFi
         link.href = url;
         link.download = downloadFilename;
         link.click();
-        URL.revokeObjectURL(url);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
     return (

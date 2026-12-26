@@ -89,10 +89,10 @@ test("an edit dialog opened before someone else's change is refused, even when t
             const service = await create("services", { ...hours, name: "Vigil", localDate: "2028-03-01" });
             await page.goto(`/${church.slug}/services?month=2028-03`);
             const agenda = page.getByRole("region", { name: "Services this month" });
-            await agenda.getByRole("button", { name: "Edit", exact: true }).click();
+            await agenda.getByRole("button", { name: "Edit Vigil", exact: true }).click();
             const dialog = page.getByRole("dialog", { name: "Edit Vigil" });
             await dialog.getByLabel("End time").fill("21:00");
-            const shown = page.getByText("Watch night", { exact: true });
+            const shown = page.getByRole("heading", { name: "Watch night", includeHidden: true });
             await refuseUnder(dialog, () => rename(service, { name: "Watch night" }), shown, "Save changes");
             expect(await nameOf(service)).toBe("Watch night");
         });
@@ -104,7 +104,7 @@ test("an edit dialog opened before someone else's change is refused, even when t
             const path = `/${church.slug}/services?month=2028-04`;
             await page.goto(path);
             const section = page.getByRole("region", { name: "Weekly Service series" });
-            await section.getByRole("button", { name: "Edit", exact: true }).click();
+            await section.getByRole("button", { name: "Edit Study", exact: true }).click();
             const edit = page.getByRole("dialog", { name: "Edit Study" });
             await edit.getByLabel("End time").fill("12:00");
             const renamed = page.getByRole("heading", { name: "Bible study", includeHidden: true }).first();
@@ -113,7 +113,7 @@ test("an edit dialog opened before someone else's change is refused, even when t
             expect(await nameOf(series)).toBe("Bible study");
 
             await page.goto(path);
-            await section.getByRole("button", { name: "Pause", exact: true }).click();
+            await section.getByRole("button", { name: "Pause Bible study", exact: true }).click();
             const pause = page.getByRole("dialog", { name: "Pause Bible study" });
             await pause.getByLabel("Pause date").fill("2028-05-01");
             const again = page.getByRole("heading", { name: "Family study", includeHidden: true }).first();

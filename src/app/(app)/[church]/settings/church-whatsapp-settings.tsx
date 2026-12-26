@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { type ComponentProps, type FormEvent, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -9,7 +10,6 @@ import { ActionFailure } from "@/components/action-failure";
 import { useActiveTab } from "@/components/address-tabs";
 import { PendingButton } from "@/components/pending-button";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -40,9 +40,13 @@ export function ChurchWhatsAppSettings({
     const tErrors = useTranslations("Errors");
     const tCodes = useTranslations("Errors.codes");
     const call = useServerAction();
+    const router = useRouter();
     const cache = usePrivateCache({ churchId });
     const [saving, startSave] = useTransition();
     const [pairingRequest, startPair] = useTransition();
+    const [loadingCurrent, startLoadingCurrent] = useTransition();
+    const [loads, setLoads] = useState(0);
+    const [seenLoads, setSeenLoads] = useState(0);
     const [settings, setSettings] = useState(initial);
     const [selection, setSelection] = useState(initial.provider);
     const [actionFailure, setActionFailure] = useState<Failure | null>(null);
@@ -58,7 +62,16 @@ export function ChurchWhatsAppSettings({
     if (visible && !visited) setVisited(true);
 
     const dirty = selection !== settings.provider;
-    const { question } = useUnsavedChanges(dirty, { staysOnPage: true });
+    const { ask, question } = useUnsavedChanges(dirty, { staysOnPage: true });
+
+    if (loads !== seenLoads) {
+        setSeenLoads(loads);
+        setSettings(initial);
+        setSelection(initial.provider);
+        setPairing(!!initial.qr);
+        setNeedsInitialRead(initial.provider === "evolution");
+        setActionFailure(null);
+    }
 
     // Every card of the page shares the Church's version: once the page brings a newer one, this card sends that one, and
     // a pairing in progress stays. With another provider, chosen elsewhere, an untouched card shows it; an edited one keeps
@@ -147,6 +160,14 @@ export function ChurchWhatsAppSettings({
         });
     }
 
+    function loadCurrent() {
+        startLoadingCurrent(() => {
+            // eslint-disable-next-line advenia/refresh-with-reason -- reloading the record after a version conflict
+            router.refresh();
+            setLoads((count) => count + 1);
+        });
+    }
+
     const failure = actionFailure ?? (visible ? readFailure : null);
 
     return (
@@ -179,7 +200,7 @@ export function ChurchWhatsAppSettings({
                                 </SelectContent>
                             </Select>
                         </Field>
-                        <ActionFailure failure={failure ?? undefined} />
+                        <ActionFailure failure={failure ?? undefined} current={{ load: () => ask(loadCurrent), loading: loadingCurrent }} />
                         <div className="flex flex-wrap items-center gap-3">
                             <PendingButton type="submit" pending={saving} pendingLabel={common("saving")}>
                                 {t("save")}
@@ -188,9 +209,9 @@ export function ChurchWhatsAppSettings({
                                 <Badge variant={settings.status === "connected" ? "default" : "outline"}>{t(settings.status)}</Badge>
                             </span>
                             {canPair && settings.status !== "connected" && (
-                                <Button type="button" variant="outline" disabled={saving || pairingRequest} onClick={pair}>
+                                <PendingButton type="button" variant="outline" pending={pairingRequest} disabled={saving} onClick={pair}>
                                     {t(settings.qr ? "refreshQr" : settings.connectionProblem ? "reconnect" : "connect")}
-                                </Button>
+                                </PendingButton>
                             )}
                         </div>
                         {settings.connectionProblem && (
