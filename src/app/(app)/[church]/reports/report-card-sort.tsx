@@ -41,7 +41,9 @@ export function ReportCardSort({ sort, options }: { sort: string; options: SortO
             </span>
             <DropdownMenu>
                 <DropdownMenuTrigger
-                    render={<Button type="button" variant="outline" className="flex-1 justify-between" aria-labelledby={`${id} ${id}-value`} />}>
+                    render={
+                        <Button type="button" variant="outline" className="flex-1 justify-between" aria-labelledby={`${id} ${id}-value`} />
+                    }>
                     <span id={`${id}-value`} className="truncate">
                         {current.label}
                     </span>

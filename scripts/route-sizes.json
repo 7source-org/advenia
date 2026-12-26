@@ -18,8 +18,7 @@
             "reason": "Cards that keep what is typed while another of the same record is saved (usePageForm). About 4 KB of the growth came with earlier changes"
         },
         "/[church]/assistant/usage": {
-            "size": 297158,
-            "reason": "OnDemand error handling on /api-docs, AccessCard/LinkUnavailable on /consent-management/[token]/data, and ReportDownload on usage reports"
+            "size": 296847
         },
         "/[church]/audit-log": {
             "size": 303394,
@@ -67,8 +66,8 @@
             "size": 298115
         },
         "/[church]/reports/swaps": {
-            "size": 349538,
-            "reason": "SWR 2.5.1 (6.4 KB): the shell counts with it what awaits the person, and the chat, exports, imports, WhatsApp settings and Home move their reads to it"
+            "size": 354754,
+            "reason": "Report filters validation, busy region, Suspense skeleton, phone card sort, and retry button"
         },
         "/[church]/schedules": {
             "size": 312027
@@ -119,8 +118,7 @@
             "reason": "5.4 KB since the last record: incremental changes, mostly forms and tabs that keep what is typed. The last change crossed the limit with 0.3 KB"
         },
         "/churches/ai/usage": {
-            "size": 296584,
-            "reason": "Shell keyboard guard, nav semantics, and accumulated shared updates"
+            "size": 295891
         },
         "/churches/whatsapp-settings": {
             "size": 371540
