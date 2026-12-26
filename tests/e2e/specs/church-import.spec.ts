@@ -294,7 +294,7 @@ test("activating an imported Church invites its administrators, who bring everyo
     await edit.getByLabel("E-mail").fill("corrected@example.com");
     await expect(edit.getByRole("alert")).toHaveCount(0);
     await edit.getByLabel("E-mail").fill("");
-    await expect(edit.getByRole("alert")).toContainText("loses the invitation that hasn't been sent yet");
+    await expect(edit.getByRole("alert")).toContainText("loses the invitation that hasn’t been sent yet");
     await own.goto(`/${church.slug}/people`);
 
     await everyone.getByRole("button", { name: "Invite everyone who had a login" }).click();
@@ -311,7 +311,10 @@ test("activating an imported Church invites its administrators, who bring everyo
     // The request made at the source opens nothing here; the one resent does
     await own.goto(`/${church.slug}/settings`);
     const require = own.getByRole("checkbox", { name: "Require consent", exact: true });
-    if (await require.isChecked()) await require.click();
+    if (await require.isChecked()) {
+        await require.click();
+        await own.getByRole("button", { name: "Save consent setting" }).click();
+    }
     // Who was asked before waits for a link that works, whether or not the Church still requires Consent
     await expect(own.getByRole("button", { name: "Send to all pending" })).toHaveCount(0);
     await own.getByRole("button", { name: "Resend pending requests" }).click();

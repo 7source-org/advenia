@@ -21,14 +21,13 @@ export function RetentionSetting({
     churchId,
     version,
     initial,
-    canEdit,
 }: {
     churchId: string;
     version: string;
     initial: Church["retentionMonths"];
-    canEdit: boolean;
 }) {
     const t = useTranslations("Privacy");
+    const common = useTranslations("Common");
     const call = useServerAction();
     const format = useFormatter();
     const form = useForm<FormValues>({ defaultValues: { months: initial } });
@@ -41,6 +40,10 @@ export function RetentionSetting({
     const pending = form.formState.isSubmitting;
 
     async function submit({ months }: FormValues) {
+        if (!form.formState.isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         if (shortening && !preview) {
             const result = await call(previewRetentionAction, churchId, months);
             if (!result.ok) return applyRefusal(form, result);
@@ -69,7 +72,6 @@ export function RetentionSetting({
                         <Select
                             items={items}
                             value={field.value === null ? "never" : String(field.value)}
-                            disabled={!canEdit}
                             onValueChange={(next) => {
                                 if (next !== null) field.onChange(retentionMonthsSchema.parse(next === "never" ? null : Number(next)));
                             }}>
@@ -100,11 +102,9 @@ export function RetentionSetting({
                 </p>
             )}
             <ActionFailure failure={failureOf(form)} current={page.current} />
-            {canEdit && (
-                <PendingButton type="submit" variant="outline" pending={pending} disabled={value === initial}>
-                    {shortening && !preview ? t("retentionPreview") : t("retentionSave")}
-                </PendingButton>
-            )}
+            <PendingButton type="submit" variant="outline" pending={pending} pendingLabel={common("saving")}>
+                {shortening && !preview ? t("retentionPreview") : t("retentionSave")}
+            </PendingButton>
             {page.question}
         </form>
     );

@@ -29,6 +29,8 @@ export type ContactFormProps = {
     onSaved?: () => void;
     /** Rendered beside the submit button, given the form's state: Cancel in a dialog, which is told of it there */
     secondaryAction?: (state: { dirty: boolean; saving: boolean }) => React.ReactNode;
+    /** True when `initial` is a suggestion not yet saved on the server (setup dialog) */
+    prefilled?: boolean;
 };
 
 const valuesOf = (contact: DataProtectionContact | null, country: string): DataProtectionContactInput => ({
@@ -38,8 +40,18 @@ const valuesOf = (contact: DataProtectionContact | null, country: string): DataP
 });
 
 /** The Data protection contact's form: a name (a person or a role), an e-mail and an optional phone. */
-export function DataProtectionContactForm({ churchId, country, version, initial, idPrefix, onSaved, secondaryAction }: ContactFormProps) {
+export function DataProtectionContactForm({
+    churchId,
+    country,
+    version,
+    initial,
+    idPrefix,
+    onSaved,
+    secondaryAction,
+    prefilled = false,
+}: ContactFormProps) {
     const t = useTranslations("Privacy");
+    const common = useTranslations("Common");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
     const schema = useMemo(() => dataProtectionContactInputSchema(tValidation), [tValidation]);
@@ -50,6 +62,10 @@ export function DataProtectionContactForm({ churchId, country, version, initial,
     const page = usePageForm(form, { id: churchId, values: valuesOf(initial, country), version }, { focus: "name" });
 
     async function onSubmit(values: DataProtectionContactInput) {
+        if (!prefilled && initial !== null && !form.formState.isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         const result = await page.save(
             (version) => call(updateDataProtectionContactAction, churchId, values, version),
             ({ contact, version }) => ({ values: valuesOf(contact, country), version }),

@@ -203,10 +203,12 @@ test("Instance setup, pairing, published WhatsApp delivery, suspension and off w
             await enabled.setChecked(true);
             await adminPage.getByLabel("Days before the Service", { exact: true }).fill(days);
             await adminPage.getByRole("button", { name: "Save deadline" }).click();
-            // Disabled once the page brings the saved value, and with it the Church's new version
-            await expect(adminPage.getByRole("button", { name: "Save deadline" })).toBeDisabled();
-            const saved = await administrator.context.request.get(`/api/v1/churches/${church.id}`);
-            expect((await saved.json()).confirmationDeadlineDays).toBe(Number(days));
+            await expect
+                .poll(
+                    async () =>
+                        (await (await administrator.context.request.get(`/api/v1/churches/${church.id}`)).json()).confirmationDeadlineDays,
+                )
+                .toBe(Number(days));
             await adminPage.getByRole("tab", { name: "WhatsApp" }).click();
         };
 

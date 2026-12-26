@@ -65,8 +65,9 @@ export async function updateDataProtectionContactAction(churchId: string, input:
 export async function updateRequireConsentAction(churchId: string, requireConsent: boolean, version: string) {
     return runAction(async () => {
         const input = updateChurchSchema(await getTranslations("Validation")).parse({ requireConsent });
-        await updateChurch(await requireActor(), churchId, input, new Date(version));
+        const church = await updateChurch(await requireActor(), churchId, input, new Date(version));
         revalidatePath("/", "layout");
+        return { requireConsent: church.requireConsent, version: versionOf(church) };
     });
 }
 

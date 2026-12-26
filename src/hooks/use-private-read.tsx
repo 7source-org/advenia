@@ -54,6 +54,8 @@ export type ReadOptions = {
     paused?: boolean;
     /** Milliseconds between one answer and the next read, while the tab is visible. Read once by default. */
     every?: number;
+    /** Whether returning to the browser tab reads again. True by default; false when each read spends an external budget. */
+    onFocus?: boolean;
 };
 
 export function useOwner(scope: ReadScope) {
@@ -62,8 +64,8 @@ export function useOwner(scope: ReadScope) {
     return "churchId" in scope ? `church:${scope.churchId}` : `link:${scope.linkId}`;
 }
 
-export function configFor(every: number, paused: boolean): SWRConfiguration {
-    const options: SWRConfiguration = { refreshInterval: every, isPaused: () => paused };
+export function configFor(every: number, paused: boolean, onFocus = true): SWRConfiguration {
+    const options: SWRConfiguration = { refreshInterval: every, isPaused: () => paused, revalidateOnFocus: onFocus };
     // SWR stops the poll at an error, and its own retries grow up to half an hour apart: a poll keeps its pace
     if (every) options.onErrorRetry = (_error, _key, _config, retry, attempt) => void setTimeout(() => void retry(attempt), every);
     return options;
@@ -89,14 +91,18 @@ export function useResume(id: string, paused: boolean, refresh: () => Promise<un
  * - `401`, `403` and `404` (`denied`) hide the data at once and stop the poll until the person comes back to the tab.
  * - `refresh` reads again now. `forget` drops what was read too, when something here knows better.
  */
-export function usePrivateRead<T>(scope: ReadScope, path: string, { enabled = true, paused = false, every = 0 }: ReadOptions = {}) {
+export function usePrivateRead<T>(
+    scope: ReadScope,
+    path: string,
+    { enabled = true, paused = false, every = 0, onFocus = true }: ReadOptions = {},
+) {
     const owner = useOwner(scope);
     const [stopped, setStopped] = useState(false);
     const {
         data: answer,
         error,
         isLoading,
-    } = useSWR<Answer, Error, Key | null>(enabled ? [owner, path] : null, read, configFor(stopped || paused ? 0 : every, paused));
+    } = useSWR<Answer, Error, Key | null>(enabled ? [owner, path] : null, read, configFor(stopped || paused ? 0 : every, paused, onFocus));
     const denied = answer && "denied" in answer ? answer.denied : undefined;
     if (stopped !== !!denied) setStopped(!!denied);
 

@@ -5,7 +5,7 @@ import { DownloadIcon, TriangleAlertIcon } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { applyRefusal, failureOf } from "@/lib/form-refusal";
 import { ActionFailure, toastFailure } from "@/components/action-failure";
@@ -21,14 +21,20 @@ import {
     type ExportPasswordForm,
     exportPasswordFormSchema,
 } from "@/features/church-transfer/schemas";
+import { usePrivateCache, usePrivateRead } from "@/hooks/use-private-read";
 import { useServerAction } from "@/hooks/use-server-action";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { cn } from "@/lib/utils";
-import { readChurchExportAction, requestChurchExportAction } from "./export-actions";
+import { requestChurchExportAction } from "./export-actions";
 
 const STEPS = ["read", "password", "follow"] as const;
 type Step = (typeof STEPS)[number];
 const POLL_MS = 3000;
+
+type ExportState = Omit<ChurchExport, "createdAt" | "expiresAt"> & {
+    createdAt: Date | string;
+    expiresAt: Date | string | null;
+};
 
 /** For a plain link: the browser streams the file to disk, however large, and the API audits it. */
 export const churchExportFileUrl = (churchId: string, exportId: string) => `/api/v1/churches/${churchId}/exports/${exportId}/file`;
@@ -38,8 +44,10 @@ type ChurchExportWizardProps = {
     contents: ChurchExportContents;
     /** The export the URL names, when someone comes back to it (a reload, the Notification, the e-mail) */
     initial: ChurchExport | null;
-    /** An export was requested, changed its state or is being downloaded: the list of exports is out of date */
+    /** An export was requested or changed its state: the list of exports is out of date */
     onActivity: () => void;
+    /** A download just started: the audit log updates shortly after */
+    onDownload?: () => void;
 };
 
 /** The settings' address with the export being followed, so that a reload or a shared link comes back to it. */
@@ -52,11 +60,11 @@ function addressFollowing(exportId: string | null) {
 }
 
 /** Exports the Church in three steps: read what goes and acknowledge it, choose the password, follow and download. */
-export function ChurchExportWizard({ churchId, contents, initial, onActivity }: ChurchExportWizardProps) {
+export function ChurchExportWizard({ churchId, contents, initial, onActivity, onDownload }: ChurchExportWizardProps) {
     const t = useTranslations("ChurchExport");
     const [step, setStep] = useState<Step>(initial ? "follow" : "read");
     const [acknowledged, setAcknowledged] = useState(false);
-    const [current, setCurrent] = useState(initial);
+    const [current, setCurrent] = useState<ExportState | null>(initial);
     const content = useRef<HTMLDivElement>(null);
     const router = useRouter();
     const address = useSearchParams().get("export");
@@ -77,14 +85,14 @@ export function ChurchExportWizard({ churchId, contents, initial, onActivity }: 
         requestAnimationFrame(() => content.current?.focus());
     }
 
-    function follow(next: ChurchExport) {
+    function follow(next: ExportState) {
         setCurrent(next);
         router.replace(addressFollowing(next.id), { scroll: false });
         go("follow");
         onActivity();
     }
 
-    function update(next: ChurchExport) {
+    function update(next: ExportState) {
         setCurrent(next);
         if (next.status !== current?.status) onActivity();
     }
@@ -119,7 +127,7 @@ export function ChurchExportWizard({ churchId, contents, initial, onActivity }: 
                             churchId={churchId}
                             current={current}
                             onChange={update}
-                            onDownload={onActivity}
+                            onDownload={onDownload ?? onActivity}
                             onStartOver={startOver}
                         />
                     )}
@@ -201,12 +209,13 @@ function ReadStep({ contents, acknowledged, onAcknowledge, onContinue }: ReadSte
     );
 }
 
-type PasswordStepProps = { churchId: string; onBack: () => void; onRequested: (requested: ChurchExport) => void };
+type PasswordStepProps = { churchId: string; onBack: () => void; onRequested: (requested: ExportState) => void };
 
 function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
     const t = useTranslations("ChurchExport");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
+    const cache = usePrivateCache({ churchId });
     const schema = useMemo(() => exportPasswordFormSchema(tValidation), [tValidation]);
     const form = useForm<ExportPasswordForm>({ resolver: zodResolver(schema), defaultValues: { password: "", confirmPassword: "" } });
     const { isSubmitting, isDirty } = form.formState;
@@ -220,8 +229,12 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
         if (result.code !== "CHURCH_EXPORT_IN_PROGRESS" || !exportId) return applyRefusal(form, result);
         // Someone else's request came first: follow that one
         toastFailure(result);
-        const running = await call(readChurchExportAction, churchId, exportId);
-        if (running.ok) onRequested(running.data);
+        try {
+            const running = await cache.read<ExportState>(`/api/v1/churches/${churchId}/exports/${exportId}`);
+            onRequested(running);
+        } catch {
+            // The toast already explained that another export is running
+        }
     }
 
     return (
@@ -255,8 +268,8 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
 
 type FollowStepProps = {
     churchId: string;
-    current: ChurchExport;
-    onChange: (current: ChurchExport) => void;
+    current: ExportState;
+    onChange: (current: ExportState) => void;
     onDownload: () => void;
     onStartOver: () => void;
 };
@@ -264,38 +277,29 @@ type FollowStepProps = {
 function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: FollowStepProps) {
     const t = useTranslations("ChurchExport");
     const tErrors = useTranslations("Errors.codes");
-    const call = useServerAction();
     const format = useFormatter();
-    const [checkFailed, setCheckFailed] = useState(false);
     const { id, status } = current;
     const inProgress = status === "queued" || status === "generating";
 
-    const check = useEffectEvent(async () => {
-        const result = await call(readChurchExportAction, churchId, id);
-        setCheckFailed(!result.ok);
-        if (result.ok) onChange(result.data);
+    const { data: polled, error } = usePrivateRead<ExportState>({ churchId }, `/api/v1/churches/${churchId}/exports/${id}`, {
+        enabled: inProgress,
+        every: POLL_MS,
     });
+
+    const lastSeen = useRef<ExportState | undefined>(undefined);
     useEffect(() => {
-        if (!inProgress) return;
-        let timeout: ReturnType<typeof setTimeout>;
-        let left = false;
-        const next = () => {
-            timeout = setTimeout(async () => {
-                await check();
-                if (!left) next();
-            }, POLL_MS);
-        };
-        next();
-        return () => {
-            left = true;
-            clearTimeout(timeout);
-        };
-    }, [inProgress]);
+        if (!polled || polled === lastSeen.current) return;
+        lastSeen.current = polled;
+        onChange(polled);
+    }, [onChange, polled]);
+
+    const shown = polled ?? current;
+    const shownInProgress = shown.status === "queued" || shown.status === "generating";
 
     return (
         <div className="space-y-4">
             <div role="status" className="space-y-1">
-                {inProgress && (
+                {shownInProgress && (
                     <>
                         <p className="flex items-center gap-2 font-medium">
                             <Spinner />
@@ -304,44 +308,44 @@ function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: Fo
                         <p className="text-muted-foreground text-sm">{t("generatingBody")}</p>
                     </>
                 )}
-                {status === "ready" && (
+                {shown.status === "ready" && (
                     <>
                         <p className="font-medium">{t("readyTitle")}</p>
                         <p className="text-muted-foreground text-sm">
-                            {t("readyBody", { until: format.dateTime(current.expiresAt!, "tableTime") })}
+                            {t("readyBody", { until: format.dateTime(new Date(shown.expiresAt!), "tableTime") })}
                         </p>
                     </>
                 )}
-                {status === "failed" && (
+                {shown.status === "failed" && (
                     <>
                         <p className="font-medium">{t("failedTitle")}</p>
-                        <p className="text-muted-foreground text-sm">{tErrors(current.failureCode ?? "CHURCH_EXPORT_FAILED")}</p>
+                        <p className="text-muted-foreground text-sm">{tErrors(shown.failureCode ?? "CHURCH_EXPORT_FAILED")}</p>
                     </>
                 )}
-                {status === "expired" && (
+                {shown.status === "expired" && (
                     <>
                         <p className="font-medium">{t("expiredTitle")}</p>
                         <p className="text-muted-foreground text-sm">{tErrors("CHURCH_EXPORT_EXPIRED")}</p>
                     </>
                 )}
             </div>
-            {inProgress && checkFailed && (
+            {shownInProgress && error && (
                 <p role="alert" className="text-destructive text-sm">
                     {t("checkFailed")}
                 </p>
             )}
-            {status === "ready" && (
+            {shown.status === "ready" && (
                 <>
                     <a href={churchExportFileUrl(churchId, id)} download onClick={onDownload} className={buttonVariants()}>
                         <DownloadIcon aria-hidden />
                         {t("download", {
-                            size: format.number(Math.max(current.size! / 1_000_000, 0.1), { maximumFractionDigits: 1 }),
+                            size: format.number(Math.max(shown.size! / 1_000_000, 0.1), { maximumFractionDigits: 1 }),
                         })}
                     </a>
                     <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("advice")}</p>
                 </>
             )}
-            {!inProgress && (
+            {!shownInProgress && (
                 <div>
                     <Button variant="outline" onClick={onStartOver}>
                         {t("startOver")}

@@ -33,7 +33,7 @@ test("a Church administrator exports the Church in three steps, is told when it 
     const panel = page.getByRole("tabpanel", { name: "Export" });
 
     // Read: nothing goes on before the acknowledgement
-    await expect(panel.getByText("minors' data included")).toBeVisible();
+    await expect(panel.getByText("minors’ data included")).toBeVisible();
     await expect(panel.getByText("The Church’s audit log")).toBeVisible();
     await expect(panel.getByText("Notifications and the Delivery log")).toBeVisible();
     await expect(panel.getByRole("button", { name: "Continue" })).toBeDisabled();

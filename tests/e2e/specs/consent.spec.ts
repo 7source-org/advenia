@@ -97,6 +97,7 @@ test("Consent API: replaced links, refuse, reactivate, bad input and authenticat
     const require = page.getByRole("checkbox", { name: "Require consent", exact: true });
     await expect(require).toBeChecked();
     await require.click();
+    await page.getByRole("button", { name: "Save consent setting" }).click();
     await expect(page.getByText("Consent setting saved", { exact: true })).toBeVisible();
     expect((await (await api.get(`/api/v1/churches/${church.id}`)).json()).requireConsent).toBe(false);
     await visitor.close();

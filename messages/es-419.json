@@ -22,7 +22,8 @@
         "copied": "Copiado",
         "copyFailed": "El navegador no pudo copiar automáticamente. El texto está seleccionado: cópialo con el teclado o con el menú del navegador.",
         "download": "Descargar",
-        "clear": "Limpiar"
+        "clear": "Limpiar",
+        "unchanged": "No hay cambios que guardar"
     },
     "UnsavedChanges": {
         "title": "¿Descartar los cambios?",
@@ -1279,7 +1280,8 @@
             "checking": "Revisando el archivo",
             "importing": "Guardando la iglesia",
             "progressHint": "Puede tardar unos minutos. Puedes salir de esta página: recibirás un correo cuando termine.",
-            "failed": "La importación de {church} falló el {date}"
+            "failed": "La importación de {church} falló el {date}",
+            "completed": "La importación de {church} terminó"
         }
     },
     "ChurchHome": {
@@ -1367,6 +1369,7 @@
         "save": "Guardar configuración",
         "saving": "Guardando…",
         "saved": "Configuración guardada",
+        "tabFailed": "No se pudo cargar esta pestaña. Inténtalo de nuevo.",
         "confirmationDeadlineTitle": "Plazo de confirmación",
         "confirmationDeadlineDescription": "Define opcionalmente cuántos días calendario antes de un culto se espera que las personas confirmen sus asignaciones.",
         "confirmationDeadlineEnable": "Establecer un plazo de confirmación para los turnos publicados",
@@ -2235,6 +2238,9 @@
         "require": "Solicitar consentimiento",
         "requireDescription": "Pide consentimiento automáticamente a las personas nuevas después de publicar el aviso de privacidad. Activarlo no envía solicitudes a quienes ya están registrados.",
         "saved": "Configuración de consentimiento guardada",
+        "save": "Guardar configuración de consentimiento",
+        "requireEnabled": "Obligatorio",
+        "requireDisabled": "No obligatorio",
         "copy": "Copiar enlace",
         "copied": "Enlace copiado. Se registró esta copia.",
         "copyFailed": "Se registró la copia, pero el navegador no pudo copiar el enlace. Inténtalo de nuevo.",

@@ -31,7 +31,6 @@ async function press(name: string) {
             version="2028-01-01T10:00:00.000Z"
             country="BR"
             contact={null}
-            canEdit
             requireConsent
             retentionMonths={null}
         />,

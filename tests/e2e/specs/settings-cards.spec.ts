@@ -88,9 +88,10 @@ test("a deadline being edited in Church settings survives Consent, tabs, an expo
         await general.getByRole("checkbox", { name: /Set a confirmation deadline/ }).check();
         await days.fill("5");
 
-        await test.step("ticking Require consent keeps it", async () => {
+        await test.step("saving Require consent keeps it", async () => {
             const { requireConsent } = await churchNow();
             await general.getByRole("checkbox", { name: "Require consent" }).click();
+            await general.getByRole("button", { name: "Save consent setting" }).click();
             await expect.poll(async () => (await churchNow()).requireConsent).toBe(!requireConsent);
             await refresh(page);
             await expect(days).toHaveValue("5");
@@ -106,6 +107,7 @@ test("a deadline being edited in Church settings survives Consent, tabs, an expo
                 await route.fulfill({ response: answer });
             });
             await general.getByRole("checkbox", { name: "Require consent" }).click();
+            await general.getByRole("button", { name: "Save consent setting" }).click();
             await expect.poll(async () => (await churchNow()).requireConsent).toBe(!requireConsent);
             await expect(page).toHaveURL(`${settings}?tab=export`);
             await page.unrouteAll({ behavior: "wait" });
@@ -264,6 +266,31 @@ test("saving a profile and a Church setting renders the page once each", async (
         });
         expect(savedChurch).toEqual(["action"]);
         church.name = renamed;
+    } finally {
+        await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
+        await administrator.context.close();
+    }
+});
+
+test("someone who may only read Church settings receives summaries and no forms for those cards", async ({
+    request,
+    browser,
+    baseURL,
+    page,
+}) => {
+    const { church, administrator } = await churchRunByNewLogin(request, browser, baseURL!);
+    try {
+        // Signed in as the Instance administrator (not a Church administrator of this Church)
+        await page.goto(`/${church.slug}/settings`);
+        await expect(page.getByRole("heading", { level: 1, name: "Church settings" })).toBeVisible();
+        await expect(page.getByText("Only this Church’s administrators can change these settings.")).toBeVisible();
+        // No forms for the read-only cards, and no tabs for WhatsApp or Export
+        await expect(page.getByRole("button", { name: "Save settings" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Save deadline" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Save reminders" })).toHaveCount(0);
+        await expect(page.getByRole("button", { name: "Save consent setting" })).toHaveCount(0);
+        await expect(page.getByRole("tab")).toHaveCount(0);
+        await expectAccessible(page, { label: "Church settings, read-only" });
     } finally {
         await request.delete(`/api/v1/churches/${church.id}`, { data: { name: church.name } });
         await administrator.context.close();

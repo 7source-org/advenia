@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { beforeEach, expect, it, vi } from "vitest";
 import { renderWithIntl } from "@test/helpers/render";
 import { ChurchConfirmationDeadlineSettings } from "./church-confirmation-deadline-settings";
@@ -64,14 +65,10 @@ function SettingsPage() {
     useEffect(() => {
         readPage = () => setPage(read());
     });
-    const card = { churchId: "c1", version, canEdit: true };
+    const card = { churchId: "c1", version };
     return (
         <>
-            <ChurchSettingsForm
-                church={{ ...church, id: "c1", slug: "central", countryName: "Kenya", version }}
-                detectedTimeZone={null}
-                canEdit
-            />
+            <ChurchSettingsForm church={{ ...church, id: "c1", slug: "central", countryName: "Kenya", version }} detectedTimeZone={null} />
             <ChurchConfirmationDeadlineSettings {...card} initial={church.confirmationDeadlineDays} />
             <ChurchReminderSettings {...card} initial={church.reminderDays} />
             <ChurchPrivacySettings
@@ -101,6 +98,7 @@ async function show() {
 }
 
 beforeEach(() => {
+    vi.clearAllMocks();
     server.version = 0;
     server.answer = Promise.resolve();
     server.church = structuredClone(start);
@@ -116,6 +114,8 @@ it("keeps every card being filled in while another is saved, and saves them all 
     await write(field("Name"), "Central Hill");
 
     await user.click(screen.getByRole("checkbox", { name: "Require consent" }));
+    expect(server.church.requireConsent).toBe(false);
+    await press("Save consent setting");
     await waitFor(() => expect(server.church.requireConsent).toBe(true));
     expect(field("Days before the Service")).toHaveValue(5);
 
@@ -202,4 +202,28 @@ it("asks about a shorter retention period for the one shown, and saves it", asyn
     await press("Save retention period");
     await waitFor(() => expect(server.church.retentionMonths).toBeNull());
     await waitFor(() => expect(screen.getByRole("button", { name: /retention period/ })).toBeInTheDocument());
+});
+
+it("keeps every Save button enabled and confirms without sending when nothing changed", async () => {
+    const { press } = await show();
+    for (const label of ["Save settings", "Save deadline", "Save reminders", "Save retention period", "Save consent setting"]) {
+        const button = screen.getByRole("button", { name: label });
+        expect(button).toBeEnabled();
+        await press(label);
+    }
+    expect(server.version).toBe(0);
+    expect(toast.success).toHaveBeenCalledTimes(5);
+    expect(toast.success).toHaveBeenCalledWith("No changes to save");
+});
+
+it("focuses the invalid reminder day and deadline day on submit", async () => {
+    const { user, press, write } = await show();
+    await write(reminder(2), "99");
+    await press("Save reminders");
+    await waitFor(() => expect(reminder(2)).toHaveFocus());
+
+    await user.click(screen.getByRole("checkbox", { name: /Set a confirmation deadline/ }));
+    await write(field("Days before the Service"), "999");
+    await press("Save deadline");
+    await waitFor(() => expect(field("Days before the Service")).toHaveFocus());
 });

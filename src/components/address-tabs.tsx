@@ -1,8 +1,13 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { createContext, useContext, useState } from "react";
 import { Tabs } from "@/components/ui/tabs";
+
+const ActiveTabContext = createContext<string | undefined>(undefined);
+
+/** The tab open in the nearest `AddressTabs`, or undefined outside one. */
+export const useActiveTab = () => useContext(ActiveTabContext);
 
 /**
  * The open tab of a page, in its address (`?tab=`), with the way to another: for a component that holds its own `Tabs`, as the
@@ -45,5 +50,9 @@ type AddressTabsProps = Omit<React.ComponentProps<typeof Tabs>, "value" | "defau
  */
 export function AddressTabs({ tabs, ...props }: AddressTabsProps) {
     const [open, change] = useAddressTab(tabs);
-    return <Tabs {...props} value={open} onValueChange={change} />;
+    return (
+        <ActiveTabContext.Provider value={open}>
+            <Tabs {...props} value={open} onValueChange={change} />
+        </ActiveTabContext.Provider>
+    );
 }

@@ -22,7 +22,8 @@
         "copied": "Copiado",
         "copyFailed": "O navegador não conseguiu copiar automaticamente. O texto está selecionado: copie pelo teclado ou pelo menu do navegador.",
         "download": "Baixar",
-        "clear": "Limpar"
+        "clear": "Limpar",
+        "unchanged": "Nenhuma alteração para salvar"
     },
     "UnsavedChanges": {
         "title": "Descartar as alterações?",
@@ -1279,7 +1280,8 @@
             "checking": "Conferindo o arquivo",
             "importing": "Gravando a igreja",
             "progressHint": "Pode levar alguns minutos. Você pode sair desta página: receberá um e-mail quando terminar.",
-            "failed": "A importação de {church} falhou em {date}"
+            "failed": "A importação de {church} falhou em {date}",
+            "completed": "A importação de {church} foi concluída"
         }
     },
     "ChurchHome": {
@@ -1367,6 +1369,7 @@
         "save": "Salvar configurações",
         "saving": "Salvando…",
         "saved": "Configurações salvas",
+        "tabFailed": "Não foi possível carregar esta aba. Tente novamente.",
         "confirmationDeadlineTitle": "Prazo de confirmação",
         "confirmationDeadlineDescription": "Defina, se desejar, quantos dias antes de um culto as pessoas devem confirmar suas escalações.",
         "confirmationDeadlineEnable": "Definir prazo de confirmação nas escalas publicadas",
@@ -2235,6 +2238,9 @@
         "require": "Solicitar consentimento",
         "requireDescription": "Peça consentimento automaticamente a novas pessoas depois de publicar o aviso de privacidade. Ativar não envia pedidos a quem já está cadastrado.",
         "saved": "Configuração de consentimento salva",
+        "save": "Salvar configuração de consentimento",
+        "requireEnabled": "Obrigatório",
+        "requireDisabled": "Não obrigatório",
         "copy": "Copiar link",
         "copied": "Link copiado. Esta cópia foi registrada.",
         "copyFailed": "A cópia foi registrada, mas o navegador não conseguiu copiar o link. Tente novamente.",

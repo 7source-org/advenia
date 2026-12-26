@@ -24,8 +24,11 @@ it("keeps the channel being changed and shows the one changed on another device"
     save.mockResolvedValue({ ok: true, data: { receiveEmail: false, receiveWhatsApp: true } } as Awaited<ReturnType<typeof save>>);
     const button = screen.getByRole("button", { name: "Save changes" });
     await user.click(button);
-    await waitFor(() => expect(button).toBeDisabled());
-    expect(save).toHaveBeenCalledExactlyOnceWith({ receiveEmail: false });
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith({ receiveEmail: false }));
+    expect(button).toBeEnabled();
+    // Clicking again with nothing changed sends nothing
+    await user.click(button);
+    expect(save).toHaveBeenCalledTimes(1);
 });
 
 it("offers the time zones once the field is reached, the one already chosen included", async () => {

@@ -7,13 +7,12 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { ActionFailure } from "@/components/action-failure";
 import { PendingButton } from "@/components/pending-button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { type ChurchSettingsInput, churchSettingsSchema } from "@/features/churches/schemas";
 import { usePageForm } from "@/hooks/use-page-form";
 import { useServerAction } from "@/hooks/use-server-action";
-import { localeNames } from "@/i18n/config";
 import { failureOf } from "@/lib/form-refusal";
 import { ChurchSettingsFields } from "../../churches/church-settings-fields";
 import { updateChurchSettingsAction } from "./actions";
@@ -30,45 +29,7 @@ export type ChurchSettingsData = ChurchSettingsInput & {
 type ChurchSettingsFormProps = {
     church: ChurchSettingsData;
     detectedTimeZone: string | null;
-    /** false: shown read-only (an Instance administrator who isn't one of the Church's administrators) */
-    canEdit: boolean;
 };
-
-export function ChurchSettingsForm({ church, detectedTimeZone, canEdit }: ChurchSettingsFormProps) {
-    // Read-only, the settings are text: a disabled form would only be harder to read
-    if (!canEdit) return <ChurchSettingsSummary church={church} />;
-    return <EditableChurchSettings church={church} detectedTimeZone={detectedTimeZone} />;
-}
-
-function ChurchSettingsSummary({ church }: Pick<ChurchSettingsFormProps, "church">) {
-    const t = useTranslations("ChurchSettings");
-    const tChurches = useTranslations("Churches");
-    const rows = [
-        [tChurches("name"), church.name],
-        [tChurches("country"), church.countryName],
-        [tChurches("timeZone"), church.timeZone.replaceAll("_", " ")],
-        [tChurches("defaultLanguage"), localeNames[church.defaultLanguage]],
-    ];
-
-    return (
-        <Card className="max-w-xl">
-            <CardHeader>
-                <CardTitle>{t("settingsTitle")}</CardTitle>
-                <CardDescription>{t("readOnly")}</CardDescription>
-            </CardHeader>
-            <CardContent>
-                <dl className="grid gap-4 sm:grid-cols-[auto_1fr] sm:gap-x-6">
-                    {rows.map(([term, value]) => (
-                        <div key={term} className="contents">
-                            <dt className="text-muted-foreground text-sm">{term}</dt>
-                            <dd className="text-sm font-medium">{value}</dd>
-                        </div>
-                    ))}
-                </dl>
-            </CardContent>
-        </Card>
-    );
-}
 
 const valuesOf = ({ name, country, timeZone, defaultLanguage }: ChurchSettingsData): ChurchSettingsInput => ({
     name,
@@ -77,8 +38,9 @@ const valuesOf = ({ name, country, timeZone, defaultLanguage }: ChurchSettingsDa
     defaultLanguage,
 });
 
-function EditableChurchSettings({ church, detectedTimeZone }: Omit<ChurchSettingsFormProps, "canEdit">) {
+export function ChurchSettingsForm({ church, detectedTimeZone }: ChurchSettingsFormProps) {
     const t = useTranslations("ChurchSettings");
+    const common = useTranslations("Common");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
@@ -90,6 +52,10 @@ function EditableChurchSettings({ church, detectedTimeZone }: Omit<ChurchSetting
     const page = usePageForm(form, { id: church.id, values: valuesOf(church), version: church.version }, { focus: "name" });
 
     async function onSubmit(values: ChurchSettingsInput) {
+        if (!form.formState.isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         const result = await page.save(
             (version) => call(updateChurchSettingsAction, church.id, values, version),
             ({ version, ...saved }) => ({ values: saved, version }),

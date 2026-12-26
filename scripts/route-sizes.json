@@ -81,8 +81,8 @@
             "size": 297064
         },
         "/[church]/settings": {
-            "size": 456558,
-            "reason": "Cards that keep what is typed while another of the same record is saved (usePageForm). About 4 KB of the growth came with earlier changes"
+            "size": 462458,
+            "reason": "SWR (usePrivateRead) adopted for WhatsApp settings and Church exports"
         },
         "/[church]/swaps": {
             "size": 310241,

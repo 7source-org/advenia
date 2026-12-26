@@ -23,6 +23,10 @@ export function NotificationChannelsForm({ preferences }: { preferences: Channel
     const { isDirty, isSubmitting, dirtyFields } = form.formState;
 
     async function save(values: ChannelPreferences) {
+        if (!isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         const result = await page.save(
             // Only what was changed here: the other channel may have been changed on another device
             () =>
@@ -69,7 +73,7 @@ export function NotificationChannelsForm({ preferences }: { preferences: Channel
                         ))}
                         <ActionFailure failure={failureOf(form)} />
                         <Field orientation="horizontal">
-                            <PendingButton type="submit" pending={isSubmitting} pendingLabel={common("saving")} disabled={!isDirty}>
+                            <PendingButton type="submit" pending={isSubmitting} pendingLabel={common("saving")}>
                                 {t("save")}
                             </PendingButton>
                         </Field>

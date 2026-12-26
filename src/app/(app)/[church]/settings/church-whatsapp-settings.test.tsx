@@ -1,16 +1,17 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import { toast } from "sonner";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { PrivateReads } from "@/hooks/use-private-read";
 import { renderWithIntl } from "@test/helpers/render";
 import { ChurchWhatsAppSettings } from "./church-whatsapp-settings";
-import { beginEvolutionPairing, readChurchWhatsAppSettings, saveChurchWhatsAppSettings } from "./whatsapp-actions";
+import { beginEvolutionPairing, saveChurchWhatsAppSettings } from "./whatsapp-actions";
 
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("./whatsapp-actions", () => ({
     beginEvolutionPairing: vi.fn(),
-    readChurchWhatsAppSettings: vi.fn(),
     saveChurchWhatsAppSettings: vi.fn(),
 }));
 
@@ -31,11 +32,23 @@ const qr = "data:image/png;base64,iVBORw0KGgo=";
 
 const save = vi.mocked(saveChurchWhatsAppSettings);
 const pair = vi.mocked(beginEvolutionPairing);
-const read = vi.mocked(readChurchWhatsAppSettings);
+const json = (body: object, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+    vi.resetAllMocks();
+    vi.stubGlobal("fetch", vi.fn());
+});
 
-const card = (initial: Settings) => <ChurchWhatsAppSettings churchId="c1" initial={initial} />;
+afterEach(() => {
+    vi.unstubAllGlobals();
+});
+
+const card = (initial: Settings, active?: boolean) => (
+    <PrivateReads userId="u1">
+        <ChurchWhatsAppSettings churchId="c1" initial={initial} active={active} />
+    </PrivateReads>
+);
 
 async function choose(user: ReturnType<typeof userEvent.setup>, provider: string) {
     await user.click(screen.getByLabelText("Provider"));
@@ -68,7 +81,7 @@ it("saves with its own newer version while the page still has the older one", as
 });
 
 it("keeps a pairing in progress when another card is saved, and renews its code with the new version", async () => {
-    read.mockResolvedValue({ ok: true, data: { ...waiting, qr } });
+    vi.mocked(fetch).mockResolvedValue(json({ ...waiting, qr }));
     pair.mockResolvedValue({ ok: true, data: { ...waiting, qr, updatedAt: afterGeneral } });
     const user = userEvent.setup();
     const { rerender } = renderWithIntl(card(waiting));
@@ -95,4 +108,57 @@ it("does not save over a provider someone else chose while this one was being ch
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     expect(save).toHaveBeenCalledExactlyOnceWith("c1", { provider: "evolution" }, opened);
     expect(screen.getByLabelText("Provider")).toHaveTextContent("EvolutionAPI");
+});
+
+it("reads nothing while its tab is hidden, reads when first shown, and shows failures only inside the tab", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(json({ error: { code: "EVOLUTION_REQUEST_FAILED", message: "Failed" } }, 502));
+    const { rerender } = renderWithIntl(card(waiting, false));
+    await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    rerender(card(waiting, true));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/v1/churches/c1/whatsapp-settings", expect.anything()));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+});
+
+it("does not replace a provider being chosen when a read arrives, and does not read again on window focus", async () => {
+    const fetchMock = vi.mocked(fetch);
+    let resolveRead!: (response: Response) => void;
+    fetchMock.mockImplementationOnce(() => new Promise((resolve) => (resolveRead = resolve)));
+    const user = userEvent.setup();
+    renderWithIntl(card(waiting, true));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+
+    await choose(user, "Meta Cloud API");
+    await act(async () => {
+        resolveRead(json({ ...waiting, qr }));
+    });
+    await screen.findByRole("img", { name: /QR code/ });
+    expect(screen.getByLabelText("Provider")).toHaveTextContent("Meta Cloud API");
+
+    await act(async () => {
+        fireEvent(window, new Event("focus"));
+        await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("has an enabled Save button in a form, saves on Enter, and confirms without sending when unchanged", async () => {
+    save.mockResolvedValue({ ok: true, data: { ...off, provider: "meta", status: "connected", updatedAt: afterWhatsApp } });
+    const user = userEvent.setup();
+    renderWithIntl(card(off, true));
+
+    const button = screen.getByRole("button", { name: "Save changes" });
+    expect(button).toBeEnabled();
+    await user.click(button);
+    expect(save).not.toHaveBeenCalled();
+    expect(toast.success).toHaveBeenCalledWith("No changes to save");
+
+    await choose(user, "Meta Cloud API");
+    fireEvent.submit(button.closest("form")!);
+    await waitFor(() => expect(save).toHaveBeenCalledExactlyOnceWith("c1", { provider: "meta" }, opened));
 });

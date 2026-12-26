@@ -22,7 +22,8 @@
         "copied": "Copied",
         "copyFailed": "Your browser could not copy automatically. The text is selected: copy it with the keyboard or the browser’s menu.",
         "download": "Download",
-        "clear": "Clear"
+        "clear": "Clear",
+        "unchanged": "No changes to save"
     },
     "UnsavedChanges": {
         "title": "Discard the changes?",
@@ -1279,7 +1280,8 @@
             "checking": "Checking the file",
             "importing": "Writing the Church",
             "progressHint": "It may take a few minutes. You can leave this page: you will receive an e-mail when it ends.",
-            "failed": "The import of {church} failed on {date}"
+            "failed": "The import of {church} failed on {date}",
+            "completed": "The import of {church} finished"
         }
     },
     "ChurchHome": {
@@ -1367,6 +1369,7 @@
         "save": "Save settings",
         "saving": "Saving…",
         "saved": "Settings saved",
+        "tabFailed": "Could not load this tab. Try again.",
         "confirmationDeadlineTitle": "Confirmation deadline",
         "confirmationDeadlineDescription": "Optionally set how many calendar days before a Service people are expected to confirm their Assignments.",
         "confirmationDeadlineEnable": "Set a confirmation deadline for published Schedules",
@@ -2235,6 +2238,9 @@
         "require": "Require consent",
         "requireDescription": "Ask new people for consent automatically after the privacy notice is published. Turning this on sends no requests to existing people.",
         "saved": "Consent setting saved",
+        "save": "Save consent setting",
+        "requireEnabled": "Required",
+        "requireDisabled": "Not required",
         "copy": "Copy link",
         "copied": "Link copied. This copy was recorded.",
         "copyFailed": "The copy was recorded, but your browser could not copy the link. Try again.",

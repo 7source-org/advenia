@@ -23,6 +23,7 @@ import type { ChurchSettingsData } from "./church-settings-form";
 /** The Instance administrator's change of a Church's address, confirmed: links to the old one are not redirected. */
 export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData; appUrl: string }) {
     const t = useTranslations("ChurchSettings");
+    const common = useTranslations("Common");
     const tChurches = useTranslations("Churches");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
@@ -40,7 +41,10 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
     );
 
     function onSubmit({ slug: next }: ChurchSlugInput) {
-        if (next === church.slug) return;
+        if (next === church.slug) {
+            toast.success(common("unchanged"));
+            return;
+        }
         setConfirming(next);
     }
 
@@ -99,7 +103,7 @@ export function ChurchSlugForm({ church, appUrl }: { church: ChurchSettingsData;
                     <ActionFailure failure={failureOf(form)} current={page.current} />
                 </CardContent>
                 <CardFooter>
-                    <Button type="submit" variant="outline" disabled={slug.trim() === church.slug}>
+                    <Button type="submit" variant="outline">
                         {t("changeSlug")}
                     </Button>
                 </CardFooter>

@@ -35,6 +35,7 @@ const valuesOf = ({ locale, timeZone, receiveReminders }: Preferences): FormValu
 
 export function PreferencesForm({ preferences, detectedTimeZone }: PreferencesFormProps) {
     const t = useTranslations("Settings");
+    const common = useTranslations("Common");
     const call = useServerAction();
     const format = useFormatter();
     const form = useForm<FormValues>({ defaultValues: valuesOf(preferences) });
@@ -55,6 +56,10 @@ export function PreferencesForm({ preferences, detectedTimeZone }: PreferencesFo
     };
 
     async function save(values: FormValues) {
+        if (!form.formState.isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         const result = await page.save(
             () => call(savePreferencesAction, values),
             (saved) => ({ values: valuesOf(saved), version: undefined }),

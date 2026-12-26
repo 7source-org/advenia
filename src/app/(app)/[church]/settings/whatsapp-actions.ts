@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { resolveChurchContext } from "@/features/churches/service";
 import { updateChurchWhatsAppSettingsSchema, type UpdateChurchWhatsAppSettings } from "@/features/whatsapp/schemas";
-import { getChurchWhatsAppSettings, startEvolutionPairing, updateChurchWhatsAppSettings } from "@/features/whatsapp/service";
+import { startEvolutionPairing, updateChurchWhatsAppSettings } from "@/features/whatsapp/service";
 import { runAction } from "@/lib/action";
 import { recordVersionSchema } from "@/lib/api/concurrency";
 import { requireActor } from "@/lib/auth";
@@ -26,13 +26,6 @@ export async function beginEvolutionPairing(churchId: string, version: string) {
             await resolveChurchContext(await requireActor(), { id: churchId }),
             recordVersionSchema.parse(version),
         );
-        return { ...settings, updatedAt: settings.updatedAt.toISOString() };
-    });
-}
-
-export async function readChurchWhatsAppSettings(churchId: string) {
-    return runAction(async () => {
-        const settings = await getChurchWhatsAppSettings(await resolveChurchContext(await requireActor(), { id: churchId }));
         return { ...settings, updatedAt: settings.updatedAt.toISOString() };
     });
 }

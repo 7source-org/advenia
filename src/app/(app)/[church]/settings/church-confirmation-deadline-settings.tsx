@@ -51,14 +51,13 @@ export function ChurchConfirmationDeadlineSettings({
     churchId,
     version,
     initial,
-    canEdit,
 }: {
     churchId: string;
     version: string;
     initial: number | null;
-    canEdit: boolean;
 }) {
     const t = useTranslations("ChurchSettings");
+    const common = useTranslations("Common");
     const validation = useTranslations("Validation");
     const call = useServerAction();
     const form = useForm<FormValues>({
@@ -72,6 +71,10 @@ export function ChurchConfirmationDeadlineSettings({
     const page = usePageForm(form, { id: churchId, values: valuesOf(initial), version }, { focus: "enabled", dirty: isDirty });
 
     async function submit(values: FormValues) {
+        if (!isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         const result = await page.save(
             (version) => call(updateConfirmationDeadlineAction, churchId, values.enabled ? values.days : null, version),
             ({ days, version }) => ({ values: valuesOf(days), version }),
@@ -86,84 +89,69 @@ export function ChurchConfirmationDeadlineSettings({
                 <CardDescription>{t("confirmationDeadlineDescription")}</CardDescription>
             </CardHeader>
             <CardContent>
-                {canEdit ? (
-                    <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+                <form method="post" onSubmit={form.handleSubmit(submit)} noValidate className="flex flex-col gap-4">
+                    <Controller
+                        name="enabled"
+                        control={form.control}
+                        render={({ field }) => (
+                            <div className="flex items-center gap-2">
+                                <Checkbox
+                                    id="confirmation-deadline-enabled"
+                                    aria-labelledby="confirmation-deadline-enabled-label"
+                                    ref={field.ref}
+                                    checked={field.value}
+                                    onCheckedChange={(checked) => {
+                                        const next = checked === true;
+                                        field.onChange(next);
+                                        if (next && form.getValues("days") === null) {
+                                            form.setValue("days", DEFAULT_DEADLINE_DAYS);
+                                        }
+                                        form.clearErrors("days");
+                                    }}
+                                />
+                                <Label id="confirmation-deadline-enabled-label" htmlFor="confirmation-deadline-enabled">
+                                    {t("confirmationDeadlineEnable")}
+                                </Label>
+                            </div>
+                        )}
+                    />
+                    {enabled && (
                         <Controller
-                            name="enabled"
+                            name="days"
                             control={form.control}
-                            render={({ field }) => (
-                                <div className="flex items-center gap-2">
-                                    <Checkbox
-                                        id="confirmation-deadline-enabled"
-                                        aria-labelledby="confirmation-deadline-enabled-label"
+                            render={({ field, fieldState }) => (
+                                <Field className="max-w-xs" data-invalid={fieldState.invalid}>
+                                    <FieldLabel htmlFor="confirmation-deadline-days">{t("confirmationDeadlineDaysLabel")}</FieldLabel>
+                                    <Input
+                                        id="confirmation-deadline-days"
+                                        name={field.name}
                                         ref={field.ref}
-                                        checked={field.value}
-                                        onCheckedChange={(checked) => {
-                                            const next = checked === true;
-                                            field.onChange(next);
-                                            if (next && form.getValues("days") === null) {
-                                                form.setValue("days", DEFAULT_DEADLINE_DAYS);
-                                            }
-                                            form.clearErrors("days");
+                                        type="number"
+                                        min={1}
+                                        max={CONFIRMATION_DEADLINE_MAX_DAYS}
+                                        step={1}
+                                        value={field.value === null || Number.isNaN(field.value) ? "" : String(field.value)}
+                                        onBlur={field.onBlur}
+                                        onChange={(event) => {
+                                            const raw = event.target.value;
+                                            field.onChange(raw === "" ? null : Number(raw));
                                         }}
+                                        aria-invalid={fieldState.invalid}
                                     />
-                                    <Label id="confirmation-deadline-enabled-label" htmlFor="confirmation-deadline-enabled">
-                                        {t("confirmationDeadlineEnable")}
-                                    </Label>
-                                </div>
+                                    <FieldError errors={[fieldState.error]} />
+                                </Field>
                             )}
                         />
-                        {enabled && (
-                            <Controller
-                                name="days"
-                                control={form.control}
-                                render={({ field, fieldState }) => (
-                                    <Field className="max-w-xs" data-invalid={fieldState.invalid}>
-                                        <FieldLabel htmlFor="confirmation-deadline-days">{t("confirmationDeadlineDaysLabel")}</FieldLabel>
-                                        <Input
-                                            id="confirmation-deadline-days"
-                                            name={field.name}
-                                            ref={field.ref}
-                                            type="number"
-                                            min={1}
-                                            max={CONFIRMATION_DEADLINE_MAX_DAYS}
-                                            step={1}
-                                            value={field.value === null || Number.isNaN(field.value) ? "" : String(field.value)}
-                                            onBlur={field.onBlur}
-                                            onChange={(event) => {
-                                                const raw = event.target.value;
-                                                field.onChange(raw === "" ? null : Number(raw));
-                                            }}
-                                            aria-invalid={fieldState.invalid}
-                                        />
-                                        <FieldError errors={[fieldState.error]} />
-                                    </Field>
-                                )}
-                            />
-                        )}
-                        <p className="text-sm text-muted-foreground">{t("confirmationDeadlineHint")}</p>
-                        <ActionFailure failure={failureOf(form)} current={page.current} />
-                        <div>
-                            <PendingButton
-                                type="submit"
-                                pending={form.formState.isSubmitting}
-                                pendingLabel={t("saving")}
-                                disabled={!isDirty}>
-                                {t("confirmationDeadlineSave")}
-                            </PendingButton>
-                        </div>
-                        {page.question}
-                    </form>
-                ) : (
-                    <div className="space-y-2 text-sm">
-                        <p className="font-medium">
-                            {initial === null
-                                ? t("confirmationDeadlineDisabled")
-                                : t("confirmationDeadlineReadOnlyValue", { count: initial })}
-                        </p>
-                        <p className="text-muted-foreground">{t("confirmationDeadlineHint")}</p>
+                    )}
+                    <p className="text-sm text-muted-foreground">{t("confirmationDeadlineHint")}</p>
+                    <ActionFailure failure={failureOf(form)} current={page.current} />
+                    <div>
+                        <PendingButton type="submit" pending={form.formState.isSubmitting} pendingLabel={t("saving")}>
+                            {t("confirmationDeadlineSave")}
+                        </PendingButton>
                     </div>
-                )}
+                    {page.question}
+                </form>
             </CardContent>
         </Card>
     );

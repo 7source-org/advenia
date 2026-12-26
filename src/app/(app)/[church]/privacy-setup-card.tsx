@@ -86,6 +86,7 @@ export function PrivacySetupCard({ church, contact, noticeHref, administrator }:
                             country={church.country}
                             version={church.version}
                             initial={contact ?? { ...administrator, phone: null }}
+                            prefilled={!contact}
                             idPrefix="setup-contact"
                             onSaved={() => setOpen(false)}
                             secondaryAction={(state) => <CancelContact {...state} />}

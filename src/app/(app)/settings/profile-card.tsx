@@ -42,6 +42,7 @@ const valuesOf = (profile: MyProfile): ProfileFormValues => ({
  */
 export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile; emailChangeError: string | null }) {
     const t = useTranslations("Settings");
+    const common = useTranslations("Common");
     const tValidation = useTranslations("Validation");
     const call = useServerAction();
     const schema = useMemo(() => profileFormSchema(tValidation), [tValidation]);
@@ -49,6 +50,10 @@ export function ProfileCard({ profile, emailChangeError }: { profile: MyProfile;
     const page = usePageForm(form, { values: valuesOf(profile), version: undefined }, { focus: "name", fieldOfCode });
 
     async function save(values: ProfileFormValues) {
+        if (!form.formState.isDirty) {
+            toast.success(common("unchanged"));
+            return;
+        }
         const result = await page.save(
             () => call(saveProfileAction, toUpdateProfileInput(values)),
             ({ phone, birthDate }) => ({ values: valuesOf({ ...profile, name: values.name, phone, birthDate }), version: undefined }),
