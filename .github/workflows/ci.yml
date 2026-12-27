@@ -8,6 +8,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
   workflow_dispatch:
@@ -33,6 +34,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -40,6 +43,22 @@ jobs:
           cache: npm
 
       - run: npm ci
+
+      - name: Check commit messages
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          TIP: ${{ github.event.pull_request.head.sha || github.sha }}
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -eo pipefail
+          if [[ -n "$TITLE" ]]; then printf '%s\n' "$TITLE" | npx commitlint; fi
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+            npx commitlint --from "$BASE" --to "$TIP"
+          else
+            git rev-list "$TIP" | while read -r revision; do
+              git show -s --format=%B "$revision" | npx commitlint
+            done
+          fi
 
       - run: npm run check
 
