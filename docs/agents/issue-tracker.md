@@ -1,6 +1,8 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`, committed with the code. 
+Keep plans in an optional ignored `.scratch` folder or link. Create a local folder only when needed.
+Keep durable product decisions in `docs/`.
+
 ## Conventions
 
 - One feature per directory: `.scratch/<feature-slug>/`

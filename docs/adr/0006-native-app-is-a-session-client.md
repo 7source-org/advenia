@@ -12,7 +12,7 @@ versions and enabled sign-in methods. The logo is always Advenia's: an Instance 
 
 - The app selected Better Auth's Expo plugin and SecureStore for the pilot. Expose password sign-in,
   second factor and session management under `/api/v1`. The app manages session cookies without a browser.
-  Web sign-in methods remain available on the web. See the native pilot contract.
+  Web sign-in methods remain available on the web.
 - Links sent by e-mail (Invitation, Consent request, "manage consent", password reset) stay web pages that work in any
   browser; the app may later open them through universal / app links, the web page always the fallback. Their actions
   (accept or decline an Invitation, give or refuse consent) also exist in `/api/v1`, authenticated by the link's token,

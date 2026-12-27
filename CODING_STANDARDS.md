@@ -65,3 +65,8 @@ or controlled native `<select>`, no hardcoded text or fixed colors, no `process.
   with it.
 - Domain terms in UI, API, docs and changelogs match `GLOSSARY.md` (hard violation); internal test-variable names
   are judgement calls.
+
+## Commit policy
+
+Check change boundaries, attribution and the [commit conventions](CONTRIBUTING.md#commit-conventions).
+Verify that a contributor can follow every instruction from a standalone clone.

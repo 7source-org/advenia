@@ -45,3 +45,18 @@ The most important ones:
 
 By contributing you agree that your contributions are licensed under the [Apache License 2.0](LICENSE) and that you follow
 the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Commit conventions
+
+Use English Conventional Commits and the same format for pull request titles.
+Start the summary with a lowercase imperative verb, keep the header within 72 characters and omit a final period.
+Use an optional lowercase scope, for example `fix(i18n): correct language selection`.
+
+- Choose feat, fix, docs, test, refactor, perf, build, ci, style, chore or revert. Reserve style for formatting.
+- Describe the actual first change at initialization. Mark breaking changes with ! and explain migration in the body.
+- Keep one coherent change and its tests together. Preserve credits. Cite public issues only.
+- Use feat/, fix/, refactor/ or docs/ branches and squash approved pull requests into main.
+- Use Semantic Versioning, v-prefixed tags and Keep a Changelog for releases.
+
+Husky checks commit messages locally. CI validates commit messages and pull request titles.
+A standalone clone has everything you need to contribute.

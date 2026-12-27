@@ -32,7 +32,7 @@ animations solely because a skill lists them.
   the ticket affects them. When a rule quantifies ("all", "every", "only"), one example covers an item the code at hand
   does not see, such as a pending Assignment that a reminder leaves out.
 - `/to-tickets` ends by writing the batch plan, `.scratch/<plan>/batches.md` (consecutive tickets in dependency order,
-  in the local tracker), committed with the tickets, so
+  in the local tracker), saved with the tickets, so
   `/implement` starts from it. Size batches to one context window: a ticket that adds a migration, an API and a screen
   fills a session alone, so it is a batch of one; group only smaller tickets, up to 3. The plan links to the spec's rules and quotes them word
   for word: a paraphrase becomes a second rule, and the code follows it.
@@ -41,7 +41,7 @@ animations solely because a skill lists them.
   researching it again.
 - When a research or prototype ticket is resolved, remove its worktree (`git worktree remove <path>`, which refuses one
   with uncommitted work) and keep its branch, which the ticket links. Record the branch in the ticket, not the path.
-- Commit each completed planning deliverable. At the end of a planning stage or a completed or interrupted batch, record
+- Save each completed planning deliverable in the local tracker. At the end of a planning stage or a completed or interrupted batch, record
   the checkpoint in the [local tracker](issue-tracker.md#session-checkpoints).
 
 ## Implementing a batch (`/implement`)
@@ -65,14 +65,14 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
     - While a ticket's suites run, read and plan the next ticket; edit its files after the current ticket's commit, so
       the working tree holds one ticket at a time.
     - Commit the ticket on its own (one ticket per commit). An acceptance criterion met another way than its wording
-      says goes into the ticket's `## Comments` in that commit, with the reason, so the spec review reads a decision.
+      says goes into the ticket's `## Comments`, with the reason, so the spec review reads a decision.
 3. At the end of the batch, run `/code-review` alongside the full suites on the same committed batch tip: the service
    suite (`npm run test:db`), then the production e2e suite (`npm run test:e2e:prod`), one after the other, each with
    `run_in_background`. Run nothing else heavy while one runs, not even a few service files: a busy machine
    turns into timeouts, and both scripts refuse a second run of themselves. Give reviewers the starting commit as
    base, the batch tip as end, and every batch ticket as the spec. Keep the working tree at that tip while the suites
    run. Save each reviewer's report as it arrives to `.scratch/<plan>/reviews/batch-<N>.md` (Standards, then Spec), so
-   a session cut short resumes from the findings instead of reviewing again; commit it with the review fixes.
+   a session cut short resumes from the findings instead of reviewing again.
 4. Commit the review fixes and rerun `npm run check:fix` plus the affected service and e2e checks before closing tickets.
 5. Close each ticket per [issue-tracker.md](issue-tracker.md#when-work-on-a-ticket-is-finished): tick criteria met,
    set `Status: done`, and append a `## Comments` entry naming the commits. Record the batch checkpoint.
