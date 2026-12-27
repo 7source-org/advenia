@@ -45,4 +45,16 @@ describe("notice-html properties", () => {
             { numRuns: 100 },
         );
     });
+
+    it("bounds deeply nested HTML in linear time without overflowing the stack", () => {
+        const deep = `${"<ul><li>".repeat(3000)}<p>Safe text</p>${"</li></ul>".repeat(3000)}`;
+        const startedAt = performance.now();
+        const clean = sanitizeNoticeHtml(deep);
+        const elapsedMs = performance.now() - startedAt;
+
+        expect(clean).toContain("Safe text");
+        // Nesting depth must be bounded so neither sanitize-html nor downstream parsers see pathological depth
+        expect((clean.match(/<ul>/g) ?? []).length).toBeLessThanOrEqual(20);
+        expect(elapsedMs).toBeLessThan(500);
+    });
 });

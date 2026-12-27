@@ -80,5 +80,16 @@ export async function consumeRateLimit(key: string, options: RateLimitOptions = 
 }
 
 export function getClientIp(request: Request) {
-    return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || request.headers.get("x-real-ip") || "unknown";
+    const hops = env.TRUSTED_PROXY_HOPS;
+    if (hops > 0) {
+        const forwarded = request.headers
+            .get("x-forwarded-for")
+            ?.split(",")
+            .map((part) => part.trim())
+            .filter(Boolean);
+        if (forwarded && forwarded.length > 0) {
+            return forwarded[Math.max(0, forwarded.length - hops)]!;
+        }
+    }
+    return request.headers.get("x-real-ip")?.trim() || "unknown";
 }

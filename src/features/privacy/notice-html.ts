@@ -5,6 +5,8 @@ import sanitizeHtml from "sanitize-html";
 
 const NOTICE_HTML: sanitizeHtml.IOptions = {
     allowedTags: ["h2", "h3", "p", "br", "strong", "em", "ul", "ol", "li", "a"],
+    // Bounds DOM nesting depth to prevent pathological deep trees (mitigates domutils/parser DoS)
+    nestingLimit: 20,
     // A link keeps only its address (a disallowed scheme leaves none: plain text)
     allowedAttributes: { a: ["href"] },
     allowedSchemes: ["http", "https", "mailto"],

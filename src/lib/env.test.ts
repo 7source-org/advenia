@@ -77,4 +77,51 @@ describe("parseEnv", () => {
         expect(() => parseEnv({ ...valid, APP_DEFAULT_LOCALE: "fr" })).toThrow(/APP_DEFAULT_LOCALE/);
         expect(() => parseEnv({ ...valid, APP_DEFAULT_TIMEZONE: "Mars/Olympus" })).toThrow(/APP_DEFAULT_TIMEZONE/);
     });
+
+    it("requires e-mail verification in production when open sign-up is combined with social sign-in or AUTH_ADMIN_EMAILS", () => {
+        expect(() =>
+            parseEnv({
+                ...valid,
+                NODE_ENV: "production",
+                AUTH_SIGN_UP_ENABLED: "true",
+                AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
+                AUTH_GOOGLE_CLIENT_ID: "google-id",
+                AUTH_GOOGLE_CLIENT_SECRET: "google-secret",
+            }),
+        ).toThrow(/AUTH_REQUIRE_EMAIL_VERIFICATION/);
+
+        expect(() =>
+            parseEnv({
+                ...valid,
+                NODE_ENV: "production",
+                AUTH_SIGN_UP_ENABLED: "true",
+                AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
+                AUTH_ADMIN_EMAILS: "admin@example.com",
+            }),
+        ).toThrow(/AUTH_REQUIRE_EMAIL_VERIFICATION/);
+
+        // Safe when e-mail verification is enabled or sign-up is invite-only
+        expect(
+            parseEnv({
+                ...valid,
+                NODE_ENV: "production",
+                AUTH_SIGN_UP_ENABLED: "true",
+                AUTH_REQUIRE_EMAIL_VERIFICATION: "true",
+                AUTH_GOOGLE_CLIENT_ID: "google-id",
+                AUTH_GOOGLE_CLIENT_SECRET: "google-secret",
+                AUTH_ADMIN_EMAILS: "admin@example.com",
+            }).AUTH_REQUIRE_EMAIL_VERIFICATION,
+        ).toBe(true);
+
+        expect(
+            parseEnv({
+                ...valid,
+                NODE_ENV: "production",
+                AUTH_SIGN_UP_ENABLED: "false",
+                AUTH_REQUIRE_EMAIL_VERIFICATION: "false",
+                AUTH_GOOGLE_CLIENT_ID: "google-id",
+                AUTH_GOOGLE_CLIENT_SECRET: "google-secret",
+            }).AUTH_SIGN_UP_ENABLED,
+        ).toBe(false);
+    });
 });

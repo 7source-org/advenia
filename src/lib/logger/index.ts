@@ -4,12 +4,29 @@ import pino from "pino";
 import { env } from "@/lib/env";
 import { REQUEST_ID_HEADER } from "@/lib/request-id";
 
+export const LOG_REDACT_PATHS = [
+    "password",
+    "*.password",
+    "token",
+    "*.token",
+    "apiKey",
+    "*.apiKey",
+    "secret",
+    "*.secret",
+    "appSecret",
+    "*.appSecret",
+    "headers.authorization",
+    "headers.cookie",
+    'headers["x-api-key"]',
+    'headers["x-advenia-evolution-token"]',
+] as const;
+
 // JSON logs (one per line) for the cluster log collector; human-readable (pino-pretty) only in dev.
 export const logger = pino({
     level: env.LOG_LEVEL,
     base: { service: env.NEXT_PUBLIC_APP_NAME },
     redact: {
-        paths: ["password", "*.password", "token", "*.token", "headers.authorization", "headers.cookie"],
+        paths: [...LOG_REDACT_PATHS],
         censor: "[REDACTED]",
     },
     // With OpenTelemetry on, every log line links to its trace (a no-op otherwise)

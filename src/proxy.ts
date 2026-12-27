@@ -26,7 +26,9 @@ const PUBLIC_CHURCH_PAGE = /^\/[^/]+\/privacy\/?$/;
 
 const matches = (pathname: string, paths: string[]) => paths.some((p) => pathname === p || pathname.startsWith(`${p}/`));
 
-const csp = contentSecurityPolicy({ dev: env.NODE_ENV === "development", https: env.NEXT_PUBLIC_APP_URL.startsWith("https://") });
+const isHttps = env.NEXT_PUBLIC_APP_URL.startsWith("https://");
+const csp = contentSecurityPolicy({ dev: env.NODE_ENV === "development", https: isHttps });
+const HSTS_HEADER = "max-age=63072000; includeSubDomains";
 
 export function proxy(request: NextRequest) {
     const { pathname, search } = request.nextUrl;
@@ -63,6 +65,7 @@ export function proxy(request: NextRequest) {
     const response = NextResponse.next({ request: { headers: requestHeaders } });
     response.headers.set(REQUEST_ID_HEADER, requestId);
     response.headers.set("Content-Security-Policy", csp);
+    if (isHttps) response.headers.set("Strict-Transport-Security", HSTS_HEADER);
     for (const [name, value] of Object.entries(cors ?? {})) response.headers.set(name, value);
     return response;
 }
@@ -70,6 +73,9 @@ export function proxy(request: NextRequest) {
 export const config = {
     // Everything except static files, Next assets and the endpoints that take files: Next buffers (and truncates at
     // 10 MB) the body of every request that goes through the proxy — uploads stream straight to storage instead, and
-    // voice notes straight to transcription. A file is told by a short extension: a signed token ends in a dot and 43 characters.
-    matcher: ["/((?!_next/static|_next/image|favicon.ico|api/v1/uploads$|api/v1/me/assistant/[^/]+/transcriptions$|.*\\.\\w{1,11}$).*)"],
+    // voice notes straight to transcription. Only known static asset extensions skip the proxy so dotted API/page paths
+    // still receive security headers, CORS and request ids.
+    matcher: [
+        "/((?!_next/static|_next/image|favicon.ico|api/v1/uploads$|api/v1/me/assistant/[^/]+/transcriptions$|.*\\.(?:png|jpe?g|webp|gif|svg|ico|css|js|mjs|woff2?|ttf|otf|map|txt|xml|webmanifest)$).*)",
+    ],
 };

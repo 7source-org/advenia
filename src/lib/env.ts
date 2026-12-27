@@ -137,6 +137,8 @@ const schema = z.object({
 
     /** Rate limits (API, Server Actions, sign-in). false ONLY for automated tests — never in production */
     RATE_LIMIT_ENABLED: bool.default(true),
+    /** Number of trusted reverse proxies appending to X-Forwarded-For (0 ignores X-Forwarded-For). */
+    TRUSTED_PROXY_HOPS: z.coerce.number().int().min(0).default(1),
 
     LOG_LEVEL: z.enum(["trace", "debug", "info", "warn", "error", "fatal"]).default("info"),
     AUDIT_LOG_ENABLED: bool.default(true),
@@ -174,6 +176,22 @@ export function parseEnv(source: Record<string, string | undefined>): Env {
             path: ["EMAIL_FROM"],
             message: "An explicit sender is required when EMAIL_TRANSPORT is resend",
         })
+        .refine(
+            (value) => {
+                if (value.NODE_ENV !== "production" || !value.AUTH_SIGN_UP_ENABLED || value.AUTH_REQUIRE_EMAIL_VERIFICATION) return true;
+                const hasSocial = Boolean(
+                    (value.AUTH_GOOGLE_CLIENT_ID && value.AUTH_GOOGLE_CLIENT_SECRET) ||
+                    (value.AUTH_MICROSOFT_CLIENT_ID && value.AUTH_MICROSOFT_CLIENT_SECRET) ||
+                    (value.AUTH_GITHUB_CLIENT_ID && value.AUTH_GITHUB_CLIENT_SECRET),
+                );
+                return !hasSocial && value.AUTH_ADMIN_EMAILS.length === 0;
+            },
+            {
+                path: ["AUTH_REQUIRE_EMAIL_VERIFICATION"],
+                message:
+                    "Must be true in production when AUTH_SIGN_UP_ENABLED is true and social sign-in or AUTH_ADMIN_EMAILS is configured",
+            },
+        )
         .safeParse(source);
     if (!result.success) {
         const issues = result.error.issues.map((i) => `  - ${i.path.join(".")}: ${i.message}`).join("\n");

@@ -1,17 +1,14 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
-const isHttps = process.env.NEXT_PUBLIC_APP_URL?.startsWith("https://") ?? false;
-
-// The Content-Security-Policy is set at runtime by src/proxy.ts (src/lib/security/csp.ts): it depends on runtime
-// configuration (the storage URL), and headers here are fixed at build time.
+// Content-Security-Policy and Strict-Transport-Security are set at runtime by src/proxy.ts: they depend on runtime
+// configuration (NEXT_PUBLIC_APP_URL), while headers here are fixed at build time.
 const securityHeaders = [
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "X-Frame-Options", value: "DENY" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     // The microphone only for this origin: the assistant takes voice notes (recorded only when the person asks).
     { key: "Permissions-Policy", value: "camera=(), microphone=(self), geolocation=()" },
-    ...(isHttps ? [{ key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains" }] : []),
 ];
 
 const nextConfig: NextConfig = {

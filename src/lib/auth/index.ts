@@ -177,8 +177,15 @@ export const auth = betterAuth({
     // code-server's port domains, a tunnel) without listing it. Production keeps the full CSRF protection.
     advanced: { disableCSRFCheck: env.NODE_ENV === "development" },
     socialProviders,
-    // A social sign-in with the e-mail of an existing account joins it (the providers verify e-mails)
-    account: { accountLinking: { enabled: true, trustedProviders: ["google", "microsoft", "github"] } },
+    // A social sign-in with the e-mail of an existing account joins it (the providers verify e-mails).
+    // In production, only auto-link when open sign-up requires e-mail verification or sign-up is invite-only,
+    // preventing pre-account takeover via unverified password registrations.
+    account: {
+        accountLinking: {
+            enabled: env.NODE_ENV !== "production" || env.AUTH_REQUIRE_EMAIL_VERIFICATION || !env.AUTH_SIGN_UP_ENABLED,
+            trustedProviders: ["google", "microsoft", "github"],
+        },
+    },
     databaseHooks: {
         user: {
             create: {

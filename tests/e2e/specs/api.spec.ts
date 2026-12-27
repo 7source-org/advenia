@@ -16,8 +16,14 @@ test("readiness confirms database and storage", async ({ request }) => {
 });
 
 test("metrics in Prometheus format", async ({ request }) => {
-    const response = await request.get("/api/metrics");
+    const unauthorized = await request.get("/api/metrics");
+    expect(unauthorized.status()).toBe(401);
 
+    const response = await request.get("/api/metrics", {
+        headers: { authorization: "Bearer e2e-metrics-token" },
+    });
+
+    expect(response.ok()).toBe(true);
     expect(response.headers()["content-type"]).toContain("text/plain");
     expect(await response.text()).toContain("process_cpu_seconds_total");
 });
