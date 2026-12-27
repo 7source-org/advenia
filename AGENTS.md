@@ -97,6 +97,9 @@ tests/                      architecture tests, database setup and factories, he
 
 ## Workflow
 
+Follow the [linear history policy](CONTRIBUTING.md#linear-history). Rebase topic branches and preserve
+independent commits. Integrate locally with fast-forward only. Never create a merge commit or force-push main.
+
 Follow the [commit conventions](CONTRIBUTING.md#commit-conventions). Keep local planning out of code commits.
 
 Upstream skills in `.agents/skills/` stay byte-identical; this repo's adaptations live in

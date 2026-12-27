@@ -70,3 +70,6 @@ or controlled native `<select>`, no hardcoded text or fixed colors, no `process.
 
 Check change boundaries, attribution and the [commit conventions](CONTRIBUTING.md#commit-conventions).
 Verify that a contributor can follow every instruction from a standalone clone.
+
+Review the [linear history policy](CONTRIBUTING.md#linear-history). Require one coherent change per commit
+and check that the branch contains no merge commits.
