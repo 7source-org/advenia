@@ -80,9 +80,9 @@ paths:
   generated from the OpenAPI document and the route files.
 - A Playwright failure outside the change under test: repeat the test (`--repeat-each`). If it fails again, it is a
   real bug; if it passes, it is flaky, so find the cause and fix it, or open an issue.
-- The Playwright MCP server (`.mcp.json`) drives a browser step by step; it never runs the suite. Run specs only through
-  the `package.json` scripts above (they bring `server.env`, the seeded sessions and the CI's settings). Use the MCP to
-  investigate a failure (replay the flow and look at the real page), to check a screen visually before its e2e exists,
-  and to explore the UI for selectors before writing a spec.
+- The `agent-browser` CLI skill drives a browser step by step; it never runs the suite. Run specs only through
+  the `package.json` scripts above (they bring `server.env`, the seeded sessions and the CI's settings). Use
+  `agent-browser` to investigate a failure (replay the flow and look at the real page), to check a screen visually
+  before its e2e exists, and to explore the UI for selectors before writing a spec.
 
 - Exercise valid and invalid commit messages through the Husky commit-msg hook after changing commit rules.
