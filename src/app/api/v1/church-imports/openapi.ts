@@ -34,6 +34,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path,
+    idempotency: false,
     tags: ["Churches"],
     summary: "Import a Church",
     description: `Starts bringing a Church from another Instance, from its export sent before to \`POST /api/v1/uploads?purpose=churchImport\`. The password, the file's format and the address are checked at once; a refusal leaves the upload as it was, to be sent again with another password or \`slug\`. A job then checks the whole file and imports it, all or nothing. Follow it with \`GET ${path}/{importId}\`; an e-mail also tells when it ends, either way. The Church arrives deactivated, with new ids, every person without a login and never merged with someone already here, and sends nothing until it is activated. The file is erased when the import ends. \`Idempotency-Key\` is not honoured here, since it would keep a trace of the password: a repeated request is refused, its upload being used. ${audience}`,

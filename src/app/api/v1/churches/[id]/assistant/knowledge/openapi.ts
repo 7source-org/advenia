@@ -103,6 +103,7 @@ for (const [collection, input, view, summary, query] of [
 registry.registerPath({
     method: "post",
     path: root + "preview",
+    idempotency: false,
     tags,
     security,
     summary: "Test a question with live sources or include drafts",

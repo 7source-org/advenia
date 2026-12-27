@@ -141,6 +141,89 @@ describe("API-first", () => {
         expect(undocumented).toEqual([]);
     });
 
+    it("OpenAPI operations carry unique operationIds, Retry-After on 429, If-Match on shared PATCHes and Idempotency-Key on idempotent mutations", async () => {
+        const document = await generateOpenApiDocument();
+        const PATCH_WITHOUT_IF_MATCH = new Set(["/api/v1/me", "/api/v1/me/preferences"]);
+
+        const missingOperationId: string[] = [];
+        const seenOperationIds = new Set<string>();
+        const duplicateOperationIds: string[] = [];
+        const missingRetryAfter: string[] = [];
+        const missingIfMatch: string[] = [];
+        const missingIdempotency: string[] = [];
+        const unexpectedIdempotency: string[] = [];
+
+        const routeSourceByPath = new Map(apiRoutes.map((r) => [r.path, r.source]));
+
+        for (const [routePath, methods] of Object.entries(document.paths ?? {})) {
+            for (const [method, op] of Object.entries(methods ?? {})) {
+                if (!["get", "post", "put", "patch", "delete"].includes(method) || !op || typeof op !== "object") continue;
+                const key = `${method.toUpperCase()} ${routePath}`;
+
+                if (!op.operationId) {
+                    missingOperationId.push(key);
+                } else if (seenOperationIds.has(op.operationId)) {
+                    duplicateOperationIds.push(`${key} (${op.operationId})`);
+                } else {
+                    seenOperationIds.add(op.operationId);
+                }
+
+                const resp429 = op.responses?.["429"];
+                if (resp429 && !("headers" in resp429 && resp429.headers && "Retry-After" in resp429.headers)) {
+                    missingRetryAfter.push(key);
+                }
+
+                const paramHeaders = (op.parameters ?? [])
+                    .filter(
+                        (p: unknown): p is { in: string; name: string } =>
+                            typeof p === "object" &&
+                            p !== null &&
+                            "in" in p &&
+                            p.in === "header" &&
+                            "name" in p &&
+                            typeof p.name === "string",
+                    )
+                    .map((p: { in: string; name: string }) => p.name.toLowerCase());
+
+                if (method === "patch" && routePath.startsWith("/api/v1/") && !PATCH_WITHOUT_IF_MATCH.has(routePath)) {
+                    if (!paramHeaders.includes("if-match") || !op.responses?.["412"]) {
+                        missingIfMatch.push(key);
+                    }
+                }
+
+                const isMutating = ["post", "put", "patch", "delete"].includes(method);
+                const hasAppAuth = Boolean(
+                    Array.isArray(op.security) &&
+                    op.security.some((entry: Record<string, unknown>) => "apiKey" in entry || "sessionCookie" in entry),
+                );
+                const source = routeSourceByPath.get(routePath) ?? "";
+                const methodBlock = source.match(
+                    new RegExp(
+                        `export\\s+const\\s+${method.toUpperCase()}\\s*=\\s*apiHandler(?:<[^>]+>)?\\s*\\(([\\s\\S]*?),\\s*async\\s*\\(`,
+                    ),
+                );
+                const optionsText = methodBlock?.[1] ?? "";
+                const disablesIdempotency = optionsText.includes("idempotency: false") || optionsText.includes("auth: false");
+
+                if (routePath.startsWith("/api/v1/") && isMutating) {
+                    if (hasAppAuth && !disablesIdempotency && (!paramHeaders.includes("idempotency-key") || !op.responses?.["422"])) {
+                        missingIdempotency.push(key);
+                    }
+                    if ((!hasAppAuth || disablesIdempotency) && paramHeaders.includes("idempotency-key")) {
+                        unexpectedIdempotency.push(key);
+                    }
+                }
+            }
+        }
+
+        expect(missingOperationId).toEqual([]);
+        expect(duplicateOperationIds).toEqual([]);
+        expect(missingRetryAfter).toEqual([]);
+        expect(missingIfMatch).toEqual([]);
+        expect(missingIdempotency).toEqual([]);
+        expect(unexpectedIdempotency).toEqual([]);
+    });
+
     it("only the people searches ask a key for read on a POST, and none of them stores its answer", () => {
         const church = "/api/v1/churches/{id}";
         const searches = apiRoutes.filter(({ source }) => /\bscope:/.test(source));

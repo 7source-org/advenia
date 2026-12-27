@@ -4,8 +4,14 @@ export const MAX_PAGE_SIZE = 100;
 
 /** Standard pagination query of list endpoints: `?page=1&pageSize=20` (strings coerced to numbers). */
 export const paginationQuery = z.object({
-    page: z.coerce.number().int().min(1).default(1),
-    pageSize: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).default(20),
+    page: z.coerce.number().int().min(1).default(1).meta({ description: "1-based page number", example: 1 }),
+    pageSize: z.coerce
+        .number()
+        .int()
+        .min(1)
+        .max(MAX_PAGE_SIZE)
+        .default(20)
+        .meta({ description: `Items per page (1–${MAX_PAGE_SIZE})`, example: 20 }),
 });
 
 export type PaginationQuery = z.infer<typeof paginationQuery>;
@@ -33,7 +39,11 @@ export async function pageOrLast<Q extends PaginationQuery, List extends Paginat
 export const paginatedSchema = <T extends z.ZodType>(item: T) =>
     z.object({
         data: z.array(item),
-        pagination: z.object({ page: z.number().int(), pageSize: z.number().int(), total: z.number().int() }),
+        pagination: z.object({
+            page: z.number().int().meta({ example: 1 }),
+            pageSize: z.number().int().meta({ example: 20 }),
+            total: z.number().int().meta({ example: 42 }),
+        }),
     });
 
 /** `skip`/`take` for Prisma from a pagination query. */

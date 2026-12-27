@@ -88,6 +88,7 @@ registry.registerPath({
     security: authenticated,
     request: {
         params: z.object({ id: z.string() }),
+        headers: z.object({ "If-Match": z.string().optional() }),
         body: { content: { "application/json": { schema: UpdateChurch } } },
     },
     responses: {

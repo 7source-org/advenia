@@ -37,6 +37,7 @@ registry.registerPath({
 registry.registerPath({
     method: "patch",
     path,
+    idempotency: false,
     tags,
     summary: "Update Church assistant settings",
     security,

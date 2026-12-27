@@ -10,6 +10,7 @@ const common = { 401: error("Missing or invalid credentials"), 404: error("Uploa
 registry.registerPath({
     method: "post",
     path: "/api/v1/uploads",
+    idempotency: false,
     tags: ["Uploads"],
     summary: "Upload a file",
     description: `Send the file as the raw request body with its \`Content-Type\` (e.g.

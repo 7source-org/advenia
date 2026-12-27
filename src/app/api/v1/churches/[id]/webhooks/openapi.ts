@@ -111,7 +111,11 @@ registry.registerPath({
     summary: "Change a webhook endpoint (URL, events, pause/resume)",
     description: "Only the fields sent change. Send `If-Match` with the ETag of the GET to fail with 412 if someone changed it since.",
     security: authenticated,
-    request: { params: webhookParams, body: { content: { "application/json": { schema: UpdateWebhookEndpoint } } } },
+    request: {
+        params: webhookParams,
+        headers: z.object({ "If-Match": z.string().optional() }),
+        body: { content: { "application/json": { schema: UpdateWebhookEndpoint } } },
+    },
     responses: {
         200: { ...json("Updated endpoint", WebhookEndpoint), headers: withEtag },
         400: error("Invalid data, or a URL that isn't HTTPS/public (WEBHOOK_URL_NOT_ALLOWED)"),

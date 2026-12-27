@@ -22,6 +22,7 @@ registry.registerPath({
 registry.registerPath({
     method: "delete",
     path: "/api/v1/me/sessions",
+    idempotency: false,
     tags: ["Users"],
     summary: "Sign out every other session",
     security,
@@ -38,6 +39,7 @@ registry.registerPath({
 registry.registerPath({
     method: "delete",
     path: "/api/v1/me/sessions/{id}",
+    idempotency: false,
     tags: ["Users"],
     summary: "Sign out one session",
     security,
@@ -54,6 +56,7 @@ registry.registerPath({
 registry.registerPath({
     method: "delete",
     path: "/api/v1/me/sessions/current",
+    idempotency: false,
     tags: ["Users"],
     summary: "Sign out the current session",
     description: "No body. Ends only this session. Apply every Set-Cookie expiration to this Instance. Idempotency-Key is ignored.",

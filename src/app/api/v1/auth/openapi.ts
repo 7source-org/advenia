@@ -122,6 +122,7 @@ registry.registerPath({
 registry.registerPath({
     ...common,
     path: "/api/v1/auth/change-password",
+    idempotency: false,
     security: [{ sessionCookie: [] }],
     summary: "Change the current login's password",
     description:

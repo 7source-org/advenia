@@ -24,6 +24,7 @@ registry.registerPath({
 registry.registerPath({
     method: "delete",
     path: "/api/v1/me",
+    idempotency: false,
     tags: ["Users"],
     summary: "Delete the current user's account (right to erasure)",
     description:

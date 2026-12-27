@@ -36,6 +36,7 @@ registry.registerPath({
 registry.registerPath({
     method: "patch",
     path,
+    idempotency: false,
     tags,
     summary:
         "Give or revoke acceptance (revoking erases conversations, summaries and preferences), opt out, set or clear preferences, or clear memory",

@@ -29,6 +29,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: "/api/v1/webhooks/meta",
+    idempotency: false,
     tags: ["Instance"],
     summary: "Receive private assistant messages, delivery statuses and Meta template events",
     description: "Events of other business accounts, unknown templates or other fields are acknowledged and ignored.",

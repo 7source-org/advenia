@@ -33,7 +33,9 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   `Paginated<T>` (`{ data, pagination: { page, pageSize, total } }`).
 - **OpenAPI**: `openapi.ts` next to the route, `security: authenticated`, output schemas named with
   `.meta({ id: "Name" })` (not `.openapi()` — zod 4 methods live on instances), imported in `src/lib/openapi/paths.ts`.
-  Every handler must be documented (architecture test).
+  `ApiRegistry.registerPath` automatically adds a deterministic `operationId`, `429` with `Retry-After`, and (for
+  authenticated mutating routes unless `idempotency: false`) the optional `Idempotency-Key` header and `422`.
+  Every handler and these contract invariants are enforced by `tests/architecture/architecture.test.ts`.
 - Only verified private assistant webhooks can construct the internal `whatsapp` Actor. Recheck the sender phone, connection
   and eligible Link on each turn. This channel cannot satisfy session-only checks.
 - **Server Action** (`src/app/(app)/<feature>/actions.ts`): `"use server"`; `runAction` → `requireActor()` →
@@ -81,8 +83,9 @@ Server Action (UI)     API route /api/v1/<feature> (other systems)
   `If-Match` 412, rate limit 429. Errors always in the standard shape (`toErrorResponse`) with a specific `code`.
 - Lists: `paginationQuery` (+ filters) → `Paginated<T>`, never unbounded. Exception: a Report, bounded by its period, a
   Report's Ministry filter choices (the Ministries of one Church) and a person's Assignment history answer in full,
-  unpaginated; so does the seven-day upcoming Reminder snapshot, and so do the Unified and the Monthly Schedule, bounded by one
-  Service and by one Ministry's month. Dates in ISO 8601 UTC, camelCase field names,
+  unpaginated; so do the seven-day upcoming Reminder snapshot, the Unified and Monthly Schedules (bounded by one Service
+  or one Ministry's month), and the small bounded lists `GET /api/v1/me/sessions`, `GET /api/v1/churches/{id}/ministry-catalog`
+  and `GET /api/v1/churches/{id}/assistant/provider-groups`. Dates in ISO 8601 UTC, camelCase field names,
   never secrets or internal fields (`select` explicitly in the service).
 - **People are never searched in an address**: `POST <list>/search` takes the `GET` list's query fields in the body
   (`optionalJson`), with `apiHandler({ route, scope: "read", idempotency: false })`; the `GET` route reads its query with

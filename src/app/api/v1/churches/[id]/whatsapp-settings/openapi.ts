@@ -53,6 +53,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: `${path}/pairing`,
+    idempotency: false,
     tags,
     summary: "Start or resume EvolutionAPI pairing for the Church",
     security,

@@ -11,6 +11,7 @@ registry.registerComponent("securitySchemes", "resendWebhookSignature", {
 registry.registerPath({
     method: "post",
     path: "/api/v1/webhooks/resend",
+    idempotency: false,
     tags: ["Notifications"],
     summary: "Reconcile a Resend e-mail delivery",
     security: [{ resendWebhookSignature: [] }],

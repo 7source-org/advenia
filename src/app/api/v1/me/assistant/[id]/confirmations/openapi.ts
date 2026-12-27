@@ -63,6 +63,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: `${base}/{confirmationId}/approve`,
+    idempotency: false,
     tags,
     summary:
         "Approve a `conversation` confirmation. Checked again first (deadline under the Church's current expiry, policy, your permissions, its target); approving twice or from two channels at once runs it once and answers the same outcome",
@@ -74,6 +75,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: `${base}/{confirmationId}/approve-authenticated`,
+    idempotency: false,
     tags,
     summary:
         "Approve in Advenia's secure form, with a signed-in session: any confirmation, an `authenticated` one only here, with the secrets it asks for (`secrets`: an export's password, a typed name). Church export also requires acknowledged: true after reading the disclosure. Never asked in the conversation",
@@ -85,6 +87,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: `${base}/{confirmationId}/reject`,
+    idempotency: false,
     tags,
     summary: "Reject a pending or invalidated confirmation: it never runs",
     security,

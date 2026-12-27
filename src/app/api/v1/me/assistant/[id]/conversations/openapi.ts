@@ -122,6 +122,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: `${base}/{conversationId}/messages`,
+    idempotency: false,
     tags,
     summary: "Send a request, with optional page context, and stream the reply",
     description:
@@ -142,6 +143,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path: `${base}/{conversationId}/messages/{messageId}/retry`,
+    idempotency: false,
     tags,
     summary: "Answer again the request of the latest interrupted or stopped reply, as a new reply",
     security,

@@ -60,6 +60,7 @@ registry.registerPath({
 registry.registerPath({
     method: "post",
     path,
+    idempotency: false,
     tags: ["Churches"],
     summary: "Request a Church export",
     description: `Queues a job that writes the whole Church, as it is at one instant, to a file encrypted with the password, made only to move the Church to another Instance. Follow it with \`GET …/exports/{exportId}\`; whoever requested it is also told in the app and by e-mail. The password (12 to 128 characters) is never stored and cannot be recovered: without it the file can be neither opened nor imported. Exporting changes nothing else in the Church. Recorded in its audit log (\`church.export.requested\`). \`Idempotency-Key\` is not honoured here, since it would keep a trace of the password: a repeated request is refused while the first is in progress. ${audience}`,
