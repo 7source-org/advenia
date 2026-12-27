@@ -163,6 +163,12 @@
             overscroll-behavior-y: none;
         }
     }
+    /* Touch devices: ensure interactive buttons meet the 44px minimum touch target without altering desktop density */
+    @media (pointer: coarse) {
+        [data-slot="button"] {
+            min-height: 2.75rem;
+        }
+    }
     /* No title leaves one word alone in its last line: the pages', the cards', the dialogs' and those of rich text */
     h1,
     h2,

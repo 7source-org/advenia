@@ -34,7 +34,7 @@ export function ServiceLifecycleButtons({
             <Button variant="outline" onClick={() => setAction(statusAction)}>
                 <RowVerb of={name}>{t(statusAction)}</RowVerb>
             </Button>
-            <Button variant="outline" onClick={() => setAction("delete")}>
+            <Button variant="destructive" onClick={() => setAction("delete")}>
                 <RowVerb of={name}>{t("delete")}</RowVerb>
             </Button>
             {action && (

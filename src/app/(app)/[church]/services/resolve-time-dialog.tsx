@@ -23,7 +23,7 @@ export function ResolveTimeDialog(props: ResolveTimeFormProps) {
     return (
         <FormDialog
             trigger={
-                <Button size="sm" variant="outline" {...preloadOnApproach(loadForm)}>
+                <Button size="sm" variant="default" {...preloadOnApproach(loadForm)}>
                     <RowVerb of={props.service.name}>{t("resolveTime")}</RowVerb>
                 </Button>
             }>
