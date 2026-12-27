@@ -1,5 +1,6 @@
 import type { Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
+import * as fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { reportCsv } from "./csv";
 import { type ReportLabels, reportLabels } from "./labels";
@@ -111,5 +112,62 @@ describe("schedulesCsv", () => {
             "2028-06-16,09:00–11:00 (dia seguinte),Vigília,,,,,,,,,Cancelado",
             "",
         ]);
+    });
+});
+
+describe("reportCsv properties", () => {
+    it("always emits a UTF-8 BOM and escapes spreadsheet formula prefixes", async () => {
+        const formulaPrefixArb = fc.constantFrom("=", "+", "-", "@");
+        const safeTextArb = fc.string({ maxLength: 40 }).filter((s) => !s.includes("\r") && !s.includes("\n"));
+
+        await fc.assert(
+            fc.asyncProperty(
+                formulaPrefixArb,
+                safeTextArb,
+                fc.option(fc.integer({ min: -1000, max: 1000 }), { nil: null }),
+                async (prefix, rest, num) => {
+                    const payload = `${prefix}${rest}`;
+                    const csv = await read(
+                        reportCsv({
+                            columns: [
+                                { label: "Name", type: "text", width: 20 },
+                                { label: "Count", type: "number", width: 10 },
+                            ],
+                            rows: [{ cells: [payload, num] }],
+                        }),
+                    );
+
+                    expect(csv.bom).toBe(true);
+                    expect(csv.lines[0]).toBe("Name,Count");
+                    const dataRow = csv.lines[1]!;
+                    // Unquoted starts with '=, '+, '-, '@ ; quoted starts with "'=, "'+, "'-, "'@
+                    expect(dataRow.startsWith(`'${prefix}`) || dataRow.startsWith(`"'${prefix}`)).toBe(true);
+                },
+            ),
+            { numRuns: 60 },
+        );
+    });
+
+    it("never throws for arbitrary text, numbers, nulls and dateTime cells", async () => {
+        const cellTextArb = fc.option(fc.string({ maxLength: 60 }), { nil: null });
+        await fc.assert(
+            fc.asyncProperty(fc.array(cellTextArb, { minLength: 1, maxLength: 10 }), async (values) => {
+                const csv = await read(
+                    reportCsv({
+                        columns: [
+                            { label: "Text", type: "text", width: 20 },
+                            { label: "When", type: "dateTime", width: 20 },
+                        ],
+                        rows: values.map((v) => ({ cells: [v, "2026-05-02T09:30"] })),
+                    }),
+                );
+
+                expect(csv.bom).toBe(true);
+                expect(csv.lines[0]).toBe("Text,When");
+                expect(csv.lines.join("\n")).toContain("2026-05-02 09:30");
+                expect(csv.lines.join("\n")).not.toContain("2026-05-02T09:30");
+            }),
+            { numRuns: 50 },
+        );
     });
 });

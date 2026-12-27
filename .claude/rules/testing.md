@@ -8,7 +8,9 @@ paths:
 
 - Unit (Vitest) next to the code: `file.test.ts(x)`, explicit imports from `vitest`. Components with translations:
   `renderWithIntl` from `@test/helpers/render`. Mock `next/navigation` and `@/lib/auth/client` as in
-  `sign-in-form.test.tsx`.
+  `sign-in-form.test.tsx`. Keep `@faker-js/faker` for seeds (`prisma/seed.ts`) and bulk volume tests with a fixed seed;
+  use `fast-check` property tests (`*.property.test.ts` or a `properties` block) for pure algorithmic, temporal,
+  parsing and sanitization modules instead of random data in example-based tests.
 - Service tests (Vitest, `npm run test:db`; some files: `npx vitest run --project db <paths>`): `service.db.test.ts`
   next to the service (or a themed `<topic>.db.test.ts` beside it), calling its exported functions against a real
   Postgres test database (`TEST_DATABASE_URL`, default: `DATABASE_URL`'s database + `_test`, plus worker clones
