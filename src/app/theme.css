@@ -1,6 +1,6 @@
 /*
- * Visual identity of the app: the Advenia design system's tokens, mapped onto the semantic tokens the components read. Each value names the design
- * system token it comes from (docs/product/README.md, "Visual identity").
+ * Visual identity of the app: the Advenia design system's tokens, mapped onto the semantic tokens the components read. Each
+ * value names the design system token it comes from (docs/product/README.md, "Visual identity").
  * Light under :root, dark under .dark (next-themes sets the class: the design system's [data-theme] is the same switch).
  * Fonts are configured in src/app/fonts.ts.
  * Keep text/background pairs at WCAG AA contrast (4.5:1) — tests/e2e/specs/accessibility.spec.ts checks every screen.
