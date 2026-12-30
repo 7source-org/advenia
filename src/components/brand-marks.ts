@@ -1,4 +1,5 @@
-// The Advenia marks, drawn unchanged from the original artwork. Only the paths are kept: the color comes from the theme (`--logo`), as the design system's navigation logo does.
+// The Advenia marks, drawn unchanged from the original artwork. Only the paths are kept: the color comes
+// from the theme (`--logo`), as the design system's navigation logo does.
 // Never edit them by hand.
 
 /** The horizontal logo (symbol + name): `advenia-horizontal-*.svg`. Minimum width 120 px. */

@@ -12,7 +12,6 @@ is the Church of its only Link, with no column of its own.
 
 - `user` rows with placeholder e-mails for people without a login: they would show in every user listing, a
   phone-only person would need an invented e-mail, and a real e-mail could become a login through forgot-password.
-- A forced-nullable `user.email`: undocumented, and needs guards across Better Auth and this repo (research in
-  Person and login in Better Auth).
+- A forced-nullable `user.email`: undocumented, and needs guards across Better Auth and this repo.
 - Identity on the Person for everyone, synced to `user` by hooks: two copies that can drift, and a merge would have to
   reconcile them.

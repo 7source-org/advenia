@@ -18,8 +18,8 @@ matching `.agents/skills/<name>/SKILL.md` files for the UI in scope. Skip them f
 | `vercel-react-view-transitions` | When a ticket includes route, shared element, list or state transitions, specify what the motion communicates. Check support in the installed React and Next.js versions. Verify the flow with reduced motion and without transition support. |
 
 During `/implement`, apply the relevant guidance within the ticket’s scope. Keep the [UI rules](../../.claude/rules/ui.md),
-[visual identity](../product/README.md#visual-identity) and installed framework documentation authoritative. Preserve authorization before dependent reads,
-Church isolation in caches and `prefetch={false}` on Church entry links. Do not enable experimental features or add
+[visual identity](../product/README.md#visual-identity) and installed framework documentation authoritative. Preserve
+authorization before dependent reads, Church isolation in caches and `prefetch={false}` on Church entry links. Do not enable experimental features or add
 animations solely because a skill lists them.
 
 ## Planning and tickets
@@ -34,8 +34,8 @@ animations solely because a skill lists them.
 - `/to-tickets` ends by writing the batch plan, `.scratch/<plan>/batches.md` (consecutive tickets in dependency order,
   in the local tracker), saved with the tickets, so
   `/implement` starts from it. Size batches to one context window: a ticket that adds a migration, an API and a screen
-  fills a session alone, so it is a batch of one; group only smaller tickets, up to 3. The plan links to the spec's rules and quotes them word
-  for word: a paraphrase becomes a second rule, and the code follows it.
+  fills a session alone, so it is a batch of one; group only smaller tickets, up to 3. The plan links to the spec's
+  rules and quotes them word for word: a paraphrase becomes a second rule, and the code follows it.
 - When the user settles a question, above all against a research finding, record it in the map the same turn: the answer
   under Decisions so far and what it rules out under Out of scope. Later tickets and sessions build on it without
   researching it again.
@@ -69,7 +69,7 @@ tight or a ticket outgrows its estimate, stop the batch there and leave the rest
 3. At the end of the batch, run `/code-review` alongside the full suites on the same committed batch tip: the service
    suite (`npm run test:db`), then the production e2e suite (`npm run test:e2e:prod`), one after the other, each with
    `run_in_background`. Run nothing else heavy while one runs, not even a few service files: a busy machine
-   turns into timeouts, and both scripts refuse a second run of themselves. Give reviewers the starting commit as
+   causes timeouts, and both scripts refuse a second run of themselves. Give reviewers the starting commit as
    base, the batch tip as end, and every batch ticket as the spec. Keep the working tree at that tip while the suites
    run. Save each reviewer's report as it arrives to `.scratch/<plan>/reviews/batch-<N>.md` (Standards, then Spec), so
    a session cut short resumes from the findings instead of reviewing again.

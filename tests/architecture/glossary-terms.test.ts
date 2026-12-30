@@ -3,8 +3,7 @@ import { describe, expect, it } from "vitest";
 import es419 from "../../messages/es-419.json";
 import ptBR from "../../messages/pt-BR.json";
 
-// Words GLOSSARY.md rules out, as they slip into translations (the reviews of the assistant tickets found them more than
-// once). Older strings still hold some: `known` is how many there are now. It may only go down: a new string uses the
+// Words GLOSSARY.md rules out, as they slip into translations. Older strings still hold some: `known` is how many there are now. It may only go down: a new string uses the
 // glossary's word, and a fix lowers the number here.
 
 type Avoided = { word: RegExp; use: string; known: number };

@@ -24,7 +24,8 @@ import {
     swapHistoryReport,
 } from "./service";
 
-// Reports stay fast and bounded in memory for a large Church over the longest period they take: it guards the one-year limit and the in-memory xlsx and PDF.
+// Reports stay fast and bounded in memory for a large Church over the longest period they take: it guards
+// the one-year limit and the in-memory xlsx and PDF.
 
 const MAX_SECONDS = 10;
 const MAX_HEAP_GROWTH_MB = 512;

@@ -9,8 +9,7 @@ paths:
 
 - Visual identity is the Advenia design system (`docs/product/README.md`, "Visual identity"): its tokens, Outfit,
   logos and voice are the reference for `src/app/theme.css`, `src/app/fonts.ts`, `src/components/logo.tsx` and every
-  screen. Its components are a starting point, not a contract: adapt one, build one it lacks or skip one when the
-  product needs it (their copy and sample data are placeholders, never domain rules). 
+  screen. Components may be adapted, added or dropped when the product needs it.
 - Only semantic theme tokens (`bg-background`, `text-muted-foreground`, `bg-primary`, `border`...) — fixed colors
   (`bg-blue-500`, `text-white`, `bg-[#fff]`) are a lint error.
 - No hardcoded text in JSX, nor in the attributes people see or hear (`aria-label`, `title`, `alt`, `placeholder`...):
