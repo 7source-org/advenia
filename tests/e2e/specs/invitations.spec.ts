@@ -70,8 +70,13 @@ test.describe("Invitations (UI)", () => {
         const page = await inviteePage(browser);
 
         await page.goto(path);
-        await page.getByRole("button", { name: "Decline" }).click();
-        await page.getByRole("alertdialog").getByRole("button", { name: "Decline" }).click();
+        // A click before the page is interactive opens nothing: it is repeated until the dialog is there
+        const dialog = page.getByRole("alertdialog");
+        await expect(async () => {
+            if (!(await dialog.isVisible())) await page.getByRole("button", { name: "Decline" }).click();
+            await expect(dialog).toBeVisible({ timeout: 2000 });
+        }).toPass();
+        await dialog.getByRole("button", { name: "Decline" }).click();
         await expect(page.getByRole("heading", { level: 1, name: "Invitation declined" })).toBeFocused();
 
         const read = await administrator.context.request.get(`/api/v1/churches/${church.id}/persons/${person.id}`);
