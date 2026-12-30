@@ -24,6 +24,8 @@ const nextConfig: NextConfig = {
             "./src/fonts/Outfit-SemiBold.ttf",
             "./src/fonts/Outfit-Oblique.ttf",
         ],
+        // PDF.js finds its worker by a path it builds at runtime, which tracing misses: without it no PDF source is read
+        "/api/v1/churches/*/assistant/knowledge/sources": ["./node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"],
     },
     // The opt-out URL and its confirmation carry the same signed capability.
     logging: { incomingRequests: { ignore: [/^\/(?:api\/v1\/)?whatsapp-opt-out(?:\/|\?|$)/] } },
