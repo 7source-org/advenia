@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Each release is on Docker Hub as `7source/advenia`, for Intel/AMD and ARM servers, with a second image
+  (`7source/advenia:<version>-migrate`) that applies the database migrations. One image serves any domain and name: every
+  setting is read when it starts.
+
 - People can reply on WhatsApp by quoting a Notification. "I confirm" confirms its single pending Assignment in that
   Church's own conversation. The reply is accepted only when the quote matches the original delivery to their number,
   and their access and acceptance are current.

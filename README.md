@@ -143,15 +143,18 @@ curl -X POST -H "x-api-key: sk_..." -H "Idempotency-Key: $(uuidgen)" -H "Content
 
 ## Deployment
 
+Each release is on Docker Hub as [`7source/advenia`](https://hub.docker.com/r/7source/advenia), for `linux/amd64` and
+`linux/arm64`. It needs PostgreSQL 18 and S3-compatible storage. Replace `<version>` with a release, such as `0.1.0`:
+
 ```bash
-docker build -t app \
-  --build-arg NEXT_PUBLIC_APP_URL=https://app.example.com \
-  --build-arg NEXT_PUBLIC_APP_NAME="My App" .
-docker build --target migrate -t app-migrate .   # runs `prisma migrate deploy`
+docker run --rm --env-file .env 7source/advenia:<version>-migrate                       # database migrations
+docker run -d --name advenia --env-file .env -p 3000:3000 7source/advenia:<version>     # application
 ```
 
-- `NEXT_PUBLIC_*` values are embedded at build time; every other variable (secrets included) is read at runtime.
-- Run the `migrate` image as a Job or initContainer before rolling out a new version.
+- Every variable is read when the container starts, `NEXT_PUBLIC_*` included: the same image serves any domain and name.
+  [`.env.example`](.env.example) describes them all. `--env-file` takes values literally: write them without quotes.
+- Run the `-migrate` image, of the same version, as a Job or initContainer before rolling out a new version.
+- To build the images yourself: `docker build -t advenia .` and `docker build --target migrate -t advenia:migrate .`.
 - On startup with new IANA time zone data, the application recalculates the instants of future Services in their
   stored zones. The calendar flags newly skipped or repeated hours for a Church administrator to confirm.
   On the first rollout, a repeated hour in a Service created before rule versions were tracked needs confirmation
@@ -197,7 +200,10 @@ e-mail jobs before switching transports or rotating the Resend API key.
 GitHub Actions (`.github/workflows/ci.yml`) runs on every pull request and push to `main`: lint, types and unit tests;
 then E2E tests against the **production Docker image** with the real services (`npm run setup` + Playwright),
 followed by a graceful shutdown check. Failed E2E runs upload the Playwright report, traces and logs as artifacts.
-Deployment is up to each app.
+
+Pushing a tag such as `v0.1.0`, equal to the version in `package.json`, runs `.github/workflows/docker.yml`: it builds the
+images for each platform, starts them against a real database and storage (`scripts/image-smoke.sh`) and publishes them to
+Docker Hub. It needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Run by hand, it does everything but publish.
 
 ## Developing with Claude Code
 
