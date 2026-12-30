@@ -56,7 +56,9 @@ done
 echo "readiness: ${ready:-no answer}"
 grep -q '"status":"ok"' <<< "${ready}"
 
-request /sign-in | grep -q "Smoke Church"
+# Read whole before the search: `grep -q` closes the pipe at the first match, which fails the request
+page="$(request /sign-in)"
+grep -q "Smoke Church" <<< "${page}"
 echo "name read at runtime: ok"
 
 # The assistant reads PDF sources with PDF.js, whose worker is loaded by a path the build does not see
