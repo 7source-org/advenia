@@ -1,10 +1,8 @@
-# Production image (Next.js standalone).
-#   docker build -t app .                        → application image (default)
-#   docker build --target migrate -t app-migrate .  → runs `prisma migrate deploy` (Job/initContainer)
+# Production images (Next.js standalone).
+#   docker build -t advenia .                                → application image (default)
+#   docker build --target migrate -t advenia:migrate .       → runs `prisma migrate deploy` (Job/initContainer)
 #
-# NEXT_PUBLIC_* variables are embedded in the browser JavaScript at build time:
-#   docker build --build-arg NEXT_PUBLIC_APP_URL=https://app.example.com --build-arg NEXT_PUBLIC_APP_NAME=App .
-# All the others (secrets included) are read at runtime — they never go into the image.
+# One image serves any Instance: every variable, NEXT_PUBLIC_* and secrets included, is read when the container starts.
 
 FROM node:24-alpine AS base
 WORKDIR /app
@@ -18,12 +16,8 @@ RUN npm ci
 
 # ── Build ────────────────────────────────────────────────────────────────────
 FROM base AS builder
-ARG NEXT_PUBLIC_APP_URL=http://localhost:3000
-ARG NEXT_PUBLIC_APP_NAME=App
-# SKIP_ENV_VALIDATION and the placeholder secret exist only in this stage (not in the final image)
-ENV NEXT_PUBLIC_APP_URL=$NEXT_PUBLIC_APP_URL \
-    NEXT_PUBLIC_APP_NAME=$NEXT_PUBLIC_APP_NAME \
-    SKIP_ENV_VALIDATION=1 \
+# These values exist only in this stage: the final image has none of them
+ENV SKIP_ENV_VALIDATION=1 \
     BETTER_AUTH_SECRET=build-only-placeholder-never-used-at-runtime
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -34,11 +28,18 @@ FROM builder AS sizes
 RUN npm run check:sizes
 
 # ── Database migrations ──────────────────────────────────────────────────────
+# Only the Prisma CLI, at the versions of package-lock.json: the whole node_modules would make a 2 GB image
+FROM base AS migrate-deps
+COPY package.json package-lock.json .npmrc ./
+COPY scripts/prisma-only-package.mjs ./scripts/
+RUN node scripts/prisma-only-package.mjs && npm install --no-audit --no-fund && rm -r scripts
+
 FROM base AS migrate
-COPY --from=deps /app/node_modules ./node_modules
+COPY --from=migrate-deps /app/node_modules ./node_modules
 COPY package.json prisma.config.ts ./
 COPY prisma ./prisma
-CMD ["npx", "prisma", "migrate", "deploy"]
+USER node
+CMD ["node", "node_modules/prisma/build/index.js", "migrate", "deploy"]
 
 # ── Runtime ──────────────────────────────────────────────────────────────────
 FROM base AS runner
