@@ -2,8 +2,8 @@
 
 Advenia is an open source system by 7Source for the local administration of Seventh-day Adventist churches. It covers
 the life of the local church that ACMS (treasury, secretariat and inventory) does not: ministry schedules first, and
-later the follow-up of visitors and Bible studies. There is no technical integration with
-ACMS and no official link with the denomination: the church's official emblem is never used.
+later the follow-up of visitors and Bible studies. There is no technical integration with ACMS and no
+official link with the denomination: the church's official emblem is never used.
 
 The name comes from Latin _advenire_, "to arrive": the visitor who arrives and is welcomed, and Christ, who comes
 (Revelation 22:20). Matthew 25 is its foundation: being prepared (organization), serving with one's gifts (schedules and
