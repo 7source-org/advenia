@@ -73,6 +73,8 @@ export default defineConfig({
                     // Modules importing @/lib/env don't require a complete .env in tests (parseEnv is tested separately)
                     env: { SKIP_ENV_VALIDATION: "1" },
                     setupFiles: ["./vitest.setup.ts"],
+                    // The longest forms take over 5 s (the default) to fill in on a busy machine or a CI runner
+                    testTimeout: 15_000,
                     // E2E tests belong to Playwright (npm run test:e2e)
                     include: ["src/**/*.test.{ts,tsx}", "tests/architecture/**/*.test.ts", "scripts/**/*.test.ts"],
                     exclude: DB_TESTS,

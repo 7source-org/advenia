@@ -123,7 +123,9 @@ describe("SignInForm", () => {
 
         const alert = await screen.findByRole("alert");
         expect(alert).toHaveTextContent("Incorrect email or password");
-        expect(alert.compareDocumentPosition(screen.getByRole("button", { name: "Sign in" }))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        // The button is ready again a moment after the message shows
+        const button = await screen.findByRole("button", { name: "Sign in" });
+        expect(alert.compareDocumentPosition(button)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
         expect(screen.getByLabelText("Password")).toHaveFocus();
     });
 
