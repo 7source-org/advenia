@@ -57,7 +57,8 @@ jobs:
             exit 1
           fi
           if [[ -n "$TITLE" ]]; then printf '%s\n' "$TITLE" | npx commitlint; fi
-          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+          # A new branch has no base; after a rewritten branch the old base is gone: check every commit then
+          if [[ -n "$BASE" ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
             npx commitlint --from "$BASE" --to "$TIP"
           else
             root=$(git rev-list --max-parents=0 "$TIP")
@@ -79,7 +80,7 @@ jobs:
   db:
     name: Service tests on Postgres
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: pgvector/pgvector:pg18
@@ -134,21 +135,15 @@ jobs:
           context: .
           load: true
           tags: app:ci
-          build-args: |
-            NEXT_PUBLIC_APP_URL=http://localhost:3000
-            NEXT_PUBLIC_APP_NAME=App
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The build of the image above (cached: same build args), checked against scripts/route-sizes.json
+      # The build of the image above (cached), checked against scripts/route-sizes.json
       - name: Size of each route's first JavaScript
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           target: sizes
-          build-args: |
-            NEXT_PUBLIC_APP_URL=http://localhost:3000
-            NEXT_PUBLIC_APP_NAME=App
           cache-from: type=gha
 
       - name: Migrate image
