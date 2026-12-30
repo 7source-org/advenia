@@ -31,6 +31,12 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     steps:
+      # As in ci.yml: with an almost full disk, SeaweedFS refuses every write
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          df -h /
+
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: The tag is the version of package.json
