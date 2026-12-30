@@ -1498,6 +1498,11 @@ test("Churches choose how the assistant confirms actions, which run only once ap
             await refreshed.getByRole("button", { name: "Reject" }).click();
             await expect(refreshed).toContainText("Rejected");
             await expect(refreshed).toBeFocused();
+            // Its toast leaves before the next rejection shows the same one (and never while the pointer is over it)
+            const toast = page.getByText("Rejected: nothing was changed.");
+            await expect(toast).toBeVisible();
+            await page.mouse.move(0, 0);
+            await expect(toast).toHaveCount(0);
             expect((await (await api.get(schedule)).json()).status).toBe("draft");
         });
 
