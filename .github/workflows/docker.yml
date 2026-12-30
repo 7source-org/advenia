@@ -1,0 +1,144 @@
+# Publishes the images to Docker Hub when a version tag is pushed: v1.2.3 becomes 1.2.3, 1.2 and latest for the
+# application, and the same with `-migrate` for the image that applies the database migrations.
+#   build   → builds both images on a machine of each platform, tests them there (scripts/image-smoke.sh) and uploads
+#             them without a tag
+#   publish → gives the tags to what every platform uploaded
+# Run by hand ("Run workflow"), it builds and tests, and publishes nothing.
+name: Docker
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: 7source/advenia
+
+jobs:
+  build:
+    name: Build and test (${{ matrix.arch }})
+    if: github.repository == '7source-org/advenia'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: The tag is the version of package.json
+        if: github.ref_type == 'tag'
+        run: test "$GITHUB_REF_NAME" = "v$(jq -r .version package.json)"
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Application image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: advenia:test
+
+      - name: Migrate image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: migrate
+          load: true
+          tags: advenia:test-migrate
+
+      - name: Test the images
+        run: scripts/image-smoke.sh advenia:test advenia:test-migrate
+
+      - name: Log in to Docker Hub
+        if: github.ref_type == 'tag'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      # Built above: these two only upload the layers
+      - name: Upload the application image
+        if: github.ref_type == 'tag'
+        id: app
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Upload the migrate image
+        if: github.ref_type == 'tag'
+        id: migrate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          target: migrate
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.licenses=Apache-2.0
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
+      - name: Save the digests
+        if: github.ref_type == 'tag'
+        env:
+          APP: ${{ steps.app.outputs.digest }}
+          MIGRATE: ${{ steps.migrate.outputs.digest }}
+        run: |
+          mkdir -p digests/app digests/migrate
+          touch "digests/app/${APP#sha256:}" "digests/migrate/${MIGRATE#sha256:}"
+
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
+        if: github.ref_type == 'tag'
+        with:
+          name: digests-${{ matrix.arch }}
+          path: digests/
+          retention-days: 1
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          path: digests
+          pattern: digests-*
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Tag both images for every platform
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          publish() { # <folder of digests> <suffix>
+            local tags=(--tag "$IMAGE:$version$2")
+            # A pre-release (1.2.3-rc.1) gets only its own tag
+            if [[ "$version" != *-* ]]; then tags+=(--tag "$IMAGE:${version%.*}$2" --tag "$IMAGE:latest$2"); fi
+            local images=() digest
+            for digest in "digests/$1"/*; do images+=("$IMAGE@sha256:${digest##*/}"); done
+            docker buildx imagetools create "${tags[@]}" "${images[@]}"
+            docker buildx imagetools inspect "$IMAGE:$version$2"
+          }
+          publish migrate -migrate
+          publish app ""
