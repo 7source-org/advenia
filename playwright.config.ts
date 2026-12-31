@@ -81,7 +81,7 @@ export default defineConfig({
     // metadata: undefined, // Default: undefined
 
     // Project name.
-    name: process.env.NEXT_PUBLIC_APP_NAME ?? "<app-name>", // Default: undefined
+    name: process.env.NEXT_PUBLIC_APP_NAME ?? "Advenia", // Default: undefined
 
     // Directory where test artifacts (screenshots, videos, traces) are stored.
     outputDir: "./tests/e2e/test-results", // Default: "./test-results"
