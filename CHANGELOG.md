@@ -7,6 +7,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A new local installation is named Advenia instead of `<app-name>`, and its e-mails come from Advenia instead of `My App`.
+  An existing `.env` keeps its values: change `NEXT_PUBLIC_APP_NAME` and `EMAIL_FROM` there.
+
 ## [0.1.0] - 2026-12-30
 
 ### Added
