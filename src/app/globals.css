@@ -69,6 +69,18 @@
     --color-ministry-rose-ink: var(--ministry-rose-ink);
     --color-ministry-slate-soft: var(--ministry-slate-soft);
     --color-ministry-slate-ink: var(--ministry-slate-ink);
+    --color-destructive-soft: var(--destructive-soft);
+    --color-success: var(--success);
+    --color-success-soft: var(--success-soft);
+    --color-warning: var(--warning);
+    --color-warning-soft: var(--warning-soft);
+    --color-overlay: var(--overlay);
+    --shadow-card: var(--elevation-card);
+    --shadow-pop: var(--elevation-pop);
+    /* .t-caption: `text-xs` is the smallest size of the app, for badges, counts and short uppercase labels only. Supporting
+       text is `text-sm` (.t-small) and what people came to read, tap or type is `text-base` (.t-body) */
+    --text-xs: var(--type-caption-size);
+    --text-xs--line-height: var(--type-caption-line);
     /* The design system's radii (theme.css): sm and md small, lg the control, xl the card, beyond that its largest */
     --radius-sm: var(--radius-small);
     --radius-md: var(--radius-small);
@@ -93,6 +105,21 @@
     font-family: var(--font-heading);
     font-size: var(--type-heading-size);
     line-height: var(--type-heading-line);
+    font-weight: 600;
+}
+
+/* .adv-card__title: the title of a card */
+@utility type-card {
+    font-family: var(--font-heading);
+    font-size: var(--type-card-size);
+    line-height: var(--type-card-line);
+    font-weight: 600;
+}
+
+/* .t-label: a field's name */
+@utility type-label {
+    font-size: var(--type-label-size);
+    line-height: var(--type-label-line);
     font-weight: 600;
 }
 
@@ -165,7 +192,9 @@
     }
     /* Touch devices: ensure interactive buttons meet the 44px minimum touch target without altering desktop density */
     @media (pointer: coarse) {
-        [data-slot="button"] {
+        /* `.group\/button` is a link dressed by `buttonVariants` */
+        [data-slot="button"],
+        .group\/button {
             min-height: 2.75rem;
         }
     }

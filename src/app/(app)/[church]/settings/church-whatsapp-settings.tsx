@@ -206,7 +206,7 @@ export function ChurchWhatsAppSettings({
                                 {t("save")}
                             </PendingButton>
                             <span role="status">
-                                <Badge variant={settings.status === "connected" ? "default" : "outline"}>{t(settings.status)}</Badge>
+                                <Badge variant={settings.status === "connected" ? "success" : "outline"}>{t(settings.status)}</Badge>
                             </span>
                             {canPair && settings.status !== "connected" && (
                                 <PendingButton type="button" variant="outline" pending={pairingRequest} disabled={saving} onClick={pair}>

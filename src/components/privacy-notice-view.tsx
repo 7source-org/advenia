@@ -26,11 +26,11 @@ export function PrivacyNoticeView({ notice, country, className, collapseLabel }:
             </p>
             {collapseLabel ? (
                 <details>
-                    <summary className="cursor-pointer text-sm font-medium">{collapseLabel}</summary>
-                    <RichTextContent className="mt-4" html={html} lang={language} />
+                    <summary className="cursor-pointer text-base font-medium">{collapseLabel}</summary>
+                    <RichTextContent className="mt-4 max-w-prose" html={html} lang={language} />
                 </details>
             ) : (
-                <RichTextContent html={html} lang={language} />
+                <RichTextContent className="max-w-prose" html={html} lang={language} />
             )}
             {contact && (
                 <section aria-labelledby={contactId} className="flex flex-col gap-2 rounded-xl border bg-muted/40 p-4">
@@ -38,7 +38,7 @@ export function PrivacyNoticeView({ notice, country, className, collapseLabel }:
                         {t("contactTitle")}
                     </h2>
                     <p className="text-muted-foreground text-sm">{t("contactWhy")}</p>
-                    <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
+                    <dl className="grid gap-x-6 gap-y-1 text-base sm:grid-cols-[auto_1fr]">
                         <dt className="text-muted-foreground">{t("contactName")}</dt>
                         <dd className="font-medium">{contact.name}</dd>
                         <dt className="text-muted-foreground">{t("contactEmail")}</dt>

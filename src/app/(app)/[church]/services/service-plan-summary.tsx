@@ -10,7 +10,7 @@ export async function ServicePlanSummary({ ministries }: { ministries: readonly 
             {ministries.map((ministry) => (
                 <li
                     key={ministry.ministryId}
-                    className="flex flex-wrap items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground">
+                    className="flex flex-wrap items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-sm text-muted-foreground">
                     <span className="font-medium text-foreground">{ministry.name}</span>
                     <span>
                         {ministry.positions

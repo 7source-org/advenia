@@ -173,7 +173,7 @@ function ReadStep({ contents, acknowledged, onAcknowledge, onContinue }: ReadSte
         <div className="space-y-6">
             <div className="bg-muted/40 flex gap-3 rounded-lg border p-4">
                 <TriangleAlertIcon aria-hidden className="text-muted-foreground mt-0.5 size-5 shrink-0" />
-                <div className="space-y-1 text-sm">
+                <div className="space-y-1 text-base">
                     <p className="font-medium">{t("warningTitle")}</p>
                     <p>{contents.warning}</p>
                 </div>
@@ -182,7 +182,7 @@ function ReadStep({ contents, acknowledged, onAcknowledge, onContinue }: ReadSte
                 {lists.map(({ title, items }) => (
                     <section key={title} className="space-y-2">
                         <h3 className="font-medium">{title}</h3>
-                        <ul className="list-disc space-y-1 ps-5 text-sm">
+                        <ul className="list-disc space-y-1 ps-5 text-base">
                             {items.map(({ key, text }) => (
                                 <li key={key}>{text}</li>
                             ))}
@@ -240,7 +240,7 @@ function PasswordStep({ churchId, onBack, onRequested }: PasswordStepProps) {
     return (
         <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="max-w-xl">
             <FieldGroup>
-                <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("passwordWarning")}</p>
+                <p className="bg-muted/40 rounded-lg border p-4 text-base">{t("passwordWarning")}</p>
                 {(["password", "confirmPassword"] as const).map((name) => (
                     <Controller
                         key={name}
@@ -342,7 +342,7 @@ function FollowStep({ churchId, current, onChange, onDownload, onStartOver }: Fo
                             size: format.number(Math.max(shown.size! / 1_000_000, 0.1), { maximumFractionDigits: 1 }),
                         })}
                     </a>
-                    <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("advice")}</p>
+                    <p className="bg-muted/40 rounded-lg border p-4 text-base">{t("advice")}</p>
                 </>
             )}
             {!shownInProgress && (

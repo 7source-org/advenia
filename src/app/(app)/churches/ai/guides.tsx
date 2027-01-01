@@ -60,7 +60,7 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
                 </CardAction>
             </CardHeader>
             <CardContent className="max-w-full overflow-x-auto">
-                <table className="w-full border-collapse text-sm">
+                <table className="w-full border-collapse text-base">
                     <caption className="sr-only">{t("title")}</caption>
                     <thead>
                         <tr className="border-b text-left">
@@ -90,10 +90,10 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
                                 <td className="py-2 pr-3">
                                     {language.release ?? t("none")}
                                     {language.release && !language.compatible && (
-                                        <span className="block text-xs text-muted-foreground">{t("incompatible")}</span>
+                                        <span className="block text-sm text-muted-foreground">{t("incompatible")}</span>
                                     )}
                                     {language.discontinued && language.compatible && (
-                                        <span className="block text-xs text-muted-foreground">{t("discontinued")}</span>
+                                        <span className="block text-sm text-muted-foreground">{t("discontinued")}</span>
                                     )}
                                 </td>
                                 <td className="py-2 pr-3">{format.number(language.guides)}</td>
@@ -101,7 +101,7 @@ export function GuidesCard({ status }: { status: GuidesStatus }) {
                                 <td className="py-2">
                                     {t(`result.${language.result}`)}
                                     {language.error && (
-                                        <span className="block text-xs text-muted-foreground">{t(`error.${language.error}`)}</span>
+                                        <span className="block text-sm text-muted-foreground">{t(`error.${language.error}`)}</span>
                                     )}
                                 </td>
                             </tr>

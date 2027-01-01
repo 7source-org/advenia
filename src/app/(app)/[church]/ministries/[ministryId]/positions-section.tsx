@@ -17,7 +17,7 @@ export async function PositionsSection({ context, searchParams }: Props) {
     return (
         <section aria-labelledby="ministry-positions" className="flex max-w-2xl flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="ministry-positions" className="text-lg font-semibold">
+                <h2 id="ministry-positions" className="type-heading">
                     {t("title")}
                 </h2>
                 {canManage && <PositionDialog churchId={church.id} ministryId={ministry.id} />}

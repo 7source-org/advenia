@@ -52,7 +52,7 @@ export default async function HistoryPage() {
                     <dl aria-label={t("counts.label")} className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                         {COUNTS.map((count) => (
                             <div key={count} className="flex flex-col gap-1 rounded-xl border bg-card p-3">
-                                <dt className="text-xs text-muted-foreground">{t(`counts.${count}`)}</dt>
+                                <dt className="text-sm text-muted-foreground">{t(`counts.${count}`)}</dt>
                                 <dd className="text-2xl font-semibold tabular-nums">{format.number(history.counts[count])}</dd>
                             </div>
                         ))}

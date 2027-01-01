@@ -79,7 +79,7 @@ export function WhatsAppAuthorizationForm({
     };
     return (
         <section aria-labelledby="whatsapp-authorization" className="space-y-3">
-            <h2 id="whatsapp-authorization" className="text-lg font-semibold">
+            <h2 id="whatsapp-authorization" className="type-heading">
                 {t("title")}
             </h2>
             <p className="text-sm text-muted-foreground">{t(authorization.required ? "description" : "descriptionInactive", { church })}</p>

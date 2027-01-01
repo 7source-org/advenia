@@ -2,10 +2,20 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Badge } from "@/components/ui/badge";
 import { type PersonStatus, invitationText } from "./person-view";
 
+/** Colour beside the words: given, waiting for the person, or said no. Never asked is a plain fact. */
+const CONSENT_VARIANTS = {
+    notRequested: "outline",
+    pending: "warning",
+    expired: "warning",
+    given: "success",
+    refused: "destructive",
+    revoked: "destructive",
+} as const;
+
 /** Where the Person's consent stands. */
 export function ConsentBadge({ person }: { person: Pick<PersonStatus, "consent"> }) {
     const t = useTranslations("Consent");
-    return person.consent && <Badge variant="outline">{t(`states.${person.consent.state}`)}</Badge>;
+    return person.consent && <Badge variant={CONSENT_VARIANTS[person.consent.state]}>{t(`states.${person.consent.state}`)}</Badge>;
 }
 
 /**
@@ -18,14 +28,14 @@ export function PersonBadges({ person }: { person: PersonStatus }) {
     return (
         <span className="flex flex-wrap gap-1">
             {person.removalDate && (
-                <Badge variant="outline">{t("removalOn", { date: format.dateTime(new Date(person.removalDate), "text") })}</Badge>
+                <Badge variant="warning">{t("removalOn", { date: format.dateTime(new Date(person.removalDate), "text") })}</Badge>
             )}
             {person.minor && <Badge variant="secondary">{t("minor")}</Badge>}
             <ConsentBadge person={person} />
             {!person.active && <Badge variant="destructive">{t("badgeInactive")}</Badge>}
             {person.guest && <Badge variant="secondary">{t("badgeGuest")}</Badge>}
             {person.hasLogin && <Badge variant="outline">{t("badgeLogin")}</Badge>}
-            {person.churchAdministrator && <Badge>{t("badgeChurchAdministrator")}</Badge>}
+            {person.churchAdministrator && <Badge variant="secondary">{t("badgeChurchAdministrator")}</Badge>}
             {!!person.unavailabilityCount && (
                 <Badge variant="outline">{t("unavailabilityCount", { count: person.unavailabilityCount })}</Badge>
             )}

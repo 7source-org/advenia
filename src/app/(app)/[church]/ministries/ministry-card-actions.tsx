@@ -124,7 +124,7 @@ function MinistryDeletionBlockedDialog({
                     <DialogDescription>{t("deleteBlockedDescription")}</DialogDescription>
                 </DialogHeader>
                 {details && (
-                    <div className="space-y-4 text-sm">
+                    <div className="space-y-4 text-base">
                         {details.totalServices > 0 && (
                             <section className="space-y-2">
                                 <h3 className="font-semibold">
@@ -146,7 +146,7 @@ function MinistryDeletionBlockedDialog({
                                     ))}
                                 </ul>
                                 {details.totalServices > details.services.length && (
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="text-sm text-muted-foreground">
                                         {t("deleteBlockedMore", {
                                             count: format.number(details.totalServices - details.services.length),
                                         })}
@@ -176,7 +176,7 @@ function MinistryDeletionBlockedDialog({
                                     ))}
                                 </ul>
                                 {details.totalSeries > details.series.length && (
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="text-sm text-muted-foreground">
                                         {t("deleteBlockedMore", {
                                             count: format.number(details.totalSeries - details.series.length),
                                         })}

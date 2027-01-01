@@ -46,7 +46,7 @@ function AssignmentCell({ assignment }: { assignment: SwapHistoryAssignment | nu
     return (
         <span className="flex flex-col">
             <span>{service.name}</span>
-            <span className="text-xs text-muted-foreground">
+            <span className="text-sm text-muted-foreground">
                 {t("assignment", {
                     date: formatLocalDate(format, service.localDate, "table"),
                     hours: formatServiceHours(format, services, service),
@@ -62,10 +62,10 @@ function OutcomeCell({ row }: { row: SwapHistoryRow }) {
     const tSwaps = useTranslations("Swaps");
     return (
         <span className="flex flex-col gap-1">
-            <Badge variant={row.outcome === "accepted" ? "default" : row.outcome === "pending" ? "outline" : "secondary"}>
+            <Badge variant={row.outcome === "accepted" ? "success" : row.outcome === "pending" ? "warning" : "secondary"}>
                 {tSwaps(`status.${row.outcome}`)}
             </Badge>
-            {row.voidReason && <span className="text-xs text-muted-foreground">{tSwaps(`voidReason.${row.voidReason}`)}</span>}
+            {row.voidReason && <span className="text-sm text-muted-foreground">{tSwaps(`voidReason.${row.voidReason}`)}</span>}
         </span>
     );
 }
@@ -182,7 +182,7 @@ export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRo
                     {rows.map((row) => (
                         <li
                             key={row.id}
-                            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm [content-visibility:auto]"
+                            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-base [content-visibility:auto]"
                             style={{ containIntrinsicBlockSize: "auto 200px" }}>
                             <div className="flex items-start justify-between gap-2">
                                 <span className="font-medium">
@@ -193,30 +193,30 @@ export function SwapHistoryTable({ rows, sort, timeZone }: { rows: SwapHistoryRo
                             </div>
                             <dl className="grid gap-1.5">
                                 <div>
-                                    <dt className="text-xs text-muted-foreground">{t("swaps.columns.requester")}</dt>
+                                    <dt className="text-sm text-muted-foreground">{t("swaps.columns.requester")}</dt>
                                     <dd className="flex flex-col gap-0.5">
                                         <PartyCell party={row.requester} />
                                         <AssignmentCell assignment={row.requesterAssignment} />
                                     </dd>
                                 </div>
                                 <div>
-                                    <dt className="text-xs text-muted-foreground">{t("swaps.columns.recipient")}</dt>
+                                    <dt className="text-sm text-muted-foreground">{t("swaps.columns.recipient")}</dt>
                                     <dd className="flex flex-col gap-0.5">
                                         <PartyCell party={row.recipient} />
                                         <AssignmentCell assignment={row.targetAssignment} />
                                     </dd>
                                 </div>
-                                <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                                <div className="flex justify-between gap-2 text-sm text-muted-foreground">
                                     <dt>{t("swaps.columns.requestedAt")}</dt>
                                     <dd>{instant(row.requestedAt)}</dd>
                                 </div>
-                                <div className="flex justify-between gap-2 text-xs text-muted-foreground">
+                                <div className="flex justify-between gap-2 text-sm text-muted-foreground">
                                     <dt>{t("swaps.columns.resolvedAt")}</dt>
                                     <dd>{instant(row.resolvedAt)}</dd>
                                 </div>
                                 {row.reason && (
                                     <div>
-                                        <dt className="text-xs text-muted-foreground">{t("swaps.columns.reason")}</dt>
+                                        <dt className="text-sm text-muted-foreground">{t("swaps.columns.reason")}</dt>
                                         <dd className="whitespace-pre-wrap">{row.reason}</dd>
                                     </div>
                                 )}

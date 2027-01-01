@@ -12,11 +12,11 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
                 <h1 className="type-title">Something went wrong</h1>
                 <p className="text-muted-foreground">The application hit an unexpected error.</p>
                 {error.digest && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         Code: <span translate="no">{error.digest}</span>
                     </p>
                 )}
-                <button type="button" onClick={() => retry()} className="rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground">
+                <button type="button" onClick={() => retry()} className="rounded-lg bg-primary px-4 py-2 text-base text-primary-foreground">
                     Try again
                 </button>
             </body>

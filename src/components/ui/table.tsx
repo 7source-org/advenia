@@ -3,10 +3,11 @@
 import * as React from "react";
 import { cn } from "cn";
 
+// Fix: the design system's table: 15 px rows with room between them, and quieter column names
 function Table({ className, ...props }: React.ComponentProps<"table">) {
     return (
         <div data-slot="table-container" className="relative w-full overflow-x-auto">
-            <table data-slot="table" className={cn("w-full caption-bottom text-sm", className)} {...props} />
+            <table data-slot="table" className={cn("w-full caption-bottom text-[0.9375rem]", className)} {...props} />
         </div>
     );
 }
@@ -43,7 +44,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
         <th
             data-slot="table-head"
             className={cn(
-                "h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground [&:has([role=checkbox])]:pr-0",
+                "h-12 px-3 text-left align-middle text-sm font-semibold whitespace-nowrap text-muted-foreground first:pl-5 last:pr-5 [&:has([role=checkbox])]:pr-0",
                 className,
             )}
             {...props}
@@ -55,7 +56,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     return (
         <td
             data-slot="table-cell"
-            className={cn("p-2 align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0", className)}
+            className={cn("px-3 py-3 align-middle whitespace-nowrap first:pl-5 last:pr-5 [&:has([role=checkbox])]:pr-0", className)}
             {...props}
         />
     );

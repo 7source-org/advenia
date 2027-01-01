@@ -105,7 +105,7 @@ export function PublishMonthDialog({
                                 {preview.ministry.name}
                             </h3>
                             <section aria-labelledby={readyHeadingId} className="space-y-2">
-                                <h4 id={readyHeadingId} className="text-sm font-semibold">
+                                <h4 id={readyHeadingId} className="text-base font-semibold">
                                     {t("readyToPublish", { count: preview.ready.length })}
                                 </h4>
                                 {preview.ready.length > 0 ? (
@@ -120,7 +120,7 @@ export function PublishMonthDialog({
                                                 confirmationDeadline,
                                                 conflicts,
                                             }) => (
-                                                <li key={scheduleId} className="space-y-0.5 p-3 text-sm">
+                                                <li key={scheduleId} className="space-y-0.5 p-3 text-base">
                                                     <p className="font-medium">{service.name}</p>
                                                     <p className="text-muted-foreground">
                                                         {format.dateTime(localDateOf(service.localDate), "table", { timeZone: "UTC" })}
@@ -166,12 +166,12 @@ export function PublishMonthDialog({
                             </section>
                             {preview.blocked.length > 0 && (
                                 <section aria-labelledby={blockedHeadingId} className="space-y-2">
-                                    <h4 id={blockedHeadingId} className="text-sm font-semibold">
+                                    <h4 id={blockedHeadingId} className="text-base font-semibold">
                                         {t("blockedDrafts", { count: preview.blocked.length })}
                                     </h4>
                                     <ul className="divide-y rounded-md border">
                                         {preview.blocked.map(({ scheduleId, service, blockers }) => (
-                                            <li key={scheduleId} className="space-y-1 p-3 text-sm">
+                                            <li key={scheduleId} className="space-y-1 p-3 text-base">
                                                 <p className="font-medium">{service.name}</p>
                                                 <p className="text-muted-foreground">
                                                     {format.dateTime(localDateOf(service.localDate), "table", { timeZone: "UTC" })}

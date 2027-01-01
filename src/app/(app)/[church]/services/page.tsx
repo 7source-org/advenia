@@ -79,13 +79,13 @@ async function ServicesPage({ params, searchParams }: Props) {
                 <Slide group="services" id={month} className="space-y-6">
                     <ServiceCalendar month={month} days={days} titleId="service-month" />
                     <section aria-labelledby="service-list" className="space-y-4">
-                        <h2 id="service-list" className="text-lg font-semibold">
+                        <h2 id="service-list" className="type-heading">
                             {t("list")}
                         </h2>
                         {data.length === 0 ? (
                             <p className="text-muted-foreground">{t("empty")}</p>
                         ) : (
-                            <ul className="divide-y rounded-lg border">
+                            <ul className="divide-y rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border">
                                 {data.map((service) => {
                                     const date = formatLocalDate(format, service.localDate, "text");
                                     const { start, end } = service.pendingTimes;
@@ -102,10 +102,10 @@ async function ServicesPage({ params, searchParams }: Props) {
                                                             {t(service.exceptionFields.length ? "seriesException" : "seriesOccurrence")}
                                                         </Badge>
                                                     )}
-                                                    {cancelled && <Badge variant="outline">{t("cancelled")}</Badge>}
-                                                    {pending && <Badge variant="secondary">{t("timePending")}</Badge>}
+                                                    {cancelled && <Badge variant="destructive">{t("cancelled")}</Badge>}
+                                                    {pending && <Badge variant="warning">{t("timePending")}</Badge>}
                                                     {service.planStatus === "needsReview" && (
-                                                        <Badge variant="secondary">{t("planNeedsReview")}</Badge>
+                                                        <Badge variant="warning">{t("planNeedsReview")}</Badge>
                                                     )}
                                                 </div>
                                                 <p className="text-sm text-muted-foreground">

@@ -65,7 +65,7 @@ export function ResolveTimeForm({ churchId, service }: ResolveTimeFormProps) {
                                 <FieldSet className="gap-2" data-invalid={fieldState.invalid}>
                                     <FieldLegend>{label}</FieldLegend>
                                     {pending.offsets.map((offset, index) => (
-                                        <label key={offset} className="flex items-center gap-2 text-sm">
+                                        <label key={offset} className="flex items-center gap-2 text-base">
                                             <input
                                                 type="radio"
                                                 name={fieldId}

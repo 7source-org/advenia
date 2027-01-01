@@ -26,7 +26,7 @@ export async function LeadersSection({ context, searchParams }: Props) {
         <section aria-labelledby={TITLE} className="flex max-w-2xl flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-col gap-1">
-                    <h2 id={TITLE} className="scroll-mt-4 text-lg font-semibold">
+                    <h2 id={TITLE} className="scroll-mt-4 type-heading">
                         {t("leadersTitle")}
                     </h2>
                     <p className="text-sm text-muted-foreground">{t("leadersDescription")}</p>

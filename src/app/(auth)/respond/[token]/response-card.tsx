@@ -96,14 +96,14 @@ export function ResponseCard({ token, view, when, deadline, welcome }: ResponseC
     return (
         <AccessCard title={t("title")} description={t("intro", { name: view.person?.name ?? "", church: view.church?.name ?? "" })}>
             {assignment.outdated && !refused && (
-                <p className="rounded-md border border-primary bg-secondary p-3 text-sm">{t("outdated")}</p>
+                <p className="rounded-md border border-primary bg-secondary p-3 text-base">{t("outdated")}</p>
             )}
             <AssignmentDetails {...details} />
-            <p className="flex items-center gap-2 text-sm">
+            <p className="flex items-center gap-2 text-base">
                 <span>{t("statusLabel")}</span>
                 <Badge variant={assignment.status === "confirmed" ? "default" : "secondary"}>{t(`status.${assignment.status}`)}</Badge>
             </p>
-            {assignment.unavailable === "SCHEDULE_SERVICE_TIME_PENDING" && <p className="text-sm">{t("timePending")}</p>}
+            {assignment.unavailable === "SCHEDULE_SERVICE_TIME_PENDING" && <p className="text-base">{t("timePending")}</p>}
             {deadline && assignment.status === "pending" && (
                 <p className="text-sm text-muted-foreground">
                     {assignment.overdue ? t("overdue", { date: deadline }) : t("deadline", { date: deadline })}

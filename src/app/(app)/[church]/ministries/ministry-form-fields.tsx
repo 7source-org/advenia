@@ -60,9 +60,9 @@ export function MinistryFormFields({ fallbackColor }: { fallbackColor: MinistryC
                 render={({ field }) => (
                     <FieldSet>
                         <FieldLegend variant="label">{t("color")}</FieldLegend>
-                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                             {MINISTRY_COLORS.map((color) => (
-                                <label key={color} className={cn(optionClass, "justify-items-start p-1")}>
+                                <label key={color} className={cn(optionClass, "justify-items-start p-2")}>
                                     <input
                                         type="radio"
                                         name={field.name}
@@ -71,11 +71,11 @@ export function MinistryFormFields({ fallbackColor }: { fallbackColor: MinistryC
                                         onChange={() => field.onChange(color)}
                                         className="absolute inset-0 cursor-pointer opacity-0"
                                     />
-                                    <span className="flex items-center gap-2 text-sm">
+                                    <span className="flex items-center gap-2 text-base">
                                         <span
                                             aria-hidden
                                             className={cn(
-                                                "grid size-6 place-items-center rounded-full ring-2 ring-current ring-inset",
+                                                "grid size-6 shrink-0 place-items-center rounded-full ring-2 ring-current ring-inset",
                                                 MINISTRY_COLOR_CLASSES[color],
                                             )}>
                                             {field.value === color && <CheckIcon className="size-4" />}
@@ -94,7 +94,7 @@ export function MinistryFormFields({ fallbackColor }: { fallbackColor: MinistryC
                 render={({ field }) => (
                     <FieldSet>
                         <FieldLegend variant="label">{t("icon")}</FieldLegend>
-                        <div className="grid grid-cols-6 gap-2 sm:grid-cols-8">
+                        <div className="grid grid-cols-5 gap-2 sm:grid-cols-7">
                             {MINISTRY_ICONS.map((icon) => {
                                 const Icon = MINISTRY_ICON_COMPONENTS[icon];
                                 return (
@@ -110,7 +110,7 @@ export function MinistryFormFields({ fallbackColor }: { fallbackColor: MinistryC
                                         />
                                         <span
                                             title={t(`icons.${icon}`)}
-                                            className={cn("grid size-10 place-items-center rounded-lg", MINISTRY_COLOR_CLASSES[color])}>
+                                            className={cn("grid size-11 place-items-center rounded-lg", MINISTRY_COLOR_CLASSES[color])}>
                                             <Icon aria-hidden className="size-5" />
                                         </span>
                                     </label>

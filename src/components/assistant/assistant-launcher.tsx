@@ -215,15 +215,15 @@ export function AssistantLauncher({ store, linkId, name, churchName, churchSlug,
                 onPointerEnter={preloadChat}
                 onFocus={preloadChat}
                 className={cn(
-                    "fixed right-5 bottom-5 z-40 inline-flex h-12 items-center gap-2 rounded-full px-4 shadow-xl transition-transform motion-safe:hover:scale-[1.02] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-safe:active:scale-[0.98]",
+                    "fixed right-5 bottom-5 z-40 inline-flex h-14 items-center gap-2 rounded-full px-5 shadow-pop transition-transform motion-safe:hover:scale-[1.02] focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none motion-safe:active:scale-[0.98]",
                     open ? "border bg-card text-foreground" : "bg-primary text-primary-foreground",
                 )}>
                 {open ? <XIcon className="size-5" aria-hidden="true" /> : <SparklesIcon className="size-5" aria-hidden="true" />}
-                <span className="text-sm font-semibold">{open ? t("close") : name}</span>
+                <span className="text-base font-semibold">{open ? t("close") : name}</span>
                 {/* Separates the name from its tag in the text the label must contain (WCAG 2.5.3) */}
                 {!open && " "}
                 {!open && (
-                    <span className="rounded-full bg-secondary px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-secondary-foreground uppercase">
+                    <span className="rounded-full bg-secondary px-1.5 py-0.5 text-xs font-semibold tracking-wide text-secondary-foreground uppercase">
                         {t("aiTag")}
                     </span>
                 )}

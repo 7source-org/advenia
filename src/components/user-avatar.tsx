@@ -24,9 +24,9 @@ export function UserAvatar({
     className?: string;
 }) {
     return (
-        <Avatar className={cn("size-8 rounded-lg", className)} aria-hidden={alt ? undefined : true}>
+        <Avatar className={cn("size-10 rounded-full", className)} aria-hidden={alt ? undefined : true}>
             {user.image && <AvatarImage src={user.image} alt={alt ?? ""} />}
-            <AvatarFallback className="rounded-lg" role={alt ? "img" : undefined} aria-label={alt} aria-hidden={alt ? undefined : true}>
+            <AvatarFallback role={alt ? "img" : undefined} aria-label={alt} aria-hidden={alt ? undefined : true}>
                 {alt ? <span aria-hidden="true">{initials(user.name)}</span> : initials(user.name)}
             </AvatarFallback>
         </Avatar>

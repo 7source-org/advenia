@@ -38,7 +38,7 @@ function DataTab({ person, country }: { person: PersonView; country: string }) {
                 {contactsHidden ? (
                     <div className="flex flex-col gap-1">
                         <p className="text-muted-foreground">{t("nothing")}</p>
-                        <p className="text-xs text-muted-foreground">{t("contactsHidden")}</p>
+                        <p className="text-sm text-muted-foreground">{t("contactsHidden")}</p>
                     </div>
                 ) : hasContact ? (
                     <ul className="flex flex-col gap-1.5">
@@ -62,7 +62,7 @@ function DataTab({ person, country }: { person: PersonView; country: string }) {
                 ) : (
                     <p className="text-muted-foreground">{t("noContact")}</p>
                 )}
-                {person.hasLogin && <p className="text-xs text-muted-foreground">{t("loginOwnsIdentity")}</p>}
+                {person.hasLogin && <p className="text-sm text-muted-foreground">{t("loginOwnsIdentity")}</p>}
             </section>
             <section className="flex flex-col gap-2">
                 <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{t("inTheChurch")}</h3>

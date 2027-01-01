@@ -16,7 +16,7 @@ function Side({ name, confirmed = false, children }: { name: string; confirmed?:
                     </Badge>
                 )}
             </div>
-            <p className="text-xs text-muted-foreground">{children}</p>
+            <p className="text-sm text-muted-foreground">{children}</p>
         </div>
     );
 }
@@ -38,12 +38,12 @@ export function SwapBeforeAfter({
     return (
         <div className="@container">
             <div className="grid grid-cols-1 gap-3 break-words @md:grid-cols-2">
-                <div className="space-y-2 rounded-lg border bg-muted/30 p-4 text-sm">
+                <div className="space-y-2 rounded-lg border bg-muted/30 p-4 text-base">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("before")}</p>
                     <Side name={requesterName}>{line(requesterAssignment)}</Side>
                     {targetAssignment && <Side name={recipientName}>{line(targetAssignment)}</Side>}
                 </div>
-                <div className="space-y-2 rounded-lg border bg-secondary/30 p-4 text-sm">
+                <div className="space-y-2 rounded-lg border bg-secondary/30 p-4 text-base">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("after")}</p>
                     <Side name={recipientName} confirmed>
                         {line(requesterAssignment)}

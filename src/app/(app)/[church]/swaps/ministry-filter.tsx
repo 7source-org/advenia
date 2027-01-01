@@ -26,7 +26,7 @@ export function MinistryFilter({
             ])}
             value={selected ?? ALL_MINISTRIES}
             onValueChange={(value) => replace(ministries.find(({ ministryId }) => ministryId === value)?.href ?? allHref)}>
-            <SelectTrigger size="sm" className="w-full text-xs" aria-label={t("ministryFilterLabel")}>
+            <SelectTrigger size="sm" className="w-full text-sm" aria-label={t("ministryFilterLabel")}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>

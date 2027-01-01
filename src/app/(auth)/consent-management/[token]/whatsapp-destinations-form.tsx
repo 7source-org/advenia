@@ -46,7 +46,7 @@ export function WhatsAppDestinationsForm({ token, name, destinations }: WhatsApp
     };
     return (
         <section aria-labelledby="whatsapp-destinations" className="space-y-3">
-            <h2 id="whatsapp-destinations" className="text-lg font-semibold">
+            <h2 id="whatsapp-destinations" className="type-heading">
                 {t("whatsAppTitle")}
             </h2>
             <p className="text-sm text-muted-foreground">{t("whatsAppDescription", { name })}</p>

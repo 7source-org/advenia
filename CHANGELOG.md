@@ -7,8 +7,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Text and controls are larger, as in the Advenia design system: 16 px for what people read, tap or type, 14 px for
+  supporting text and never under 13 px. Buttons and fields are 48 px tall (40 px on the rows of a list), and the menu,
+  tabs, checkboxes, tables, cards and dialogs follow.
+- Badges tell their state by colour as well as words: green for confirmed, published or given, amber for what waits for
+  someone and red for declined, cancelled or in conflict.
+- Lists, tables and the calendar have the same surface as the cards, in light and dark themes.
+
 ### Fixed
 
+- A wide table scrolls in its own box instead of widening the whole page.
+- The lines of a long field name no longer overlap, and the colour names in a Ministry's form no longer break in the
+  middle of a word.
 - A new local installation is named Advenia instead of `<app-name>`, and its e-mails come from Advenia instead of `My App`.
   An existing `.env` keeps its values: change `NEXT_PUBLIC_APP_NAME` and `EMAIL_FROM` there.
 

@@ -73,7 +73,7 @@ async function SchedulePage({ params, searchParams }: Props) {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                         <h1 className="type-title min-w-0">{ministry.name}</h1>
-                        <Badge variant="secondary">{t(schedule.status)}</Badge>
+                        <Badge variant={schedule.status === "published" ? "success" : "outline"}>{t(schedule.status)}</Badge>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                         <AskAssistant
@@ -87,8 +87,8 @@ async function SchedulePage({ params, searchParams }: Props) {
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                     <p className="min-w-0 font-semibold">{service.name}</p>
-                    {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
-                    {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                    {service.status === "cancelled" && <Badge variant="destructive">{services("cancelled")}</Badge>}
+                    {service.timeStatus === "pending" && <Badge variant="warning">{services("timePending")}</Badge>}
                 </div>
                 <p className="text-muted-foreground">
                     {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "text", { timeZone: "UTC" })}
@@ -111,7 +111,7 @@ async function SchedulePage({ params, searchParams }: Props) {
                 {schedule.planNeedsReview && (
                     <p className="rounded-lg bg-secondary p-3 text-secondary-foreground">{t("planNeedsReview")}</p>
                 )}
-                <ul className="divide-y rounded-lg border">
+                <ul className="divide-y rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border">
                     {schedule.positions.map((position) => {
                         const positionName = position.name ?? t("implicitPosition");
                         const headingId = `position-${position.positionId}`;
@@ -122,7 +122,7 @@ async function SchedulePage({ params, searchParams }: Props) {
                                         <h2 id={headingId} className="min-w-0 font-semibold">
                                             {positionName}
                                         </h2>
-                                        {position.needsReview && <Badge variant="outline">{t("positionsToReview")}</Badge>}
+                                        {position.needsReview && <Badge variant="warning">{t("positionsToReview")}</Badge>}
                                     </div>
                                     <p>{t("target", { count: position.target })}</p>
                                     <p className="text-sm text-muted-foreground">
@@ -193,7 +193,7 @@ async function SchedulePage({ params, searchParams }: Props) {
                         <h2 id="publish-blockers" className="font-semibold">
                             {t("cannotPublishTitle")}
                         </h2>
-                        <ul className="list-disc pl-5 text-sm">
+                        <ul className="list-disc pl-5 text-base">
                             {schedule.publishBlockers.map((blocker) => (
                                 <li key={blocker}>{t(`blockers.${blocker}`)}</li>
                             ))}

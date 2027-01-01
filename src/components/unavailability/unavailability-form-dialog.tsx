@@ -126,7 +126,7 @@ function UnavailabilityForm({ onSave, ...props }: Omit<UnavailabilityFormDialogP
                                     aria-pressed={field.value === value}
                                     onClick={() => field.onChange(value)}
                                     className={cn(
-                                        "rounded-md px-3 py-1 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                                        "rounded-md px-3 py-1 text-base outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                                         field.value === value
                                             ? "bg-primary text-primary-foreground"
                                             : "text-muted-foreground hover:text-foreground",

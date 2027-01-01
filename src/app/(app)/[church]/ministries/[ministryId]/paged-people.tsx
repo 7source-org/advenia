@@ -37,7 +37,12 @@ export function PagedPeople<Row extends { id: string }>({
             {rows.length === 0 ? (
                 <p className="rounded-lg border border-dashed p-6 text-center text-muted-foreground">{emptyMessage}</p>
             ) : (
-                <ul aria-labelledby={titleId} className={cn("divide-y rounded-lg border transition-opacity", reloading && "opacity-60")}>
+                <ul
+                    aria-labelledby={titleId}
+                    className={cn(
+                        "divide-y rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border transition-opacity",
+                        reloading && "opacity-60",
+                    )}>
                     {rows.map((row) => (
                         <li key={row.id} data-row={row.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
                             {children(row)}

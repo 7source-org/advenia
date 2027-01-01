@@ -92,7 +92,7 @@ function ImportState({ item }: { item: ImportItem }) {
     const church = item.sourceChurchName;
     const running = inProgress(item);
     return (
-        <div className="bg-muted/40 flex gap-3 rounded-lg border p-4 text-sm">
+        <div className="bg-muted/40 flex gap-3 rounded-lg border p-4 text-base">
             {running ? (
                 <Spinner className="size-5 shrink-0" />
             ) : (

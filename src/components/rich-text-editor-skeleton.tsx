@@ -23,7 +23,7 @@ export function RichTextEditorSkeleton({ html, lang }: { html: string; lang?: st
             </p>
             <div className={EDITOR_TOOLBAR} aria-hidden="true">
                 {Array.from({ length: BUTTONS }, (_, index) => (
-                    <Skeleton key={index} className="size-7" />
+                    <Skeleton key={index} className="size-10 pointer-coarse:h-11" />
                 ))}
             </div>
             {/* Safe: a kept text, sanitised against the notice's allowlist on every save */}

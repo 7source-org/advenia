@@ -104,7 +104,7 @@ async function SchedulesPage({ params, searchParams }: Props) {
                 </div>
                 <Slide group="schedules" id={month} className="space-y-4">
                     {data.length ? (
-                        <ul className="divide-y rounded-lg border">
+                        <ul className="divide-y rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border">
                             {data.map(({ service, ministries }) => (
                                 <li key={service.id} className="space-y-2 p-4">
                                     <div className="flex flex-wrap items-center gap-2">
@@ -116,15 +116,15 @@ async function SchedulesPage({ params, searchParams }: Props) {
                                                 <Link
                                                     href={`${href}/${service.id}?${origin}`}
                                                     prefetch={false}
-                                                    className="underline underline-offset-4">
+                                                    className="inline-block py-0.5 underline underline-offset-4">
                                                     {service.name}
                                                 </Link>
                                             ) : (
                                                 service.name
                                             )}
                                         </h3>
-                                        {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
-                                        {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                                        {service.status === "cancelled" && <Badge variant="destructive">{services("cancelled")}</Badge>}
+                                        {service.timeStatus === "pending" && <Badge variant="warning">{services("timePending")}</Badge>}
                                     </div>
                                     <p className="text-sm text-muted-foreground">
                                         {formatLocalDate(format, service.localDate, "text")}
@@ -144,7 +144,7 @@ async function SchedulesPage({ params, searchParams }: Props) {
                                                     {conflictCount !== undefined && conflictCount > 0 && (
                                                         <Badge variant="destructive">{t("conflictCount", { count: conflictCount })}</Badge>
                                                     )}
-                                                    <Badge variant="secondary">{t(status)}</Badge>
+                                                    <Badge variant={status === "published" ? "success" : "outline"}>{t(status)}</Badge>
                                                 </div>
                                             </li>
                                         ))}

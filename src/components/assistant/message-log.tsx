@@ -145,7 +145,7 @@ export function MessageLog({
                     <KeepPlace log={log} asker={asker} oldest={messages[0]?.id}>
                         {earlier.hasMore && (
                             <div className="flex flex-col items-center gap-1.5">
-                                {earlier.failed && <p className="text-xs text-muted-foreground">{t("earlierFailed")}</p>}
+                                {earlier.failed && <p className="text-sm text-muted-foreground">{t("earlierFailed")}</p>}
                                 <PendingButton
                                     ref={asker}
                                     type="button"
@@ -170,7 +170,7 @@ export function MessageLog({
                         ))}
                     </KeepPlace>
                     {streaming && !messages.some((m) => m.id === streaming.replyId && m.content) && (
-                        <p className="text-xs text-muted-foreground">{t("writing", { name })}</p>
+                        <p className="text-sm text-muted-foreground">{t("writing", { name })}</p>
                     )}
                 </div>
             </div>

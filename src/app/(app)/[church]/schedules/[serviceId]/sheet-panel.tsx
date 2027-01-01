@@ -11,7 +11,7 @@ export async function SheetPanel({ path, schedule }: { path: string; schedule: P
     const t = await getTranslations("NoticeBoard.sheet");
     const { service, unpublished } = schedule;
     return (
-        <section aria-labelledby="notice-board-sheet" className="space-y-3 rounded-lg border p-4">
+        <section aria-labelledby="notice-board-sheet" className="space-y-3 rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0 space-y-1">
                     <h2 id="notice-board-sheet" className="font-semibold">
@@ -26,9 +26,9 @@ export async function SheetPanel({ path, schedule }: { path: string; schedule: P
                     texts={{ label: t("download"), failed: t("failed"), tooMany: t("tooMany") }}
                 />
             </div>
-            {service.timeStatus === "pending" && <p className="text-sm">{t("timePending")}</p>}
+            {service.timeStatus === "pending" && <p className="text-base">{t("timePending")}</p>}
             {unpublished.length > 0 && (
-                <div className="space-y-1 text-sm">
+                <div className="space-y-1 text-base">
                     <p>{t("unpublished")}</p>
                     <MinistryNames ministries={unpublished} />
                 </div>

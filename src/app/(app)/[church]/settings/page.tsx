@@ -147,7 +147,7 @@ async function ChurchSettingsPage({ params, searchParams }: ChurchSettingsPagePr
             </div>
             {canEdit ? (
                 <AddressTabs tabs={["general", "whatsapp", ...(canExport ? ["export"] : [])]}>
-                    <TabsList aria-label={t("title")} variant="line">
+                    <TabsList aria-label={t("title")}>
                         <TabsTrigger value="general">{tabs("generalTab")}</TabsTrigger>
                         <TabsTrigger value="whatsapp">{tabs("tab")}</TabsTrigger>
                         {canExport && <TabsTrigger value="export">{tExport("tab")}</TabsTrigger>}

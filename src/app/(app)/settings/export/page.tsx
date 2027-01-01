@@ -27,7 +27,7 @@ async function AccountExportPage() {
                 <PrintDataButton />
             </div>
             <section aria-labelledby="own-unavailabilities" className="space-y-3 border-t pt-6">
-                <h2 id="own-unavailabilities" className="text-xl font-semibold">
+                <h2 id="own-unavailabilities" className="type-heading">
                     {t("dataOwnUnavailabilities")}
                 </h2>
                 <p className="text-sm text-muted-foreground">{t("dataOwnUnavailabilitiesHint")}</p>
@@ -35,7 +35,7 @@ async function AccountExportPage() {
             </section>
             {data.links.map((block) => (
                 <section key={block.church.id} className="space-y-4 border-t pt-6">
-                    <h2 className="text-xl font-semibold">{block.church.name}</h2>
+                    <h2 className="type-heading">{block.church.name}</h2>
                     <PrivacyDataBlock data={block} />
                 </section>
             ))}

@@ -149,7 +149,7 @@ export function PdfViewer({ file, label, onError }: { file: Promise<Uint8Array> 
                         onClick={() => turnTo(page - 1)}>
                         <ChevronLeftIcon />
                     </Button>
-                    <span role="status" className="text-sm tabular-nums">
+                    <span role="status" className="text-base tabular-nums">
                         {pages ? tFile("page", { page, pages }) : t("loading")}
                     </span>
                     <Button
@@ -172,7 +172,7 @@ export function PdfViewer({ file, label, onError }: { file: Promise<Uint8Array> 
                         onClick={() => setZoom(ZOOMS[step - 1]!)}>
                         <ZoomOutIcon />
                     </Button>
-                    <span aria-live="polite" className="min-w-12 text-center text-sm tabular-nums">
+                    <span aria-live="polite" className="min-w-12 text-center text-base tabular-nums">
                         {format.number(zoom, { style: "percent" })}
                     </span>
                     <Button

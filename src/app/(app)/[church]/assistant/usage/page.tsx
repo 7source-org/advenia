@@ -29,7 +29,7 @@ async function Page({
             <div className="max-w-5xl space-y-4">
                 <h1 className="type-title">{t("churchTitle")}</h1>
                 <p>{t("churchIntro")}</p>
-                <Link href={`/${context.church.slug}/assistant`} prefetch={false} className="text-sm underline">
+                <Link href={`/${context.church.slug}/assistant`} prefetch={false} className="text-base underline">
                     {t("backToSettings")}
                 </Link>
                 <UsageReport report={report} refused={refused} path={`/api/v1/churches/${context.church.id}/assistant/usage`} />

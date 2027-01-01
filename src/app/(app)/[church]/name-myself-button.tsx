@@ -38,7 +38,7 @@ export function NameMyselfButton({ churchId }: { churchId: string }) {
             size="sm"
             pending={pending}
             onClick={nameMyself}
-            className="ml-auto text-sm font-semibold text-inherit underline underline-offset-3 focus-visible:ring-current">
+            className="ml-auto text-base font-semibold text-inherit underline underline-offset-3 focus-visible:ring-current">
             {t("nameMyself")}
         </PendingButton>
     );

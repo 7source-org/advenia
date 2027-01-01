@@ -23,7 +23,7 @@ async function Page({ searchParams }: { searchParams: Promise<Record<string, str
             <div className="max-w-5xl space-y-4">
                 <h1 className="type-title">{t("instanceTitle")}</h1>
                 <p>{t("instanceIntro")}</p>
-                <Link href="/churches/ai" className="text-sm underline">
+                <Link href="/churches/ai" className="text-base underline">
                     {t("backToSettings")}
                 </Link>
                 <UsageReport report={report} refused={refused} path="/api/v1/instance/ai/usage" />

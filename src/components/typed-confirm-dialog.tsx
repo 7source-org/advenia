@@ -81,7 +81,7 @@ export function TypedConfirmDialog({
                         <DialogTitle>{title}</DialogTitle>
                         <DialogDescription>{description}</DialogDescription>
                     </DialogHeader>
-                    {children && <div className="grid gap-2 text-sm">{children}</div>}
+                    {children && <div className="grid gap-2 text-base">{children}</div>}
                     <Field>
                         <FieldLabel htmlFor={id}>{label}</FieldLabel>
                         <Input

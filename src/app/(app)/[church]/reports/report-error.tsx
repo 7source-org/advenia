@@ -11,7 +11,7 @@ export function ReportError({ message }: { message: string }) {
     const router = useRouter();
     const [pending, start] = useTransition();
     return (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm">
+        <div className="flex flex-col items-start gap-3 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-base">
             <p role="alert" className="text-destructive">
                 {message}
             </p>

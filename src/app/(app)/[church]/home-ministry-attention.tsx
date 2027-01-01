@@ -59,10 +59,10 @@ function serviceRows(group: HomeMinistryAttention) {
 
 const liveBadgeVariant = {
     overdue: "destructive",
-    pending: "secondary",
+    pending: "warning",
     conflict: "destructive",
-    notNotified: "secondary",
-    awaitingConsent: "default",
+    notNotified: "warning",
+    awaitingConsent: "warning",
 } as const;
 
 async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug: string; group: HomeMinistryAttention; split: boolean }) {
@@ -76,7 +76,7 @@ async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug:
     return (
         <article
             aria-labelledby={`attention-${group.ministry.id}`}
-            className="overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs">
+            className="overflow-hidden rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border text-card-foreground">
             <Heading id={`attention-${group.ministry.id}`} className="flex items-center gap-2.5 px-5 py-4 font-semibold">
                 <MinistryTile icon={group.ministry.icon} color={group.ministry.color} size="sm" />
                 {group.ministry.name}
@@ -103,9 +103,9 @@ async function MinistryAttentionCard({ churchSlug, group, split }: { churchSlug:
                                 <ul className="flex flex-wrap gap-1.5">
                                     {planning && (
                                         <li>
-                                            <Badge variant="secondary">{t(planning.status)}</Badge>
+                                            <Badge variant="outline">{t(planning.status)}</Badge>
                                             {planning.publishBlockers.length > 0 && (
-                                                <span className="ms-1.5 text-xs text-muted-foreground">
+                                                <span className="ms-1.5 text-sm text-muted-foreground">
                                                     {format.list(
                                                         planning.publishBlockers.map((blocker) => schedules(`blockers.${blocker}`)),
                                                     )}
@@ -167,7 +167,7 @@ export async function HomeMinistryAttentionSection({ churchSlug, attention }: At
                 {t("title")}
             </h2>
             {attention.length === 0 ? (
-                <div className="flex items-center gap-3 rounded-2xl border bg-card px-6 py-4 text-sm text-muted-foreground shadow-xs">
+                <div className="flex items-center gap-3 rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border px-6 py-4 text-base text-muted-foreground">
                     <CheckCircle2Icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
                     <span>{t("allCaughtUp")}</span>
                 </div>
@@ -179,7 +179,7 @@ export async function HomeMinistryAttentionSection({ churchSlug, attention }: At
                     ] as const
                 ).map(({ heading, groups }) => (
                     <div key={heading} className="space-y-3">
-                        <h3 className="text-sm font-semibold">{t(heading)}</h3>
+                        <h3 className="text-base font-semibold">{t(heading)}</h3>
                         {groups.map((group) => (
                             <MinistryAttentionCard key={group.ministry.id} churchSlug={churchSlug} group={group} split />
                         ))}

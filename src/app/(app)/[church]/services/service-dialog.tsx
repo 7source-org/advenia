@@ -65,7 +65,7 @@ export function EditServiceDialog(props: EditServiceFormProps) {
         <FormDialog
             className={dialogClass}
             trigger={
-                <Button variant="outline" {...preloadOnApproach(loadEditForm)}>
+                <Button variant="outline" size="sm" {...preloadOnApproach(loadEditForm)}>
                     <RowVerb of={props.service.name}>{t("edit")}</RowVerb>
                 </Button>
             }>

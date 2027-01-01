@@ -68,8 +68,8 @@ const HomeAssignmentCard = memo(
             <li
                 id={`assignment-${assignment.id}`}
                 className={cn(
-                    "flex flex-wrap items-start justify-between gap-4 rounded-2xl bg-card p-5 text-card-foreground shadow-xs",
-                    assignment.needsResponse ? "border border-l-4 border-l-primary ring-1 ring-primary/20" : "border",
+                    "flex flex-wrap items-start justify-between gap-4 rounded-xl bg-card p-5 text-card-foreground shadow-card",
+                    assignment.needsResponse ? "border border-l-4 border-l-primary ring-1 ring-primary/20" : "dark:ring-1 dark:ring-border",
                     softened && "opacity-75",
                 )}>
                 <div className="flex min-w-0 items-start gap-3">
@@ -84,21 +84,21 @@ const HomeAssignmentCard = memo(
                                 {assignment.service.name}
                             </Link>
                             <UrgencyPill badge={assignment.urgencyBadge} />
-                            {assignment.needsResponse && <Badge>{schedules("needsResponse")}</Badge>}
+                            {assignment.needsResponse && <Badge variant="warning">{schedules("needsResponse")}</Badge>}
                             {assignment.status === "pending" && !assignment.needsResponse && (
-                                <Badge variant="outline">{schedules("assignmentPending")}</Badge>
+                                <Badge variant="warning">{schedules("assignmentPending")}</Badge>
                             )}
-                            {assignment.status === "confirmed" && <Badge variant="secondary">{schedules("assignmentConfirmed")}</Badge>}
+                            {assignment.status === "confirmed" && <Badge variant="success">{schedules("assignmentConfirmed")}</Badge>}
                             {assignment.status === "declined" && <Badge variant="destructive">{schedules("assignmentDeclined")}</Badge>}
-                            {assignment.service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
-                            {assignment.service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                            {assignment.service.status === "cancelled" && <Badge variant="destructive">{services("cancelled")}</Badge>}
+                            {assignment.service.timeStatus === "pending" && <Badge variant="warning">{services("timePending")}</Badge>}
                         </div>
-                        <p id={whenId} className="text-sm text-muted-foreground">
+                        <p id={whenId}>
                             {formatLocalDate(format, assignment.service.localDate, "text")}
                             {" · "}
                             {formatServiceHours(format, services, assignment.service)}
                         </p>
-                        <p className="text-sm text-muted-foreground">
+                        <p>
                             {assignment.ministry.name}
                             {assignment.positionName ? ` · ${assignment.positionName}` : ""}
                         </p>
@@ -111,10 +111,10 @@ const HomeAssignmentCard = memo(
                             </p>
                         )}
                         {assignment.swapBlocker === "serviceTimePending" && (
-                            <p className="text-xs text-muted-foreground">{swaps("homeBlockedTimePending")}</p>
+                            <p className="text-sm text-muted-foreground">{swaps("homeBlockedTimePending")}</p>
                         )}
                         {assignment.swapBlocker === "serviceStarted" && (
-                            <p className="text-xs text-muted-foreground">{swaps("homeBlockedServiceStarted")}</p>
+                            <p className="text-sm text-muted-foreground">{swaps("homeBlockedServiceStarted")}</p>
                         )}
                     </div>
                 </div>
@@ -242,7 +242,7 @@ export function HomeAssignmentsList({
                     <h2 id="upcoming-assignments" className="type-heading">
                         {t("upcomingAssignmentsTitle")}
                     </h2>
-                    {pendingCount > 0 && <Badge>{t("needsResponseCount", { count: pendingCount })}</Badge>}
+                    {pendingCount > 0 && <Badge variant="warning">{t("needsResponseCount", { count: pendingCount })}</Badge>}
                 </div>
                 <Link href={`/${churchSlug}/schedules`} prefetch={false} className={buttonVariants({ variant: "outline", size: "sm" })}>
                     {t("viewAllSchedules")}
@@ -250,7 +250,9 @@ export function HomeAssignmentsList({
             </div>
 
             {visible.length === 0 ? (
-                <div className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground shadow-xs">{t("noUpcomingAssignments")}</div>
+                <div className="rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border p-6 text-base text-muted-foreground">
+                    {t("noUpcomingAssignments")}
+                </div>
             ) : (
                 <>
                     <ul className="space-y-3">

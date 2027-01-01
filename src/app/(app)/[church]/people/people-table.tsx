@@ -39,7 +39,7 @@ function NameCell({ person }: { person: Row }) {
             </span>
             <span className="flex min-w-0 flex-col break-words whitespace-normal">
                 <span className="font-medium">{person.name}</span>
-                {person.churchOffice && <span className="text-xs text-muted-foreground">{person.churchOffice}</span>}
+                {person.churchOffice && <span className="text-sm text-muted-foreground">{person.churchOffice}</span>}
             </span>
         </NavigationLink>
     );

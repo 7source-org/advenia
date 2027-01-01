@@ -57,7 +57,7 @@ async function WebhookPage({ params, searchParams }: WebhookPageProps) {
                     <StatusBadge active={endpoint.active} />
                 </div>
                 {endpoint.description && <p className="text-muted-foreground">{endpoint.description}</p>}
-                <ul className="flex flex-col gap-1 text-sm">
+                <ul className="flex flex-col gap-1 text-base">
                     {endpoint.events.map((type) => (
                         <li key={type}>
                             <EventLabel type={type} />
@@ -66,7 +66,7 @@ async function WebhookPage({ params, searchParams }: WebhookPageProps) {
                 </ul>
             </div>
             <div className="flex flex-col gap-1">
-                <h2 className="text-lg font-semibold">{t("deliveriesTitle")}</h2>
+                <h2 className="type-heading">{t("deliveriesTitle")}</h2>
                 <p className="text-sm text-muted-foreground">{t("deliveriesDescription")}</p>
             </div>
             <DeliveriesTable

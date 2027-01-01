@@ -379,7 +379,7 @@ export function MinistriesField({
                     className="gap-2"
                     data-invalid={fieldState.invalid}
                     aria-describedby={hint ? "person-ministries-hint" : undefined}>
-                    <legend className="mb-2 text-sm font-medium">{legend}</legend>
+                    <legend className="mb-2 text-base font-medium">{legend}</legend>
                     <div className="flex flex-wrap gap-x-4 gap-y-2">
                         {ministries.map((ministry, index) => {
                             const id = `person-ministry-${ministry.id}`;

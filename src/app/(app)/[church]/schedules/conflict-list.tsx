@@ -31,7 +31,7 @@ export function ConflictList({ conflicts, details }: { conflicts: readonly Confl
     const now = useNow();
     if (!conflicts.length) return null;
     return (
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1 text-base">
             {conflicts.map((conflict) => {
                 if (conflict.kind === "assigned") {
                     return (
@@ -68,7 +68,7 @@ export function ScheduleConflictList({ items, details }: { items: readonly Sched
         <ul className="space-y-2">
             {items.map(({ assignmentId, positionName, person, conflicts }) => (
                 <li key={assignmentId} className="space-y-1">
-                    <p className="text-sm font-medium">
+                    <p className="text-base font-medium">
                         {person?.name ?? t("nameUnavailable")}
                         {" · "}
                         {positionName ?? t("implicitPosition")}
@@ -85,7 +85,7 @@ export function MyConflictList({ conflicts }: { conflicts: readonly OwnConflict[
     const t = useTranslations("Schedules.conflicts");
     if (!conflicts.length) return null;
     return (
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-1 text-base">
             {conflicts.map((conflict) => (
                 <li
                     key={conflict.kind === "assigned" ? conflict.assignmentId : conflict.unavailabilityId}

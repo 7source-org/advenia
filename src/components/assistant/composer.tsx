@@ -80,7 +80,7 @@ function StopButton({
 function Notice({ say, text, className }: { say: Say; text: string; className?: string }) {
     const tell = React.useEffectEvent(() => say(text));
     React.useEffect(() => tell(), []);
-    return <p className={cn("mb-2 text-xs", className ?? "text-muted-foreground")}>{text}</p>;
+    return <p className={cn("mb-2 text-sm", className ?? "text-muted-foreground")}>{text}</p>;
 }
 type Say = ChatAnnouncements["actions"]["say"];
 const callout = "rounded-lg bg-secondary px-2.5 py-1.5 text-secondary-foreground";
@@ -176,7 +176,7 @@ export function Composer({
             {waitUntil !== null && !blocked && <WaitNotice key={waitUntil} say={say} until={waitUntil} />}
             {reviewing && !blocked && <Notice say={say} text={t("reviewTranscript")} />}
             {unsent && (
-                <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1.5 text-xs text-secondary-foreground">
+                <div className="mb-2 flex flex-wrap items-center gap-1.5 rounded-lg bg-secondary px-2.5 py-1.5 text-sm text-secondary-foreground">
                     <div className="min-w-0 basis-full">
                         <Notice say={say} className="mb-0 font-medium" text={t("unsent")} />
                         <p className="line-clamp-3 wrap-anywhere whitespace-pre-wrap">{unsent}</p>
@@ -208,7 +208,7 @@ export function Composer({
             {waiting && <Notice say={say} text={t("waiting", { name })} />}
             {voice && <VoiceNoteStatus note={note} />}
             {subject && (
-                <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary px-2.5 py-1 text-xs text-secondary-foreground">
+                <div className="mb-2 flex items-center justify-between gap-2 rounded-lg bg-secondary px-2.5 py-1 text-sm text-secondary-foreground">
                     <span>{subject}</span>
                     <Button
                         type="button"
@@ -250,7 +250,7 @@ export function Composer({
                     enterKeyHint="send"
                     rows={1}
                     placeholder={t("placeholder", { name })}
-                    className="max-h-40 min-h-10 resize-none bg-background text-sm"
+                    className="max-h-40 min-h-12 resize-none bg-background text-base"
                 />
                 {/* It stays during a reply, so a recording under way can always be stopped. */}
                 {voice && <VoiceNoteButton note={note} disabled={paused} />}

@@ -16,7 +16,7 @@ export function NoticeChanges({ notice: { version, summary, languages }, since }
     const t = useTranslations("PrivacyNotice");
     if (!summary) return null;
     return (
-        <div className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-base">
             <p className="font-medium">{t("changesIn", { version })}</p>
             <p lang={languages.length === 1 ? languages[0] : undefined} className="wrap-anywhere whitespace-pre-line">
                 {summary}

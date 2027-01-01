@@ -85,8 +85,8 @@ export function AssistantGroups({
                             <li key={group.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
                                 <div className="min-w-0">
                                     <p className="font-medium wrap-anywhere">{group.name}</p>
-                                    <p className="truncate font-mono text-xs text-muted-foreground">{group.providerId}</p>
-                                    <p className="text-xs text-muted-foreground">
+                                    <p className="truncate font-mono text-sm text-muted-foreground">{group.providerId}</p>
+                                    <p className="text-sm text-muted-foreground">
                                         {t("restrictions", { ministries: group.ministryIds.length, operations: group.operations.length })}
                                     </p>
                                 </div>
@@ -110,7 +110,7 @@ export function AssistantGroups({
                         ))}
                     </ul>
                 ) : (
-                    <p className="text-sm">{t("none")}</p>
+                    <p className="text-base">{t("none")}</p>
                 )}
                 {available && (
                     <div className="flex flex-col gap-2">
@@ -126,7 +126,7 @@ export function AssistantGroups({
                                         <li key={group.providerId} className="flex flex-wrap items-center justify-between gap-2 p-3">
                                             <div className="min-w-0">
                                                 <p className="font-medium wrap-anywhere">{group.name || group.providerId}</p>
-                                                <p className="truncate font-mono text-xs text-muted-foreground">
+                                                <p className="truncate font-mono text-sm text-muted-foreground">
                                                     {group.size === null ? group.providerId : t("size", { count: group.size })}
                                                 </p>
                                             </div>
@@ -153,7 +153,7 @@ export function AssistantGroups({
                                     ))}
                                 </ul>
                             ) : (
-                                <p className="text-sm">{t("noneFound")}</p>
+                                <p className="text-base">{t("noneFound")}</p>
                             ))}
                     </div>
                 )}
@@ -218,8 +218,8 @@ function Restrictions({
             </DialogHeader>
             <form method="post" className="flex flex-col gap-5" onSubmit={submit}>
                 <fieldset className="flex flex-col gap-2">
-                    <legend className="mb-1 text-sm font-semibold">{t("ministries")}</legend>
-                    <p className="text-xs text-muted-foreground">{t("allWhenEmpty")}</p>
+                    <legend className="mb-1 text-base font-semibold">{t("ministries")}</legend>
+                    <p className="text-sm text-muted-foreground">{t("allWhenEmpty")}</p>
                     {ministries.map((ministry) => (
                         <Field key={ministry.id} orientation="horizontal" className="min-h-6">
                             <Checkbox
@@ -235,11 +235,11 @@ function Restrictions({
                     ))}
                 </fieldset>
                 <fieldset className="flex flex-col gap-3">
-                    <legend className="mb-1 text-sm font-semibold">{t("operations")}</legend>
-                    <p className="text-xs text-muted-foreground">{t("allWhenEmpty")}</p>
+                    <legend className="mb-1 text-base font-semibold">{t("operations")}</legend>
+                    <p className="text-sm text-muted-foreground">{t("allWhenEmpty")}</p>
                     {operationGroups.map((kind) => (
                         <div key={kind} className="flex flex-col gap-2">
-                            <p className="text-sm font-medium">{policies(`groups.${kind}`)}</p>
+                            <p className="text-base font-medium">{policies(`groups.${kind}`)}</p>
                             {operationNames
                                 .filter((name) => operations[name].group === kind)
                                 .map((name) => (

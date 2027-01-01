@@ -55,7 +55,7 @@ export function MinistryNoteSection({
     return (
         <section aria-labelledby="ministry-note" className="flex max-w-2xl flex-col gap-4">
             <div className="flex flex-col gap-1">
-                <h2 id="ministry-note" className="text-lg font-semibold">
+                <h2 id="ministry-note" className="type-heading">
                     {t("noteTitle")}
                 </h2>
                 <p className="text-sm text-muted-foreground">{t("noteDescription")}</p>

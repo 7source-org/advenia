@@ -20,7 +20,7 @@ export function FilterChips({ chips, selected, label }: { chips: FilterChip[]; s
     const format = useFormatter();
     return (
         <nav aria-label={label}>
-            <ul className="flex flex-wrap gap-1.5">
+            <ul className="flex flex-wrap gap-2">
                 {chips.map((chip) => {
                     const active = chip.key === selected;
                     return (
@@ -30,10 +30,10 @@ export function FilterChips({ chips, selected, label }: { chips: FilterChip[]; s
                                 scroll={false}
                                 aria-current={active ? "true" : undefined}
                                 className={cn(
-                                    "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-sm transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+                                    "inline-flex h-9 items-center gap-1.5 rounded-full border border-input px-4 text-[0.9375rem] font-medium pointer-coarse:h-11 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
                                     active
-                                        ? "border-primary bg-secondary text-secondary-foreground"
-                                        : "bg-card text-muted-foreground hover:bg-muted",
+                                        ? "border-primary bg-secondary font-semibold text-secondary-foreground"
+                                        : "bg-card text-foreground hover:bg-muted",
                                 )}>
                                 {active && <CheckIcon className="size-3.5" aria-hidden />}
                                 {chip.label}

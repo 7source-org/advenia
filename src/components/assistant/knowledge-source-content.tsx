@@ -36,7 +36,7 @@ export function SourceContentFields() {
                         <FieldLegend variant="label">{t("kind")}</FieldLegend>
                         <div className="flex flex-wrap gap-2">
                             {kinds.map((value) => (
-                                <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm">
+                                <label key={value} className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-base">
                                     <input
                                         type="radio"
                                         name={`${id}-kind`}

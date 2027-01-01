@@ -64,7 +64,7 @@ export function PersonPositionsForm({ churchId, ministryId, person, positions }:
                 render={({ field }) => (
                     <FieldSet className="gap-2">
                         <FieldLegend variant="label">{t("positionScopeLegend")}</FieldLegend>
-                        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm">
+                        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-base">
                             <input
                                 type="radio"
                                 name={`${id}-scope`}
@@ -80,7 +80,7 @@ export function PersonPositionsForm({ churchId, ministryId, person, positions }:
                                 <span className="text-muted-foreground">{t("anyPositionHint")}</span>
                             </span>
                         </label>
-                        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-sm">
+                        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-base">
                             <input
                                 type="radio"
                                 name={`${id}-scope`}

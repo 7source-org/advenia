@@ -60,7 +60,7 @@ export function EditServiceSeriesDialog(props: EditServiceSeriesFormProps) {
         <FormDialog
             className={dialogClass}
             trigger={
-                <Button variant="outline" {...preloadOnApproach(loadEditForm)}>
+                <Button variant="outline" size="sm" {...preloadOnApproach(loadEditForm)}>
                     <RowVerb of={props.series.name}>{t("edit")}</RowVerb>
                 </Button>
             }>

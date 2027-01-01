@@ -57,11 +57,13 @@ export function AppShell({
             <SidebarProvider defaultOpen={defaultSidebarOpen}>
                 <AppSidebar user={user} churches={churches} visitingChurchRoles={visitingChurchRoles} />
                 <SidebarInset>
-                    <header style={{ viewTransitionName: "app-header" }} className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
+                    <header
+                        style={{ viewTransitionName: "app-header" }}
+                        className="flex h-16 shrink-0 items-center gap-1 border-b px-4 sm:gap-2">
                         <SidebarTrigger className="-ml-1" />
-                        <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+                        <Separator orientation="vertical" className="data-vertical:h-5 sm:mr-2 data-vertical:self-center" />
                         <ChurchSwitcher churches={churches} showChurchList={showChurchList} />
-                        <div className="ml-auto flex items-center gap-1">
+                        <div className="ml-auto flex shrink-0 items-center sm:gap-1">
                             <NavigationStatus />
                             <NotificationBell unread={notifications.unread} notifications={notifications.latest} />
                             <LocaleSwitcher />
@@ -72,7 +74,7 @@ export function AppShell({
                     <main
                         id="content"
                         tabIndex={-1}
-                        className="flex flex-1 flex-col gap-6 p-6 outline-hidden has-[#assistant-launcher]:pb-24">
+                        className="flex flex-1 flex-col gap-6 p-4 outline-hidden sm:p-6 has-[#assistant-launcher]:pb-24">
                         <ShellAssistant churches={churches}>{children}</ShellAssistant>
                     </main>
                 </SidebarInset>
