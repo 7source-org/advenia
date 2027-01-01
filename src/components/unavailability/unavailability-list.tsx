@@ -68,7 +68,7 @@ export function UnavailabilityList({ unavailabilities, ownBadge, onEdit, onDelet
                                     </Button>
                                 </div>
                             ) : (
-                                <span className="text-xs text-muted-foreground">{t("onlyPersonEdits")}</span>
+                                <span className="text-sm text-muted-foreground">{t("onlyPersonEdits")}</span>
                             )}
                         </li>
                     );

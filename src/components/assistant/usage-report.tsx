@@ -87,7 +87,7 @@ export async function UsageReport({
     return (
         <div className="space-y-5">
             {refused && (
-                <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-base">
                     {t("periodRefused", { reason: refused === "invalid" ? validation("dateInvalid") : errors(refused) })}
                 </p>
             )}
@@ -101,7 +101,7 @@ export async function UsageReport({
             </div>
             <p className="text-sm text-muted-foreground">{t("currency", { currency: report.currency })}</p>
             {report.total.incomplete && (
-                <p role="note" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-sm">
+                <p role="note" className="rounded-xl border border-destructive/40 bg-destructive/10 p-3 text-base">
                     {t("incompleteNotice")}
                 </p>
             )}
@@ -113,9 +113,9 @@ export async function UsageReport({
                     { label: t("columns.cost"), value: cost(report.total), note: status(report.total) },
                 ].map((item) => (
                     <div key={item.label} className="flex flex-col gap-1 rounded-xl border bg-card p-3">
-                        <dt className="text-xs text-muted-foreground">{item.label}</dt>
+                        <dt className="text-sm text-muted-foreground">{item.label}</dt>
                         <dd className="text-2xl font-semibold tabular-nums">{item.value}</dd>
-                        {item.note && <dd className="text-xs font-medium">{item.note}</dd>}
+                        {item.note && <dd className="text-sm font-medium">{item.note}</dd>}
                     </div>
                 ))}
             </dl>

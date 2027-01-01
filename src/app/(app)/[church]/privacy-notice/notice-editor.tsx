@@ -266,7 +266,7 @@ export function NoticeEditor({
                     ))}
                 </Tabs>
                 {blockedByContact && (
-                    <p className="text-sm" role="note">
+                    <p className="text-base" role="note">
                         {t("contactRequired")}{" "}
                         <Link href={settingsHref} prefetch={false} className="font-medium underline underline-offset-2">
                             {t("contactRequiredLink")}
@@ -299,7 +299,7 @@ export function NoticeEditor({
                         <DialogDescription>{t("publishDescription")}</DialogDescription>
                     </DialogHeader>
                     {publishingVersion === 1 ? (
-                        <p className="text-sm font-medium">{t("answersForText")}</p>
+                        <p className="text-base font-medium">{t("answersForText")}</p>
                     ) : (
                         <Field data-invalid={summaryMissing || undefined}>
                             <FieldLabel htmlFor={summaryId}>{t("summary")}</FieldLabel>

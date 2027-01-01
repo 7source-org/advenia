@@ -45,7 +45,7 @@ export async function PendingSummary({ context }: SectionProps) {
     if (assignments === 0 && swaps === 0) return null;
 
     return (
-        <div className="flex flex-wrap items-center gap-2 rounded-full border bg-card px-4 py-2 text-xs font-medium shadow-xs">
+        <div className="flex flex-wrap items-center gap-2 rounded-full bg-card px-4 py-2 text-sm font-semibold shadow-card dark:ring-1 dark:ring-border">
             {assignments > 0 && (
                 <span className="flex items-center gap-1.5 text-primary">
                     <span className="size-2 rounded-full bg-primary" aria-hidden="true" />
@@ -72,7 +72,7 @@ export async function PersonalSection({ context }: SectionProps) {
             {personal.consentPrompt && (
                 <section
                     aria-labelledby="home-own-consent"
-                    className="space-y-4 rounded-2xl bg-card p-6 text-card-foreground shadow-xs ring-2 ring-primary/25">
+                    className="space-y-4 rounded-xl bg-card p-6 text-card-foreground shadow-card ring-2 ring-primary/25">
                     <h2 id="home-own-consent" className="type-heading">
                         {consent("title")}
                     </h2>

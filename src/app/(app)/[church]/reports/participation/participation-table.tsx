@@ -71,7 +71,7 @@ export function ParticipationTable({ rows, sort }: { rows: ParticipationRow[]; s
                     {rows.map((row, index) => (
                         <li
                             key={row.person?.id ?? `folded-${index}`}
-                            className="flex flex-col gap-1 rounded-lg border bg-card p-3 text-sm [content-visibility:auto]"
+                            className="flex flex-col gap-1 rounded-lg border bg-card p-3 text-base [content-visibility:auto]"
                             style={{ containIntrinsicBlockSize: "auto 120px" }}>
                             <PersonCell row={row} />
                             <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">

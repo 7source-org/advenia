@@ -41,7 +41,7 @@ function Header({ column }: { column: Column }) {
 
 export function StatusBadge({ active }: { active: boolean }) {
     const t = useTranslations("Webhooks");
-    return <Badge variant={active ? "default" : "outline"}>{active ? t("active") : t("paused")}</Badge>;
+    return <Badge variant={active ? "success" : "outline"}>{active ? t("active") : t("paused")}</Badge>;
 }
 
 function CreatedAt({ value }: { value: Date }) {
@@ -111,7 +111,7 @@ const columnsFor = (church: ChurchRef, canManage: boolean): DataTableColumn<Endp
                     className="truncate font-medium underline-offset-4 hover:underline">
                     {row.original.url}
                 </Link>
-                {row.original.description && <span className="truncate text-xs text-muted-foreground">{row.original.description}</span>}
+                {row.original.description && <span className="truncate text-sm text-muted-foreground">{row.original.description}</span>}
             </div>
         ),
     },

@@ -96,7 +96,7 @@ export function ConfirmationPolicies({
                 <form method="post" noValidate className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
                     {operationGroups.map((group) => (
                         <fieldset key={group} className="flex flex-col gap-2">
-                            <legend className="mb-1 text-sm font-semibold">{t(`groups.${group}`)}</legend>
+                            <legend className="mb-1 text-base font-semibold">{t(`groups.${group}`)}</legend>
                             {operationNames
                                 .filter((name) => operations[name].group === group)
                                 .map((name) => {
@@ -111,16 +111,19 @@ export function ConfirmationPolicies({
                                             render={({ field }) => (
                                                 <div className="grid items-center gap-1 sm:grid-cols-[1fr_14rem] sm:gap-3">
                                                     <div>
-                                                        <p id={label} className="text-sm">
+                                                        <p id={label} className="text-base">
                                                             {t(`operations.${name}`)}
                                                         </p>
                                                         {/* A session rule overrides a lower choice: say so next to it */}
                                                         {effectiveMode({ [name]: field.value }, name) !== field.value && (
-                                                            <p className="text-xs text-muted-foreground">{t("sessionOnly")}</p>
+                                                            <p className="text-sm text-muted-foreground">{t("sessionOnly")}</p>
                                                         )}
                                                     </div>
                                                     <Select items={items} value={field.value} onValueChange={field.onChange}>
-                                                        <SelectTrigger ref={field.ref} aria-labelledby={label} className="w-full" size="sm">
+                                                        <SelectTrigger
+                                                            ref={field.ref}
+                                                            aria-labelledby={label}
+                                                            className="h-auto min-h-12 w-full whitespace-normal text-left *:data-[slot=select-value]:line-clamp-none">
                                                             <SelectValue />
                                                         </SelectTrigger>
                                                         <SelectContent>

@@ -37,12 +37,12 @@ export function ServiceCalendar({ month, days, titleId }: ServiceCalendarProps) 
 
     return (
         <div className="space-y-2">
-            <div className="overflow-hidden rounded-lg border">
-                <table aria-labelledby={titleId} className="w-full table-fixed text-center text-sm tabular-nums">
-                    <thead className="bg-muted">
+            <div className="overflow-hidden rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border">
+                <table aria-labelledby={titleId} className="w-full table-fixed text-center text-base tabular-nums">
+                    <thead className="text-sm text-muted-foreground">
                         <tr>
                             {Array.from({ length: 7 }, (_, day) => (
-                                <th key={day} scope="col" className="p-2 font-medium">
+                                <th key={day} scope="col" className="p-2 font-semibold">
                                     {format.dateTime(civilDate(calendarStart.add({ days: day })), { weekday: "short", timeZone: "UTC" })}
                                 </th>
                             ))}
@@ -56,7 +56,7 @@ export function ServiceCalendar({ month, days, titleId }: ServiceCalendarProps) 
                                     const summary = daysByDate.get(date.toString());
                                     const pending = summary && pendingHours(summary);
                                     return (
-                                        <td key={day} className="h-14 align-top p-1">
+                                        <td key={day} className="h-16 align-top p-1">
                                             {date.month === firstDay.month && (
                                                 <>
                                                     <time dateTime={date.toString()}>{format.number(date.day)}</time>
@@ -66,7 +66,7 @@ export function ServiceCalendar({ month, days, titleId }: ServiceCalendarProps) 
                                                             <span className="sr-only">{t("dayCount", { count: summary.count })}</span>
                                                             {pending && (
                                                                 <>
-                                                                    <CircleAlertIcon className="size-3" aria-hidden />
+                                                                    <CircleAlertIcon className="size-3.5" aria-hidden />
                                                                     <span className="sr-only">{pending}</span>
                                                                 </>
                                                             )}

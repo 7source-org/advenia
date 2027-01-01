@@ -32,9 +32,9 @@ export function ConflictWarningCallout({ conflicts }: { conflicts: readonly OwnC
     const t = useTranslations("Swaps");
     return (
         <div className="space-y-2 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
-            <p className="text-sm font-semibold">{t("conflictWarningTitle")}</p>
+            <p className="text-base font-semibold">{t("conflictWarningTitle")}</p>
             <MyConflictList conflicts={conflicts} />
-            <p className="text-xs text-muted-foreground">{t("conflictWarningHint")}</p>
+            <p className="text-sm text-muted-foreground">{t("conflictWarningHint")}</p>
         </div>
     );
 }

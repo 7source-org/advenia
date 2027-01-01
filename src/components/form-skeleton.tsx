@@ -12,7 +12,7 @@ export function FormSkeleton({ fields }: { fields: number }) {
             {Array.from({ length: fields }, (_, index) => (
                 <div key={index} className="grid gap-2">
                     <Skeleton className="h-4 w-32" />
-                    <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-12 w-full" />
                 </div>
             ))}
         </div>

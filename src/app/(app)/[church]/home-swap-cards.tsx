@@ -22,7 +22,7 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
     const assignmentLine = (assignment: AssignmentLine) => <span className="font-medium text-foreground">{line(assignment)}</span>;
 
     return (
-        <li className="space-y-3 rounded-2xl border border-l-4 border-l-primary bg-card p-5 text-card-foreground shadow-xs">
+        <li className="space-y-3 rounded-xl border border-l-4 border-l-primary bg-card p-5 text-card-foreground shadow-card">
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="flex min-w-0 items-start gap-3">
                     <MinistryTile icon={item.ministry.icon} color={item.ministry.color} size="sm" />
@@ -60,7 +60,7 @@ function ReceivedSwapCard({ churchId, churchSlug, item }: { churchId: string; ch
 
             {item.conflicts.length > 0 && <ConflictWarningCallout conflicts={item.conflicts} />}
 
-            {item.acceptBlocker && <p className="text-xs text-muted-foreground">{swaps(`acceptBlocker.${item.acceptBlocker}`)}</p>}
+            {item.acceptBlocker && <p className="text-sm text-muted-foreground">{swaps(`acceptBlocker.${item.acceptBlocker}`)}</p>}
 
             <SwapAnswerActions
                 churchId={churchId}
@@ -102,7 +102,7 @@ export function HomeReceivedSwaps({
                     <Link
                         href={`/${churchSlug}/swaps`}
                         prefetch={false}
-                        className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+                        className="text-sm font-medium text-primary underline-offset-4 hover:underline">
                         {t("viewAllSwaps")}
                     </Link>
                 )}
@@ -125,7 +125,7 @@ function SentSwapRow({ churchId, churchSlug, item }: { churchId: string; churchS
 
     return (
         <li className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
-            <div className="flex min-w-0 items-center gap-2.5 text-sm">
+            <div className="flex min-w-0 items-center gap-2.5 text-base">
                 <MinistryTile icon={item.ministry.icon} color={item.ministry.color} size="sm" />
                 <div id={summaryId} className="min-w-0 break-words text-muted-foreground">
                     <strong className="font-medium text-foreground">
@@ -188,7 +188,7 @@ export function HomeSentSwaps({
                     <Link
                         href={`/${churchSlug}/swaps`}
                         prefetch={false}
-                        className="text-xs font-medium text-primary underline-offset-4 hover:underline">
+                        className="text-sm font-medium text-primary underline-offset-4 hover:underline">
                         {t("viewAllSwaps")}
                     </Link>
                 )}

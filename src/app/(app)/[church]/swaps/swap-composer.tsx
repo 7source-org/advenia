@@ -70,7 +70,7 @@ function AssignmentOption({ assignment }: { assignment: OwnAssignment }) {
     return (
         <span className="flex min-w-0 flex-col text-left whitespace-normal">
             <span className="font-medium">{assignment.ministryName}</span>
-            <span className="text-xs text-muted-foreground">{line(assignment)}</span>
+            <span className="text-sm text-muted-foreground">{line(assignment)}</span>
         </span>
     );
 }
@@ -186,7 +186,7 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                 </Link>
             </div>
             {(sourceUnavailable || targetUnavailable) && (
-                <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm">
+                <p role="status" className="rounded-lg border bg-muted/40 p-3 text-base">
                     {sourceUnavailable ? t("assignmentUnavailable") : t("targetUnavailable")}
                 </p>
             )}
@@ -242,7 +242,7 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                     </Field>
 
                     <div role="group" aria-labelledby={`${id}-kind`} className="space-y-2">
-                        <p id={`${id}-kind`} className="text-sm font-medium">
+                        <p id={`${id}-kind`} className="text-base font-medium">
                             {t("stepKind")}
                         </p>
                         <div className="grid grid-cols-2 gap-2">
@@ -268,7 +268,7 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                         aria-labelledby={`${id}-colleague`}
                         aria-describedby={candidates?.length && !colleagueMissing ? undefined : noticeId}
                         className="space-y-2 rounded-lg outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
-                        <p id={`${id}-colleague`} className="text-sm font-medium">
+                        <p id={`${id}-colleague`} className="text-base font-medium">
                             {kind === "swap" ? t("stepSwapTarget") : t("stepHandoverRecipient")}
                         </p>
                         {colleagueMissing && (
@@ -312,7 +312,7 @@ export function SwapComposer({ churchId, churchSlug, initial }: { churchId: stri
                 <div className="flex flex-col justify-between gap-5 rounded-xl border bg-card p-5 text-card-foreground">
                     <div className="space-y-5">
                         <div className="space-y-2">
-                            <h2 className="text-sm font-semibold">{t("previewTitle")}</h2>
+                            <h2 className="text-base font-semibold">{t("previewTitle")}</h2>
                             {source && recipientName !== undefined ? (
                                 <SwapBeforeAfter
                                     requesterName={t("you")}

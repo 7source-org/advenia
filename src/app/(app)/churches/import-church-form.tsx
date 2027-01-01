@@ -78,7 +78,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl }: ImportChurchFormProps) {
 
     return (
         <form method="post" onSubmit={form.handleSubmit(onSubmit)} noValidate className="grid gap-4">
-            <p className="bg-muted/40 rounded-lg border p-4 text-sm">{t("allOrNothing")}</p>
+            <p className="bg-muted/40 rounded-lg border p-4 text-base">{t("allOrNothing")}</p>
             <FieldGroup>
                 <Controller
                     name="uploadId"
@@ -87,7 +87,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl }: ImportChurchFormProps) {
                         <Field data-invalid={fieldState.invalid} role="group" aria-labelledby="import-file-label">
                             <FieldTitle id="import-file-label">{t("file")}</FieldTitle>
                             {file ? (
-                                <div role="status" className="flex flex-wrap items-center gap-2 text-sm">
+                                <div role="status" className="flex flex-wrap items-center gap-2 text-base">
                                     <span className="break-all">{t("fileReady", { name: file.fileName })}</span>
                                     <Button type="button" variant="outline" size="sm" disabled={isSubmitting} onClick={() => choose(null)}>
                                         {t("changeFile")}
@@ -132,7 +132,7 @@ export function ImportChurchForm({ maxSizeMb, appUrl }: ImportChurchFormProps) {
                         control={form.control}
                         render={({ field, fieldState }) => (
                             <Field data-invalid={fieldState.invalid}>
-                                <p className="text-sm">{t("slugTaken", taken)}</p>
+                                <p className="text-base">{t("slugTaken", taken)}</p>
                                 <FieldLabel htmlFor="import-slug">{t("slug")}</FieldLabel>
                                 <Input
                                     {...field}

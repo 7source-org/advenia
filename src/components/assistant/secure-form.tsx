@@ -98,10 +98,10 @@ function SecretFields({ confirmation, approve, form }: SecretFieldsProps) {
                 <DialogTitle>{t("secureTitle")}</DialogTitle>
                 <DialogDescription>{t("secureDescription")}</DialogDescription>
             </DialogHeader>
-            <div className="flex flex-col gap-1 rounded-lg border p-3 text-sm">
+            <div className="flex flex-col gap-1 rounded-lg border p-3 text-base">
                 <p className="font-medium">{confirmation.title}</p>
                 {confirmation.lines.map((line, index) => (
-                    <p key={index} className="text-xs text-muted-foreground">
+                    <p key={index} className="text-sm text-muted-foreground">
                         {line}
                     </p>
                 ))}
@@ -116,7 +116,7 @@ function SecretFields({ confirmation, approve, form }: SecretFieldsProps) {
             )}
             {secrets.includes("password") && (
                 <>
-                    <p className="rounded-lg border bg-muted/40 p-3 text-sm">{exportText("passwordWarning")}</p>
+                    <p className="rounded-lg border bg-muted/40 p-3 text-base">{exportText("passwordWarning")}</p>
                     {(["password", "confirmPassword"] as const).map((name) => (
                         <ExportPasswordField key={name} name={name} id={`${id}-${name}`} readOnly={busy} error={errors?.[name]} />
                     ))}

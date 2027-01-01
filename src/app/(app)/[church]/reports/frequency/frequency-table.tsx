@@ -115,7 +115,7 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
                     {ministries.map((ministry) => (
                         <li
                             key={ministry.id}
-                            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-sm [content-visibility:auto]"
+                            className="flex flex-col gap-2 rounded-lg border bg-card p-3 text-base [content-visibility:auto]"
                             style={{ containIntrinsicBlockSize: "auto 220px" }}>
                             <NameCell row={{ ...ministry, kind: "ministry", key: ministry.id, ministry }} />
                             <dl className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-muted-foreground">
@@ -153,7 +153,7 @@ export function FrequencyTable({ ministries, sort }: { ministries: FrequencyMini
                 </ul>
             </div>
             {hasNoRate && (
-                <p className="text-xs text-muted-foreground">{t("frequency.noRateLegend", { mark: t("frequency.noRateMark") })}</p>
+                <p className="text-sm text-muted-foreground">{t("frequency.noRateLegend", { mark: t("frequency.noRateMark") })}</p>
             )}
         </>
     );

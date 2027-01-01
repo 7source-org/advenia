@@ -12,6 +12,16 @@ paths:
   screen. Components may be adapted, added or dropped when the product needs it.
 - Only semantic theme tokens (`bg-background`, `text-muted-foreground`, `bg-primary`, `border`...) — fixed colors
   (`bg-blue-500`, `text-white`, `bg-[#fff]`) are a lint error.
+- Text has three sizes below a title, the design system's: `text-base` (16 px) for what people read, tap or type; `text-sm` (14 px)
+  only for supporting text beside it (a hint, an e-mail under a name, an error under its field); `text-xs` (13 px) only for badges,
+  counts and short uppercase labels, never a sentence. Nothing is smaller, so no `text-[11px]`. A card's title is `type-card` and a
+  field's name `type-label`; tables are 15 px by themselves.
+- Controls keep the sizes of `Button`: 48 px, `sm` (40 px) where several stand together or repeat on every row, and `xs` (32 px) only
+  inside another control. No `h-7`, `h-8` or `h-9` on a button, field or link that looks like one. A button that carries a name people
+  typed wraps (`h-auto min-h-10 whitespace-normal`).
+- A list, calendar or panel straight on the page has the card's surface: `rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border`.
+- A badge's colour tells its state: `success` done or accepted, `warning` waiting for someone, `destructive` refused, cancelled or in
+  conflict, `outline` a plain fact, `secondary` a role. The words always say it too.
 - No hardcoded text in JSX, nor in the attributes people see or hear (`aria-label`, `title`, `alt`, `placeholder`...):
   `useTranslations` / `getTranslations`. Lint checks both, in `src/components/ui` too: a primitive that `shadcn add` brings
   with English text ("Close") takes it from `Common`.

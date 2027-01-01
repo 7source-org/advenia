@@ -43,14 +43,14 @@ export const TaskCard = memo(function TaskCard({ task, corrections, actions, max
     const running = task.status === "running";
     const moving = acting === "pause" || acting === "resume";
     return (
-        <article className="space-y-2 rounded-xl border bg-card p-3 text-sm wrap-anywhere">
+        <article className="space-y-2 rounded-xl border bg-card p-3 text-base wrap-anywhere">
             {!task.conversationId && <p className="font-medium">{t("deleted")}</p>}
-            <span className="inline-block rounded-md bg-muted px-2 py-1 text-xs">{task.title || t("forbidden")}</span>
+            <span className="inline-block rounded-md bg-muted px-2 py-1 text-sm">{task.title || t("forbidden")}</span>
             {task.request !== task.title && <p>{task.request}</p>}
             <p ref={status} tabIndex={-1} className="rounded-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
                 {t(task.status)}
             </p>
-            <p className="text-xs text-muted-foreground">{t("progress", { count: task.count, limit: task.allowance })}</p>
+            <p className="text-sm text-muted-foreground">{t("progress", { count: task.count, limit: task.allowance })}</p>
             <progress
                 className="h-1.5 w-full accent-primary"
                 max={task.allowance}

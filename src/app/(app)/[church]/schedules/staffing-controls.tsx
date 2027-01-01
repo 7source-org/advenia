@@ -129,7 +129,7 @@ export function AddPerson({
                                             <div className="min-w-0 flex-1 break-words">
                                                 <p className="flex flex-wrap items-center gap-1">
                                                     <span>{person.name}</span>
-                                                    {person.state === "available" && <Badge variant="outline">{t("available")}</Badge>}
+                                                    {person.state === "available" && <Badge variant="success">{t("available")}</Badge>}
                                                     <ConflictBadges conflicts={person.conflicts} />
                                                     {person.serving && <Badge variant="secondary">{t("serving")}</Badge>}
                                                 </p>

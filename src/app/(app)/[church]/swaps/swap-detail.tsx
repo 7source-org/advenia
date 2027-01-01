@@ -7,9 +7,9 @@ import { SwapAnswerActions } from "./swap-answer-actions";
 import { SwapBeforeAfter } from "./swap-before-after";
 import { ConflictWarningCallout, usePartyName } from "./swap-text";
 
-const STATUS_BADGES: Record<SwapStatus, "default" | "secondary" | "destructive" | "outline"> = {
-    pending: "secondary",
-    accepted: "default",
+const STATUS_BADGES: Record<SwapStatus, "success" | "warning" | "destructive" | "outline"> = {
+    pending: "warning",
+    accepted: "success",
     refused: "destructive",
     withdrawn: "outline",
     void: "outline",
@@ -38,14 +38,14 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
                     {pending && request.role === "recipient" && <Badge variant="default">{t("awaitingYourAnswer")}</Badge>}
                     {request.role === null && <Badge variant="outline">{t("readOnlyLeadership")}</Badge>}
                 </div>
-                <h2 id="swap-title" className="text-lg font-semibold">
+                <h2 id="swap-title" className="type-heading">
                     {t("partiesPair", { requester: requesterName, recipient: recipientName })}
                 </h2>
                 <p className="text-sm text-muted-foreground">{request.ministry.name}</p>
             </div>
 
             <div className="space-y-2">
-                <h3 className="text-sm font-semibold">{t("beforeAfter")}</h3>
+                <h3 className="text-base font-semibold">{t("beforeAfter")}</h3>
                 <SwapBeforeAfter
                     requesterName={requesterName}
                     recipientName={recipientName}
@@ -57,7 +57,7 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
             {request.reason && (
                 <div className="space-y-1 rounded-lg border bg-muted/30 p-4">
                     <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{t("reasonLabel")}</p>
-                    <p className="text-sm whitespace-pre-wrap">{request.reason}</p>
+                    <p className="text-base whitespace-pre-wrap">{request.reason}</p>
                 </div>
             )}
 
@@ -73,8 +73,8 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
             )}
 
             <div className="space-y-2">
-                <h3 className="text-sm font-semibold">{t("timeline")}</h3>
-                <ol className="space-y-2 border-l pl-4 text-sm">
+                <h3 className="text-base font-semibold">{t("timeline")}</h3>
+                <ol className="space-y-2 border-l pl-4 text-base">
                     <li className="flex items-start gap-2">
                         <ClockIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
                         <span>{t("requestedAt", { when: moment(request.createdAt) })}</span>
@@ -86,7 +86,7 @@ export function SwapDetail({ churchId, request, openHref }: { churchId: string; 
                                 <span>{t("resolvedAt", { status: t(`status.${request.status}`), when: moment(request.resolvedAt) })}</span>
                             </div>
                             {request.voidReason && (
-                                <p className="pl-6 text-xs text-muted-foreground">{t(`voidReason.${request.voidReason}`)}</p>
+                                <p className="pl-6 text-sm text-muted-foreground">{t(`voidReason.${request.voidReason}`)}</p>
                             )}
                         </li>
                     )}

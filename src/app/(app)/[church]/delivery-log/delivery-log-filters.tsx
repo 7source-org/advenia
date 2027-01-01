@@ -81,7 +81,7 @@ export function DeliveryLogFilters({ ministries, filters }: { ministries: { id: 
                     items={statuses}
                     value={draft.status ?? ALL}
                     onValueChange={(value) => setDraft({ ...draft, status: value && value !== ALL ? String(value) : undefined })}>
-                    <SelectTrigger id="delivery-log-status" className="w-full sm:w-44">
+                    <SelectTrigger id="delivery-log-status" className="w-full sm:w-56">
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

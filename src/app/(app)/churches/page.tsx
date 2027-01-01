@@ -70,7 +70,7 @@ async function ChurchesPage({ searchParams }: ChurchesPageProps) {
             <ChurchImports imports={imports} />
             {isEmpty ? (
                 <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-10 text-center">
-                    <h2 className="text-lg font-semibold">{t("emptyTitle")}</h2>
+                    <h2 className="type-heading">{t("emptyTitle")}</h2>
                     <p className="text-muted-foreground">{t("emptyDescription")}</p>
                 </div>
             ) : (

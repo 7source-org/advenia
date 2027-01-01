@@ -28,7 +28,7 @@ export function ContentChanged({ children }: { children: ReactNode }) {
         <div
             ref={useFocusOnArrival<HTMLDivElement>()}
             tabIndex={-1}
-            className="flex flex-col gap-2 rounded-md border border-primary bg-secondary p-3 text-sm outline-none">
+            className="flex flex-col gap-2 rounded-md border border-primary bg-secondary p-3 text-base outline-none">
             {children}
         </div>
     );

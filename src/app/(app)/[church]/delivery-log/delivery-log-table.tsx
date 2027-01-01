@@ -39,7 +39,7 @@ function Recipient({ entry: { recipient } }: { entry: DeliveryLogEntry }) {
             <span className={recipient.name ? undefined : "text-muted-foreground"}>
                 {recipient.kind === "guardian" ? t("guardianOf", { name }) : name}
             </span>
-            {recipient.address && <span className="text-xs break-all text-muted-foreground">{recipient.address}</span>}
+            {recipient.address && <span className="text-sm break-all text-muted-foreground">{recipient.address}</span>}
         </div>
     );
 }
@@ -68,7 +68,7 @@ function Status({ entry }: { entry: DeliveryLogEntry }) {
                 </Badge>
             )}
             {entry.error && !confirmed && (
-                <span className="text-xs break-words text-muted-foreground">
+                <span className="text-sm break-words text-muted-foreground">
                     {reason.success ? t(`reasons.${reason.data}`) : entry.error}
                 </span>
             )}
@@ -81,7 +81,7 @@ function Assignments({ entry }: { entry: DeliveryLogEntry }) {
     const format = useFormatter();
     if (!entry.assignments.length) return <span className="text-muted-foreground">—</span>;
     return (
-        <ul className="flex flex-col gap-0.5 text-sm">
+        <ul className="flex flex-col gap-0.5 text-base">
             {entry.assignments.map((item) => (
                 <li key={`${item.assignmentId}:${item.change}`}>
                     {formatNotifiedDate(format, item, "table") ?? "—"}

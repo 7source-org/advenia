@@ -60,7 +60,7 @@ async function Invited({ invitation: { name, email, notice, minor } }: { invitat
     const t = await getTranslations("Invitation");
     return (
         <>
-            <dl className="grid gap-1 text-sm wrap-anywhere">
+            <dl className="grid gap-1 text-base wrap-anywhere">
                 <dt className="text-muted-foreground">{t("name")}</dt>
                 <dd className="font-medium">{name}</dd>
                 <dt className="text-muted-foreground">{t("email")}</dt>

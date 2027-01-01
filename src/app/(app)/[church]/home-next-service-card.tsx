@@ -42,7 +42,9 @@ export async function HomeNextServiceCard({
     ]);
 
     return (
-        <section aria-labelledby="home-next-service" className="overflow-hidden rounded-2xl border bg-card text-card-foreground shadow-xs">
+        <section
+            aria-labelledby="home-next-service"
+            className="overflow-hidden rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border text-card-foreground">
             <div className="flex flex-wrap items-center justify-between gap-3 bg-primary px-6 py-4 text-primary-foreground">
                 {nextService ? (
                     <>
@@ -51,14 +53,12 @@ export async function HomeNextServiceCard({
                                 {relativeEyebrow(t, nextService.service)}
                             </p>
                             <div className="flex flex-wrap items-center gap-2">
-                                <h2 id="home-next-service" className="text-xl font-semibold">
+                                <h2 id="home-next-service" className="type-heading">
                                     {nextService.service.name}
                                 </h2>
-                                {nextService.service.timeStatus === "pending" && (
-                                    <Badge variant="secondary">{services("timePending")}</Badge>
-                                )}
+                                {nextService.service.timeStatus === "pending" && <Badge variant="warning">{services("timePending")}</Badge>}
                             </div>
-                            <p className="text-sm text-primary-foreground">
+                            <p className="text-base text-primary-foreground">
                                 {formatLocalDate(format, nextService.service.localDate, "text", { weekday: "long" })}
                                 {" · "}
                                 {formatServiceHours(format, services, nextService.service)}
@@ -74,7 +74,7 @@ export async function HomeNextServiceCard({
                 ) : (
                     <div className="space-y-0.5">
                         <p className="text-xs font-semibold tracking-wider uppercase text-primary-foreground">{t("nextServiceEyebrow")}</p>
-                        <h2 id="home-next-service" className="text-xl font-semibold">
+                        <h2 id="home-next-service" className="type-heading">
                             {t("nextServiceNoneTitle")}
                         </h2>
                     </div>

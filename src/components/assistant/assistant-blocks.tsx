@@ -12,7 +12,7 @@ import type { Block } from "@/features/assistant/schemas";
 /** Told when the Person follows a link of a reply to a page of Advenia: where the chat covers that page, it closes. */
 export const FollowedLink = React.createContext<(() => void) | undefined>(undefined);
 
-const heading = "text-xs font-semibold text-muted-foreground";
+const heading = "text-sm font-semibold text-muted-foreground";
 
 function Table({ block }: { block: Extract<Block, { type: "table" }> }) {
     const t = useTranslations("AssistantChat");
@@ -20,13 +20,13 @@ function Table({ block }: { block: Extract<Block, { type: "table" }> }) {
         return (
             <section className="flex flex-col gap-1">
                 <h3 className={heading}>{block.title}</h3>
-                <p className="text-xs text-muted-foreground">{t("noRows")}</p>
+                <p className="text-sm text-muted-foreground">{t("noRows")}</p>
             </section>
         );
     return (
         // A wide table scrolls inside the bubble, reachable by keyboard.
         <section className="max-w-full overflow-x-auto" tabIndex={0} aria-label={block.title}>
-            <table className="w-full border-collapse text-xs">
+            <table className="w-full border-collapse text-sm">
                 <caption className={`${heading} pb-1 text-left`}>{block.title}</caption>
                 <thead>
                     <tr className="border-b">
@@ -58,7 +58,7 @@ function List({ block }: { block: Extract<Block, { type: "list" }> }) {
     return (
         <section className="flex flex-col gap-1">
             <h3 className={heading}>{block.title}</h3>
-            <ul className="flex flex-col gap-0.5 text-xs">
+            <ul className="flex flex-col gap-0.5 text-sm">
                 {block.items.map((item, index) => (
                     <li key={index}>
                         {item.href ? (
@@ -100,7 +100,7 @@ function Calendar({ block }: { block: Extract<Block, { type: "calendar" }> }) {
     const later = block.events.filter((event) => !event.date.startsWith(block.month));
     return (
         <section className="flex flex-col gap-1">
-            <table className="w-full table-fixed border-collapse text-xs">
+            <table className="w-full table-fixed border-collapse text-sm">
                 <caption className={`${heading} pb-1 text-left`}>
                     {block.title}
                     {" · "}
@@ -139,7 +139,7 @@ function Calendar({ block }: { block: Extract<Block, { type: "calendar" }> }) {
                     ))}
                 </tbody>
             </table>
-            <ul className="flex flex-col gap-0.5 text-xs">
+            <ul className="flex flex-col gap-0.5 text-sm">
                 {[...block.events.filter((event) => event.date.startsWith(block.month)), ...later].map((event, index) => (
                     <li key={index}>
                         <time dateTime={event.date} className="font-medium">
@@ -183,7 +183,7 @@ function Chart({ block }: { block: Extract<Block, { type: "chart" }> }) {
                 {block.title}
                 {block.unit && ` · ${block.unit}`}
             </h3>
-            <ul className="flex flex-col gap-1 text-xs">
+            <ul className="flex flex-col gap-1 text-sm">
                 {block.bars.map((bar, index) => (
                     <li key={index} className="grid grid-cols-[minmax(0,8rem)_1fr_auto] items-center gap-2">
                         <span>{bar.label}</span>
@@ -232,8 +232,8 @@ function Sources({ block }: { block: Extract<Block, { type: "sources" }> }) {
     return (
         <section className="flex flex-col gap-1">
             <h3 className={heading}>{block.title}</h3>
-            {block.notice && <p className="rounded-sm border border-dashed px-2 py-1 text-xs">{block.notice}</p>}
-            <ul className="flex flex-col gap-0.5 text-xs">
+            {block.notice && <p className="rounded-sm border border-dashed px-2 py-1 text-sm">{block.notice}</p>}
+            <ul className="flex flex-col gap-0.5 text-sm">
                 {block.items.map((item, index) => (
                     <li key={index}>
                         {item.url ? (

@@ -106,14 +106,12 @@ async function Assignments({
                         <div className="min-w-0 space-y-1 break-words">
                             <div className="flex flex-wrap items-center gap-2">
                                 <p className="font-medium">{personName}</p>
-                                {assignment.status === "pending" && <Badge variant="outline">{t("assignmentPending")}</Badge>}
+                                {assignment.status === "pending" && <Badge variant="warning">{t("assignmentPending")}</Badge>}
                                 {assignment.overdue && <Badge variant="destructive">{t("assignmentOverdue")}</Badge>}
-                                {assignment.status === "confirmed" && <Badge variant="secondary">{t("assignmentConfirmed")}</Badge>}
+                                {assignment.status === "confirmed" && <Badge variant="success">{t("assignmentConfirmed")}</Badge>}
                                 {assignment.status === "declined" && <Badge variant="destructive">{t("assignmentDeclined")}</Badge>}
                                 {assignment.notNotified && <Badge variant="destructive">{t("notNotified")}</Badge>}
-                                {assignment.person && assignment.awaitingConsent && (
-                                    <Badge variant="secondary">{t("awaitingConsent")}</Badge>
-                                )}
+                                {assignment.person && assignment.awaitingConsent && <Badge variant="warning">{t("awaitingConsent")}</Badge>}
                                 {pendingSwap?.(assignment)}
                                 <ConflictBadges conflicts={assignment.conflicts} />
                             </div>

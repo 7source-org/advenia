@@ -96,7 +96,7 @@ export function ConversationPanel({
                     ref={heading}
                     id="assistant-conversations-title"
                     tabIndex={-1}
-                    className="rounded-sm text-xs font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                    className="rounded-sm text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring">
                     {t("conversations")}
                 </p>
             </div>
@@ -130,7 +130,7 @@ export function ConversationPanel({
                 ))}
                 {!!list?.length && older.hasMore && (
                     <li className="flex flex-col items-center gap-1.5 p-2">
-                        {older.failed && <p className="text-xs text-muted-foreground">{t("olderFailed")}</p>}
+                        {older.failed && <p className="text-sm text-muted-foreground">{t("olderFailed")}</p>}
                         <PendingButton
                             ref={asker}
                             type="button"
@@ -214,7 +214,7 @@ function ConversationRow({ conversation, active, onOpen, onDelete, update }: Row
                 <div className="flex items-center gap-1 p-1">
                     <button
                         type="button"
-                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                        className="flex min-w-0 flex-1 items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-base hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                         aria-current={active ? "true" : undefined}
                         onClick={() => onOpen(id)}>
                         {pinned && <PinIcon className="size-3.5 shrink-0 text-muted-foreground" aria-label={t("pinned")} />}

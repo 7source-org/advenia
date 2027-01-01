@@ -10,7 +10,7 @@ function PersonName({ person, awaitingConsent }: SheetPerson) {
         <span className="flex flex-wrap items-center gap-2">
             <span className="min-w-0 font-medium break-words">{person.name}</span>
             {/* Only those who see the name get here: on paper this place is a blank line */}
-            {awaitingConsent && <Badge variant="secondary">{t("awaitingConsent")}</Badge>}
+            {awaitingConsent && <Badge variant="warning">{t("awaitingConsent")}</Badge>}
         </span>
     );
 }

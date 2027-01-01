@@ -50,7 +50,7 @@ async function SettingsPage({ searchParams }: { searchParams: Promise<{ error?: 
             <ProfileCard profile={profile} emailChangeError={typeof error === "string" ? error : null} />
             <UnavailabilityCard unavailabilities={unavailabilities.data} churches={churches.map(({ name }) => name)} />
             <AddressTabs tabs={["general", "channels"]}>
-                <TabsList aria-label={t("preferencesTitle")} variant="line">
+                <TabsList aria-label={t("preferencesTitle")}>
                     <TabsTrigger value="general">{tWhatsApp("generalTab")}</TabsTrigger>
                     <TabsTrigger value="channels">{tWhatsApp("channels")}</TabsTrigger>
                 </TabsList>

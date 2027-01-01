@@ -386,7 +386,7 @@ export function KnowledgeQuotaStatus({ usage }: { usage: KnowledgeUsage }) {
     ].filter((line) => line.limit !== null);
     if (!lines.length && quota.fileMegabytes === null) return null;
     return (
-        <section aria-labelledby="knowledge-quota" className="flex flex-col gap-1 text-sm">
+        <section aria-labelledby="knowledge-quota" className="flex flex-col gap-1 text-base">
             <h3 id="knowledge-quota" className="font-medium">
                 {t("quota")}
             </h3>

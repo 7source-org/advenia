@@ -37,7 +37,7 @@ export function MonthPreview({ preview }: { preview: AutoFillPreview }) {
             <UnfilledList
                 preview={preview}
                 heading={({ service, ministryName }) => (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         {service.name}
                         {" · "}
                         <ServiceDate service={service} />
@@ -69,7 +69,7 @@ function ServiceHeading({ service, ministry }: { service: Service; ministry: str
                 {" · "}
                 {ministry}
             </p>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
                 <ServiceDate service={service} />
                 {" · "}
                 {formatServiceHours(format, t, service)}
@@ -82,7 +82,7 @@ function PreviewSection({ title, children }: { title: string; children: ReactNod
     const id = useId();
     return (
         <section aria-labelledby={id} className="space-y-2">
-            <h3 id={id} className="text-sm font-semibold">
+            <h3 id={id} className="text-base font-semibold">
                 {title}
             </h3>
             {children}
@@ -97,7 +97,7 @@ function SuggestedList({ preview, heading }: ListProps<AutoFillPreview["proposal
             {preview.proposals.length > 0 ? (
                 <ul className="divide-y rounded-md border">
                     {preview.proposals.map((group) => (
-                        <li key={`${group.service.id}:${group.ministry.ministryId}`} className="space-y-2 p-3 text-sm">
+                        <li key={`${group.service.id}:${group.ministry.ministryId}`} className="space-y-2 p-3 text-base">
                             {heading?.(group)}
                             <ul className="space-y-1.5">
                                 {group.assignments.map((item) => (
@@ -111,8 +111,8 @@ function SuggestedList({ preview, heading }: ListProps<AutoFillPreview["proposal
                                         </span>
                                         {(item.awaitingConsent || item.sameDayWarning) && (
                                             <span className="flex flex-wrap items-center gap-1">
-                                                {item.awaitingConsent && <Badge variant="outline">{t("awaitingConsent")}</Badge>}
-                                                {item.sameDayWarning && <Badge variant="secondary">{t("autoFill.sameDayWarning")}</Badge>}
+                                                {item.awaitingConsent && <Badge variant="warning">{t("awaitingConsent")}</Badge>}
+                                                {item.sameDayWarning && <Badge variant="warning">{t("autoFill.sameDayWarning")}</Badge>}
                                             </span>
                                         )}
                                     </li>
@@ -135,7 +135,9 @@ function UnfilledList({ preview, heading }: ListProps<AutoFillPreview["unfilled"
         <PreviewSection title={t("autoFill.unfilledSection", { count: preview.unfilledCount })}>
             <ul className="divide-y rounded-md border">
                 {preview.unfilled.map((item) => (
-                    <li key={`${item.serviceId}:${item.ministryId}:${item.positionId}:${item.reason}`} className="space-y-0.5 p-3 text-sm">
+                    <li
+                        key={`${item.serviceId}:${item.ministryId}:${item.positionId}:${item.reason}`}
+                        className="space-y-0.5 p-3 text-base">
                         {heading?.(item)}
                         <p className="font-medium">
                             {t("autoFill.unfilledItem", { position: item.positionName ?? t("implicitPosition"), count: item.count })}
@@ -157,7 +159,7 @@ function SkippedList({ preview, heading }: ListProps<AutoFillPreview["skipped"][
                 {preview.skipped.map((item) => (
                     <li
                         key={`${item.serviceId}:${item.ministryId}:${item.positionId ?? ""}:${item.reason}`}
-                        className="space-y-0.5 p-3 text-sm">
+                        className="space-y-0.5 p-3 text-base">
                         {heading?.(item)}
                         {item.positionId && <p className="font-medium">{item.positionName ?? t("implicitPosition")}</p>}
                         <p className="text-muted-foreground">{t(`autoFill.skipReasons.${item.reason}`)}</p>

@@ -18,7 +18,7 @@ async function ChurchLayout({ children, params }: ChurchLayoutProps) {
                 // The design system's Banner (informative: surface-inverse): a full-width strip atop every screen of the Church
                 <aside
                     aria-label={t("label")}
-                    className="-mx-6 -mt-6 flex flex-wrap items-center gap-3 bg-inverse px-5 py-3 text-sm text-inverse-foreground">
+                    className="-mx-4 -mt-4 sm:-mx-6 sm:-mt-6 flex flex-wrap items-center gap-3 bg-inverse px-5 py-3 text-base text-inverse-foreground">
                     <p>{t("readOnly", { name: context.church.name })}</p>
                     {/* Deactivated Churches too: naming someone (themselves) before reactivating is how one is rescued */}
                     <NameMyselfButton churchId={context.church.id} />

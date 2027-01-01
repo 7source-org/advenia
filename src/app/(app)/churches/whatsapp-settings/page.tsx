@@ -35,7 +35,7 @@ async function InstanceWhatsAppSettings() {
                 </Link>
                 <h1 className="type-title">{t("instanceTitle")}</h1>
                 <AddressTabs tabs={["evolution", "meta"]}>
-                    <TabsList aria-label={t("instanceTitle")} variant="line">
+                    <TabsList aria-label={t("instanceTitle")}>
                         <TabsTrigger value="evolution">{t("evolution")}</TabsTrigger>
                         <TabsTrigger value="meta">{t("meta")}</TabsTrigger>
                     </TabsList>

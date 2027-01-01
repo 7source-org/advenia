@@ -104,7 +104,7 @@ export function ChurchExports({ churchId, contents, followed, initial }: ChurchE
             <ChurchExportWizard churchId={churchId} contents={contents} initial={followed} onActivity={reload} onDownload={reloadSoon} />
             <section className="space-y-3" aria-labelledby="church-exports-title">
                 <div className="space-y-1">
-                    <h2 id="church-exports-title" className="text-lg font-semibold">
+                    <h2 id="church-exports-title" className="type-heading">
                         {t("title")}
                     </h2>
                     <p className="text-muted-foreground text-sm">{t("description")}</p>
@@ -148,7 +148,7 @@ function Who({ person }: { person: AuditActor }) {
 
 function When({ value }: { value: Date | string }) {
     const format = useFormatter();
-    return <span className="text-muted-foreground text-xs whitespace-nowrap">{format.dateTime(new Date(value), "tableTime")}</span>;
+    return <span className="text-muted-foreground text-sm whitespace-nowrap">{format.dateTime(new Date(value), "tableTime")}</span>;
 }
 
 function Requested({ entry }: EntryProps) {
@@ -167,11 +167,11 @@ function State({ entry: { status, expiresAt, failureCode } }: EntryProps) {
     const until = expiresAt && format.dateTime(new Date(expiresAt), "tableTime");
     return (
         <div className="flex flex-col items-start gap-1">
-            <Badge variant={status === "ready" ? "default" : "outline"}>{t(`states.${status}`)}</Badge>
+            <Badge variant={status === "ready" ? "success" : "outline"}>{t(`states.${status}`)}</Badge>
             {until && (status === "ready" || status === "expired") && (
-                <span className="text-muted-foreground text-xs">{t(status === "ready" ? "until" : "expiredOn", { date: until })}</span>
+                <span className="text-muted-foreground text-sm">{t(status === "ready" ? "until" : "expiredOn", { date: until })}</span>
             )}
-            {failureCode && <span className="text-muted-foreground text-xs whitespace-normal">{tErrors(failureCode)}</span>}
+            {failureCode && <span className="text-muted-foreground text-sm whitespace-normal">{tErrors(failureCode)}</span>}
         </div>
     );
 }

@@ -44,21 +44,21 @@ function QueueItem({ request, href, shown }: { request: SwapRequest; href: strin
                                 <span className="sr-only">{t("awaitingYourAnswer")}</span>
                             </>
                         )}
-                        <span className="min-w-0 text-xs font-semibold break-words">
+                        <span className="min-w-0 text-base font-semibold break-words">
                             {t(`kind.${request.kind}`)}
                             {" · "}
                             {request.ministry.name}
                         </span>
                     </div>
-                    <span className="shrink-0 text-xs text-muted-foreground">{t(`status.${request.status}`)}</span>
+                    <span className="shrink-0 text-sm text-muted-foreground">{t(`status.${request.status}`)}</span>
                 </div>
-                <p className="mt-1 truncate text-sm font-medium">
+                <p className="mt-1 truncate text-base">
                     {t("partiesPair", {
                         requester: partyName(request.requester, request.requesterAwaitingConsent),
                         recipient: partyName(request.recipient, request.recipientAwaitingConsent),
                     })}
                 </p>
-                <p className="mt-0.5 truncate text-xs text-muted-foreground">{line(request.requesterAssignment)}</p>
+                <p className="mt-0.5 truncate text-sm text-muted-foreground">{line(request.requesterAssignment)}</p>
             </SwapItemLink>
         </li>
     );
@@ -98,7 +98,7 @@ function ScopeFilters({
     return (
         <>
             {hasLink && (canSeeChurchScope || ministries.length > 0) && (
-                <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted/50 p-1" role="group" aria-label={t("scopeLabel")}>
+                <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="group" aria-label={t("scopeLabel")}>
                     {scopes.map(({ key, label, active, href }) => (
                         <Link
                             key={key}
@@ -110,14 +110,14 @@ function ScopeFilters({
                             className={buttonVariants({
                                 size: "sm",
                                 variant: active ? "secondary" : "ghost",
-                                className: "h-7 truncate px-2 text-xs",
+                                className: "truncate",
                             })}>
                             {label}
                         </Link>
                     ))}
                 </div>
             )}
-            {!hasLink && canSeeChurchScope && <p className="px-1 text-xs font-semibold text-muted-foreground">{t("scopeChurch")}</p>}
+            {!hasLink && canSeeChurchScope && <p className="px-1 text-sm font-semibold text-muted-foreground">{t("scopeChurch")}</p>}
             {scope !== "mine" && ministries.length > 1 && (
                 <MinistryFilter
                     selected={filters.ministryId ?? null}
@@ -156,7 +156,7 @@ function StatusFilter({ churchSlug, filters }: { churchSlug: string; filters: Qu
                     className={buttonVariants({
                         size: "sm",
                         variant: key === status ? "secondary" : "ghost",
-                        className: "h-7 px-2.5 text-xs",
+                        className: "rounded-full",
                     })}>
                     {label}
                 </Link>
@@ -189,14 +189,14 @@ export function SwapQueue({
             <div className={cn("flex flex-wrap items-start justify-between gap-4", requested && "max-lg:sr-only")}>
                 <div className="space-y-1">
                     <h1 className="type-title">{t("title")}</h1>
-                    <p className={cn("text-sm text-muted-foreground", requested && "max-lg:hidden")}>{t("description")}</p>
+                    <p className={cn("text-muted-foreground", requested && "max-lg:hidden")}>{t("description")}</p>
                 </div>
                 {canPropose && (
                     <Link
                         href={`/${church.slug}/swaps?new=1`}
                         prefetch={false}
                         className={cn(buttonVariants(), requested && "max-lg:hidden")}>
-                        <PlusIcon className="mr-1.5 size-4" aria-hidden="true" />
+                        <PlusIcon aria-hidden="true" />
                         {t("newRequest")}
                     </Link>
                 )}
@@ -205,8 +205,11 @@ export function SwapQueue({
             <div className={cn("grid grid-cols-1 gap-4", (requested || !empty) && "lg:grid-cols-[340px_minmax(0,1fr)]")}>
                 <section
                     aria-labelledby="swap-requests"
-                    className={cn("flex flex-col gap-3 rounded-xl border bg-card p-3 text-card-foreground", requested && "max-lg:hidden")}>
-                    <h2 id="swap-requests" className="px-1 text-sm font-semibold">
+                    className={cn(
+                        "flex flex-col gap-3 rounded-xl bg-card p-4 shadow-card dark:ring-1 dark:ring-border text-card-foreground",
+                        requested && "max-lg:hidden",
+                    )}>
+                    <h2 id="swap-requests" className="px-1 text-base font-semibold">
                         {t("queueTitle")}
                     </h2>
                     <ScopeFilters

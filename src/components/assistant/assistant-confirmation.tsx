@@ -64,17 +64,17 @@ export function ConfirmationCard({ id, title, nested = false, next }: CardProps)
                 nested && "mt-1",
             )}>
             <div className="flex items-start justify-between gap-2">
-                <h3 id={heading} className="text-sm font-semibold">
+                <h3 id={heading} className="text-base font-semibold">
                     {confirmation?.title ?? title}
                 </h3>
                 {confirmation && (
-                    <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
+                    <span className="shrink-0 rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-secondary-foreground">
                         {t(`status.${confirmation.status}`)}
                     </span>
                 )}
             </div>
             {confirmation && confirmation.lines.length > 0 && (
-                <ul className="flex flex-col gap-0.5 text-xs text-muted-foreground">
+                <ul className="flex flex-col gap-0.5 text-sm text-muted-foreground">
                     {confirmation.lines.map((line, index) => (
                         <li key={index}>{line}</li>
                     ))}
@@ -82,7 +82,7 @@ export function ConfirmationCard({ id, title, nested = false, next }: CardProps)
             )}
             {confirmation?.status === "pending" && <Decision confirmation={confirmation} next={() => card.current ?? next?.current} />}
             {changed && (
-                <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-xs">
+                <div role="alert" className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-2 text-sm">
                     <p id={`${cardId(id)}-changed`}>{t(confirmation.reason === "policy" ? "invalidatedPolicy" : "invalidatedStale")}</p>
                     {replacement && !reviewing && (
                         <Button type="button" size="sm" variant="outline" className="self-start" onClick={review}>
@@ -91,7 +91,7 @@ export function ConfirmationCard({ id, title, nested = false, next }: CardProps)
                     )}
                 </div>
             )}
-            {confirmation?.outcome && <p className="text-xs">{confirmation.outcome.text}</p>}
+            {confirmation?.outcome && <p className="text-sm">{confirmation.outcome.text}</p>}
             {replacement && reviewing && <ConfirmationCard id={replacement.id} title={replacement.title} nested />}
         </section>
     );
@@ -128,7 +128,7 @@ function Decision({ confirmation, next }: { confirmation: Confirmation; next: ()
         });
     return (
         <>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
                 {t(`mode.${mode}`)} {t("until", { time: format.dateTime(new Date(confirmation.expiresAt), { timeStyle: "short" }) })}
             </p>
             <div ref={buttons} className="flex flex-wrap gap-2">

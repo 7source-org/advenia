@@ -64,12 +64,12 @@ function SourceStatus({ source }: SourceProps) {
     return (
         <ProseCell className="flex flex-col gap-1">
             <span>{t(source.status)}</span>
-            <span className="text-muted-foreground text-xs">
+            <span className="text-muted-foreground text-sm">
                 {t(source.published ? "published" : "draft")} · {t(source.visibility)}
             </span>
-            {source.fetchError && <span className="text-destructive text-xs">{t(`fetchErrors.${source.fetchError}`)}</span>}
+            {source.fetchError && <span className="text-destructive text-sm">{t(`fetchErrors.${source.fetchError}`)}</span>}
             {source.url && source.fetchedAt && (
-                <span className="text-muted-foreground text-xs">
+                <span className="text-muted-foreground text-sm">
                     {t("readAt", {
                         date: format.dateTime(new Date(source.fetchedAt), "tableTime"),
                     })}

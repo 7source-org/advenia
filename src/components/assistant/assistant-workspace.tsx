@@ -93,8 +93,8 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                     <div className="flex min-w-0 items-center gap-2">
                         <AssistantSymbol />
                         <div className="min-w-0">
-                            <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
-                            <p className="truncate text-xs text-muted-foreground">{churchName}</p>
+                            <h2 className="truncate text-base font-semibold text-foreground">{name}</h2>
+                            <p className="truncate text-sm text-muted-foreground">{churchName}</p>
                         </div>
                     </div>
                     <div className="flex items-center gap-1">
@@ -149,12 +149,12 @@ export function AssistantWorkspace({ chat, name, churchName, controls, onEscape,
                             </TabsList>
                         </div>
                         <TabsContent value="chat" className="flex min-h-0 flex-1 flex-col focus-visible:ring-inset">
-                            <div className="flex items-center gap-2 border-b bg-muted/30 px-3.5 py-1.5 text-xs">
+                            <div className="flex items-center gap-2 border-b bg-muted/30 px-3.5 py-1.5 text-sm">
                                 <span className="truncate font-medium text-foreground">{title}</span>
                             </div>
                             <MessageLog key={reply.draftId} chat={chat} name={name} title={title} composerRef={composerRef} />
                             {notice && (
-                                <div className="flex items-center justify-between gap-2 border-t bg-muted px-3 py-1 text-sm">
+                                <div className="flex items-center justify-between gap-2 border-t bg-muted px-3 py-1 text-base">
                                     <span className="truncate">
                                         {tasks(notice.status)} · {notice.title}
                                     </span>

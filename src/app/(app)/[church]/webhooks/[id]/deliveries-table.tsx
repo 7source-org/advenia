@@ -21,7 +21,7 @@ function Header({ column }: { column: Column }) {
 }
 
 const statusLabel = { pending: "statusPending", succeeded: "statusSucceeded", failed: "statusFailed" } as const;
-const statusVariant = { pending: "outline", succeeded: "default", failed: "destructive" } as const;
+const statusVariant = { pending: "warning", succeeded: "success", failed: "destructive" } as const;
 
 function DeliveryStatus({ status }: { status: DeliveryRow["status"] }) {
     const t = useTranslations("Webhooks");
@@ -31,9 +31,9 @@ function DeliveryStatus({ status }: { status: DeliveryRow["status"] }) {
 function Response({ delivery }: { delivery: DeliveryRow }) {
     const t = useTranslations("Webhooks");
     return (
-        <div className="flex flex-col gap-1 text-sm">
+        <div className="flex flex-col gap-1 text-base">
             <span>{delivery.responseStatus ?? <span className="text-muted-foreground">{t("noResponse")}</span>}</span>
-            {delivery.lastError && <ProseCell className="text-xs text-muted-foreground">{delivery.lastError}</ProseCell>}
+            {delivery.lastError && <ProseCell className="text-sm text-muted-foreground">{delivery.lastError}</ProseCell>}
         </div>
     );
 }
@@ -76,7 +76,7 @@ const columnsFor = (churchId: string, endpointId: string, canManage: boolean): D
         accessorKey: "eventType",
         header: () => <Header column="columnEvent" />,
         cell: ({ row }) => (
-            <code translate="no" className="text-xs">
+            <code translate="no" className="text-sm">
                 {row.original.eventType}
             </code>
         ),

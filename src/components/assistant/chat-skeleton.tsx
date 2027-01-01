@@ -19,8 +19,8 @@ export function ChatSkeleton({ name, churchName, controls }: ChatSkeletonProps) 
                 <div className="flex min-w-0 items-center gap-2">
                     <Skeleton className="size-8 shrink-0 rounded-full" />
                     <div className="min-w-0">
-                        <h2 className="truncate text-sm font-semibold text-foreground">{name}</h2>
-                        <p className="truncate text-xs text-muted-foreground">{churchName}</p>
+                        <h2 className="truncate text-base font-semibold text-foreground">{name}</h2>
+                        <p className="truncate text-sm text-muted-foreground">{churchName}</p>
                     </div>
                 </div>
                 <div className="flex items-center gap-1">{controls}</div>
@@ -29,14 +29,14 @@ export function ChatSkeleton({ name, churchName, controls }: ChatSkeletonProps) 
                 {t("loading")}
             </p>
             <div className="border-b bg-card px-3 py-2">
-                <Skeleton className="h-8 w-full" />
+                <Skeleton className="h-12 w-full" />
             </div>
             <div className="flex flex-1 flex-col gap-3 p-3.5">
                 <Skeleton className="h-10 w-3/5 self-end" />
                 <Skeleton className="h-16 w-4/5" />
             </div>
             <div className="border-t bg-card p-3">
-                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-12 w-full" />
             </div>
         </div>
     );

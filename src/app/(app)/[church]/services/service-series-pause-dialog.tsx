@@ -30,7 +30,7 @@ export function PauseServiceSeriesDialog(props: PauseServiceSeriesFormProps) {
     return (
         <FormDialog
             trigger={
-                <Button variant="outline" {...preloadOnApproach(loadPauseForm)}>
+                <Button variant="outline" size="sm" {...preloadOnApproach(loadPauseForm)}>
                     <RowVerb of={props.series.name}>{t("pauseSeries")}</RowVerb>
                 </Button>
             }>
@@ -61,7 +61,7 @@ export function ResumeServiceSeriesDialog(props: ResumeServiceSeriesFormProps) {
     return (
         <FormDialog
             trigger={
-                <Button variant="outline" {...preloadOnApproach(loadResumeForm)}>
+                <Button variant="outline" size="sm" {...preloadOnApproach(loadResumeForm)}>
                     <RowVerb of={props.series.name}>{t("resumeSeries")}</RowVerb>
                 </Button>
             }>

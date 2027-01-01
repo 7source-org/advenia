@@ -79,7 +79,7 @@ export function ConsentCard({ token, appUrl, data, notice, whatChanged, authoriz
                         {privateLink && (
                             <>
                                 <p>{t("keepLink")}</p>
-                                <p ref={privateLinkRef} translate="no" className="text-sm break-all">
+                                <p ref={privateLinkRef} translate="no" className="text-base break-all">
                                     {privateLink}
                                 </p>
                                 <p role="status" className={failed ? "text-sm text-muted-foreground" : "sr-only"}>

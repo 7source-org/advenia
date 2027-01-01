@@ -22,11 +22,11 @@ type MinistryCardProps = {
 export function MinistryCard({ ministry, href, actions }: MinistryCardProps) {
     const t = useTranslations("Ministries");
     return (
-        <Card className="h-full flex-row items-start gap-4 px-4">
+        <Card className="h-full flex-row items-start gap-4 px-6">
             <MinistryTile icon={ministry.icon} color={ministry.color} />
             <div className="flex min-w-0 flex-1 flex-col gap-2">
                 <div className="flex flex-col gap-1">
-                    <h2 className="text-lg font-semibold break-words">
+                    <h2 className="type-heading break-words">
                         <Link href={href} prefetch={false} className="hover:underline focus-visible:underline">
                             {ministry.name}
                         </Link>
@@ -57,11 +57,11 @@ function MinistryLeadersSummary({ leaders }: { leaders: MinistryListItem["leader
                     <UserAvatar
                         key={leader.personId}
                         user={{ name: leader.name, image: leader.photo }}
-                        className="size-7 ring-2 ring-card"
+                        className="size-7.5 ring-2 ring-card"
                     />
                 ))}
             </div>
-            <div className="min-w-0 text-sm break-words">
+            <div className="min-w-0 text-base break-words">
                 <ul aria-label={t("leadersTitle")} className="flex flex-wrap gap-x-2 gap-y-1">
                     {leaders.map((leader) => (
                         <li key={leader.personId} className="inline-flex max-w-full flex-wrap items-center gap-1">

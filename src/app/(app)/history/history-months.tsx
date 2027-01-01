@@ -6,10 +6,10 @@ import type { AssignmentHistoryEntry, AssignmentHistoryStatus } from "@/features
 import { fullMonth } from "@/i18n/full-date";
 
 const statusVariant = (status: AssignmentHistoryStatus) =>
-    status === "served" || status === "confirmedUpcoming" ? "default" : status === "pending" ? "outline" : "secondary";
+    status === "served" || status === "confirmedUpcoming" ? "success" : status === "pending" ? "warning" : "secondary";
 
 /** About how tall a month is, in pixels, until the browser lays it out: its title, and three lines for each Assignment. */
-const estimatedHeight = (entries: number) => 28 + entries * 100;
+const estimatedHeight = (entries: number) => 28 + entries * 120;
 
 /** The entries by month of their Service, newest first (the service's order). */
 function byMonth(entries: AssignmentHistoryEntry[]) {
@@ -50,12 +50,12 @@ export function HistoryMonths({ entries }: { entries: AssignmentHistoryEntry[] }
             aria-labelledby={`month-${month}`}
             className="flex flex-col gap-2 [content-visibility:auto]"
             style={{ containIntrinsicBlockSize: `auto ${estimatedHeight(entries.length)}px` }}>
-            <h2 id={`month-${month}`} className="text-lg font-semibold">
+            <h2 id={`month-${month}`} className="type-heading">
                 {fullMonth(format, locale, month)}
             </h2>
             <ol className="flex flex-col gap-2">
                 {entries.map((entry) => (
-                    <li key={entry.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border bg-card p-3 text-sm">
+                    <li key={entry.id} className="flex flex-wrap items-start justify-between gap-2 rounded-lg border bg-card p-3 text-base">
                         <div className="flex min-w-0 flex-col gap-0.5">
                             <span className="font-medium">{entry.service.name}</span>
                             <span className="text-muted-foreground">{whenOf(entry)}</span>

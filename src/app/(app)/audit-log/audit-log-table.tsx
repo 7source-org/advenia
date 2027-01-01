@@ -28,7 +28,7 @@ function Who({ entry: { user, imported } }: { entry: AuditLogEntry }) {
     return (
         <div className="flex flex-col">
             <span>{user.name}</span>
-            <span className="text-xs text-muted-foreground">{user.email}</span>
+            <span className="text-sm text-muted-foreground">{user.email}</span>
         </div>
     );
 }
@@ -42,8 +42,8 @@ function Entity({ entry: { entity, entityId, entityName } }: { entry: AuditLogEn
             {entity === "person" && (
                 <span className={entityName ? undefined : "text-muted-foreground"}>{entityName ?? t("removedPerson")}</span>
             )}
-            <span className="text-xs text-muted-foreground">{entity}</span>
-            {entityId && <code className="text-xs break-all text-muted-foreground">{entityId}</code>}
+            <span className="text-sm text-muted-foreground">{entity}</span>
+            {entityId && <code className="text-sm break-all text-muted-foreground">{entityId}</code>}
         </div>
     );
 }
@@ -55,14 +55,14 @@ function Details({ metadata }: { metadata: AuditLogEntry["metadata"] }) {
     const compact = JSON.stringify(metadata);
     const pretty = JSON.stringify(metadata, null, 2);
     return (
-        <details className="max-w-xs text-xs text-muted-foreground">
+        <details className="max-w-xs text-sm text-muted-foreground">
             <summary className="cursor-pointer truncate font-mono text-foreground hover:underline">
                 <span className="sr-only">{t("expandDetails")}: </span>
                 <span translate="no">{compact}</span>
             </summary>
             <pre
                 translate="no"
-                className="mt-1 max-w-sm overflow-x-auto rounded bg-muted p-2 font-mono text-xs whitespace-pre-wrap break-all text-foreground">
+                className="mt-1 max-w-sm overflow-x-auto rounded bg-muted p-2 font-mono text-sm whitespace-pre-wrap break-all text-foreground">
                 {pretty}
             </pre>
         </details>
@@ -74,7 +74,7 @@ function Action({ entry: { action, imported } }: { entry: AuditLogEntry }) {
     const t = useTranslations("AuditLog");
     return (
         <div className="flex flex-wrap items-center gap-2">
-            <code translate="no" className="text-xs">
+            <code translate="no" className="text-sm">
                 {action}
             </code>
             {imported && <Badge variant="outline">{t("imported")}</Badge>}

@@ -40,7 +40,7 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 justify-between gap-2" />}>
+            <DropdownMenuTrigger render={<Button variant="ghost" className="max-w-64 min-w-0 shrink justify-between gap-2 px-3" />}>
                 {/* The accessible name keeps the visible Church name ("Switch Church: <name>"), as WCAG 2.5.3 asks */}
                 <span className="sr-only">
                     {t(hasPendingInOtherChurch ? "labelWithPending" : "label", { name: current?.name ?? t("noChurch") })}
@@ -72,7 +72,7 @@ export function ChurchSwitcher({ churches, showChurchList }: ChurchSwitcherProps
                                 <span className="truncate">{church.name}</span>
                                 <span className="ml-auto flex shrink-0 items-center gap-1.5">
                                     {church.hasPendingPersonalAction && (
-                                        <Badge variant="secondary" className="h-5 px-1.5 text-[11px] font-medium">
+                                        <Badge variant="secondary" className="px-2">
                                             {t("pending")}
                                         </Badge>
                                     )}

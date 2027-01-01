@@ -37,7 +37,7 @@ export function ReportsRail({ slug, items }: { slug: string; items: RailItem[] }
                                     !current && "md:bg-transparent",
                                 )}>
                                 <span className="font-medium">{title}</span>
-                                <span className="hidden text-xs font-normal text-muted-foreground md:block">{description}</span>
+                                <span className="hidden text-sm font-normal text-muted-foreground md:block">{description}</span>
                             </Link>
                         </li>
                     );

@@ -51,7 +51,7 @@ const FIELD_LABELS = {
 
 function Facts({ rows }: { rows: [string, ReactNode][] }) {
     return (
-        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[minmax(8rem,auto)_1fr]">
+        <dl className="grid gap-x-6 gap-y-2 text-base sm:grid-cols-[minmax(8rem,auto)_1fr]">
             {rows.map(([label, value]) => (
                 <Fragment key={label}>
                     <dt className="text-muted-foreground">{label}</dt>
@@ -65,7 +65,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     const id = useId();
     return (
         <section className="space-y-3 border-t pt-5" aria-labelledby={id}>
-            <h2 id={id} className="text-lg font-semibold">
+            <h2 id={id} className="type-heading">
                 {title}
             </h2>
             {children}
@@ -80,7 +80,7 @@ export function UnavailabilityRecords({ records }: { records: readonly Unavailab
     const format = useFormatter();
     if (!records.length) return <p>{t("emptyUnavailabilities")}</p>;
     return (
-        <ul className="space-y-3 text-sm">
+        <ul className="space-y-3 text-base">
             {records.map((record) => (
                 <li key={record.id} className="space-y-0.5">
                     <p className="font-medium">{describeUnavailability(format, unavailabilityT, record)}</p>
@@ -199,7 +199,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
             </Section>
             <Section title={t("assignments")}>
                 {data.assignments.length ? (
-                    <ul className="space-y-3 text-sm">
+                    <ul className="space-y-3 text-base">
                         {data.assignments.map((assignment) => (
                             <li key={assignment.id} className="space-y-0.5">
                                 <p className="font-medium">
@@ -241,7 +241,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
             </Section>
             <Section title={t("swaps")}>
                 {data.swaps.length ? (
-                    <ul className="space-y-3 text-sm">
+                    <ul className="space-y-3 text-base">
                         {data.swaps.map((swap) => {
                             const counterpartLabel =
                                 swap.counterpart ?? (swap.counterpartAwaitingConsent ? swaps("nameUnavailable") : swaps("removedPerson"));
@@ -334,7 +334,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                 {data.history.length ? (
                     <ol className="space-y-4">
                         {data.history.map((entry, index) => (
-                            <li key={index} className="space-y-1 text-sm">
+                            <li key={index} className="space-y-1 text-base">
                                 <p>{date(entry.date)}</p>
                                 <p className="font-medium">{actionLabel(entry.action)}</p>
                                 <p>
@@ -362,7 +362,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
                 {data.notifications.length ? (
                     <ol className="space-y-4">
                         {data.notifications.map((notification) => (
-                            <li key={notification.id} className="space-y-1 text-sm">
+                            <li key={notification.id} className="space-y-1 text-base">
                                 <p>{date(notification.createdAt)}</p>
                                 <p className="font-medium">{deliveryLog(`kinds.${notification.kind}`)}</p>
                                 {notification.assignments.map((item) => (
@@ -416,7 +416,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
             </Section>
             <Section title={t("whatsAppAuthorizations")}>
                 {data.whatsAppAuthorizations.length ? (
-                    <ul className="space-y-3 text-sm">
+                    <ul className="space-y-3 text-base">
                         {data.whatsAppAuthorizations.map((authorization) => (
                             <li key={authorization.recipient} className="space-y-0.5">
                                 <p className="font-medium">
@@ -449,7 +449,7 @@ export function PrivacyDataBlock({ data }: { data: ChurchDataBlock }) {
             </Section>
             <Section title={t("assistant")}>
                 {data.assistant ? (
-                    <div className="space-y-1 text-sm">
+                    <div className="space-y-1 text-base">
                         <dl className="space-y-1">
                             <div>
                                 <dt className="font-medium">{t("assistantAcceptance")}</dt>

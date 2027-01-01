@@ -29,7 +29,7 @@ export function PageError({ error, retry, className }: PageErrorProps & { classN
                 <h1 className="type-title">{t("title")}</h1>
                 <p className="text-muted-foreground">{t("description")}</p>
                 {error.digest && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-sm text-muted-foreground">
                         {t.rich("code", { digest: error.digest, code: (chunks) => <span translate="no">{chunks}</span> })}
                     </p>
                 )}

@@ -62,8 +62,8 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
                     <p className="text-sm font-medium text-muted-foreground">{t("unifiedSchedule")}</p>
                     <div className="flex flex-wrap items-center gap-2">
                         <h1 className="type-title break-words">{service.name}</h1>
-                        {service.status === "cancelled" && <Badge variant="outline">{services("cancelled")}</Badge>}
-                        {service.timeStatus === "pending" && <Badge variant="outline">{services("timePending")}</Badge>}
+                        {service.status === "cancelled" && <Badge variant="destructive">{services("cancelled")}</Badge>}
+                        {service.timeStatus === "pending" && <Badge variant="warning">{services("timePending")}</Badge>}
                     </div>
                     <p className="text-muted-foreground">
                         {format.dateTime(new Date(`${service.localDate}T00:00:00Z`), "text", { weekday: "long", timeZone: "UTC" })}
@@ -92,7 +92,7 @@ export default async function UnifiedSchedulePage({ params, searchParams }: Prop
                         ))}
                     </div>
                 ) : (
-                    <div className="space-y-2 rounded-lg border p-4">
+                    <div className="space-y-2 rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border p-6">
                         <h2 className="font-semibold">{t("nothingPublished")}</h2>
                         {unpublished.length > 0 ? (
                             <>

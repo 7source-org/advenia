@@ -24,7 +24,7 @@ export function LocaleSwitcher() {
 
     return (
         <DropdownMenu>
-            <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label={t("toggle")} disabled={pending} />}>
+            <DropdownMenuTrigger render={<Button variant="ghost" size="icon-sm" aria-label={t("toggle")} disabled={pending} />}>
                 <LanguagesIcon />
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">

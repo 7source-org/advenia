@@ -91,12 +91,12 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
             )}>
             <div
                 className={cn(
-                    "max-w-[90%] rounded-2xl wrap-anywhere px-3.5 py-2.5 text-sm leading-relaxed",
+                    "max-w-[90%] rounded-2xl wrap-anywhere px-3.5 py-2.5 text-base leading-relaxed",
                     assistant ? "border bg-card text-card-foreground" : "bg-primary text-primary-foreground",
                 )}>
                 <p
                     className={cn(
-                        "mb-0.5 flex items-center gap-1.5 text-xs",
+                        "mb-0.5 flex items-center gap-1.5 text-sm",
                         assistant ? "text-muted-foreground" : "text-primary-foreground",
                     )}>
                     <span className="font-semibold">{author}</span>
@@ -112,7 +112,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
                 <AssistantBlocks blocks={message.blocks} confirmation={(block) => <ConfirmationCard id={block.id} title={block.title} />} />
             </div>
             {assistant && (message.status === "interrupted" || message.status === "stopped") && (
-                <div className="flex flex-wrap items-center gap-2 pl-1 text-xs text-muted-foreground">
+                <div className="flex flex-wrap items-center gap-2 pl-1 text-sm text-muted-foreground">
                     <span>{message.status === "stopped" ? t("stopped") : t("interrupted")}</span>
                     {retryable && <RetryButton composerRef={composerRef} onRetry={() => void actions.retry(message.id)} />}
                 </div>
@@ -131,7 +131,7 @@ export const MessageBubble = React.memo(function MessageBubble({ message, name, 
                         </Button>
                         <Rating message={message} actions={actions} />
                     </div>
-                    <p role="status" className={failed ? "pl-1 text-xs text-muted-foreground" : "sr-only"}>
+                    <p role="status" className={failed ? "pl-1 text-sm text-muted-foreground" : "sr-only"}>
                         {copied ? t("copied") : failed ? tCommon("copyFailed") : ""}
                     </p>
                 </>

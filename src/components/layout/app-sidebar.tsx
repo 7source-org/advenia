@@ -122,23 +122,24 @@ export function AppSidebar({ user, churches, visitingChurchRoles }: AppSidebarPr
 
     return (
         <Sidebar collapsible="icon">
-            <SidebarHeader>
-                {/* Not a SidebarMenuButton: it shrinks every icon inside it to 16 px, below the logo's minimum */}
-                <NavigationLink
-                    href="/"
-                    onNavigate={closeMenu}
-                    className="flex h-12 items-center rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:px-0">
-                    <Logo />
-                </NavigationLink>
-            </SidebarHeader>
-            <SidebarContent>
-                <nav aria-label={tCommon("menu")} className="flex flex-1 flex-col">
+            {/* The brand link and the screens are one landmark */}
+            <nav aria-label={tCommon("menu")} className="flex min-h-0 flex-1 flex-col">
+                <SidebarHeader>
+                    {/* Not a SidebarMenuButton: it shrinks every icon inside it to 16 px, below the logo's minimum */}
+                    <NavigationLink
+                        href="/"
+                        onNavigate={closeMenu}
+                        className="flex h-12 items-center rounded-md px-2 outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring group-data-[collapsible=icon]:px-0">
+                        <Logo />
+                    </NavigationLink>
+                </SidebarHeader>
+                <SidebarContent>
                     {group("landing", landingEntries)}
                     {group("church", churchEntries, own?.name ?? t("church"))}
                     {group("instance", instanceEntries, t("instance"))}
                     {group("personal", personalEntries, t("personal"))}
-                </nav>
-            </SidebarContent>
+                </SidebarContent>
+            </nav>
             <SidebarFooter>
                 <UserMenu user={user} />
             </SidebarFooter>

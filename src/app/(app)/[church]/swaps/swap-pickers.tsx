@@ -14,7 +14,7 @@ function OptionCard({ selected, onSelect, children }: { selected: boolean; onSel
             aria-pressed={selected}
             onClick={onSelect}
             className={cn(
-                "w-full rounded-lg border p-3 text-left text-sm transition",
+                "w-full rounded-lg border p-3 text-left text-base transition",
                 selected ? "border-primary bg-secondary/50 ring-1 ring-primary" : "hover:bg-muted/40",
             )}>
             {children}
@@ -45,7 +45,7 @@ export function SwapTargetPicker({
                         <p className="font-semibold">{target.personName}</p>
                         {target.conflicts.length > 0 && <Badge variant="destructive">{t("conflictBadge")}</Badge>}
                     </div>
-                    <p className="mt-0.5 text-xs text-muted-foreground">{line(target)}</p>
+                    <p className="mt-0.5 text-sm text-muted-foreground">{line(target)}</p>
                 </OptionCard>
             ))}
         </div>

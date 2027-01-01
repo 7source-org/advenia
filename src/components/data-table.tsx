@@ -90,7 +90,11 @@ function TableView<TData extends RowData>({ table, emptyMessage, busy, sortOf, c
 
     return (
         <div ref={container} aria-busy={busy || undefined} className="flex flex-col gap-4">
-            <div className={cn("overflow-hidden rounded-lg border transition-opacity", busy && "opacity-60")}>
+            <div
+                className={cn(
+                    "overflow-hidden rounded-xl bg-card shadow-card transition-opacity dark:ring-1 dark:ring-border",
+                    busy && "opacity-60",
+                )}>
                 <Table>
                     <TableHeader>
                         {groups.map((group) => (
@@ -100,7 +104,7 @@ function TableView<TData extends RowData>({ table, emptyMessage, busy, sortOf, c
                                     return (
                                         <TableHead key={header.id} aria-sort={sort && (ariaSort(sort.state) ?? "none")}>
                                             {header.isPlaceholder ? null : sort ? (
-                                                <Button variant="ghost" size="sm" className="-ml-2" onClick={sort.toggle}>
+                                                <Button variant="ghost" size="sm" className="-ml-3.5 text-sm" onClick={sort.toggle}>
                                                     <table.FlexRender header={header} />
                                                     <SortIcon state={sort.state} />
                                                 </Button>

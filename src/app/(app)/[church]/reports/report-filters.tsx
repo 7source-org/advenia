@@ -69,7 +69,7 @@ function ChoiceMenu({
     const summary = chosen.length === 0 ? choice.allLabel : chosen.length === 1 ? chosen[0]!.label : choice.someLabel(chosen.length);
     return (
         <div className="flex flex-col gap-1.5">
-            <span id={id} className="text-sm leading-none font-medium">
+            <span id={id} className="type-label">
                 {choice.label}
             </span>
             <DropdownMenu>
@@ -168,15 +168,15 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
             aria-label={t("label")}
             noValidate
             onSubmit={submit}
-            className="flex flex-col gap-4 rounded-xl border bg-card p-4">
+            className="flex flex-col gap-4 rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border p-6">
             {invalidAddress && (
                 <p role="status" className="rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
                     {t("invalidAddress")}
                 </p>
             )}
             <fieldset className="flex flex-col gap-2">
-                <legend className="mb-2 text-sm font-medium">{t("period")}</legend>
-                <div className="flex flex-wrap gap-1.5">
+                <legend className="mb-2 type-label">{t("period")}</legend>
+                <div className="flex flex-wrap gap-2">
                     {presets.map((preset) => {
                         const active = preset.from === filters.from && preset.to === filters.to;
                         return (
@@ -192,7 +192,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
                         );
                     })}
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                     {t("range", { from: dateLabel(filters.from), to: dateLabel(filters.to) })} · {t("limit")}
                 </p>
             </fieldset>
@@ -203,7 +203,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
                         ref={fromRef}
                         id={`${id}-from`}
                         type="date"
-                        className="w-40"
+                        className="w-44"
                         value={draft.from}
                         aria-invalid={Boolean(dateErrors.from) || undefined}
                         aria-describedby={dateErrors.from ? `${id}-from-error` : undefined}
@@ -214,7 +214,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
                         }}
                     />
                     {dateErrors.from && (
-                        <p id={`${id}-from-error`} role="alert" className="text-xs text-destructive">
+                        <p id={`${id}-from-error`} role="alert" className="text-sm text-destructive">
                             {dateErrors.from}
                         </p>
                     )}
@@ -225,7 +225,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
                         ref={toRef}
                         id={`${id}-to`}
                         type="date"
-                        className="w-40"
+                        className="w-44"
                         value={draft.to}
                         aria-invalid={Boolean(dateErrors.to) || undefined}
                         aria-describedby={dateErrors.to ? `${id}-to-error` : undefined}
@@ -236,7 +236,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
                         }}
                     />
                     {dateErrors.to && (
-                        <p id={`${id}-to-error`} role="alert" className="text-xs text-destructive">
+                        <p id={`${id}-to-error`} role="alert" className="text-sm text-destructive">
                             {dateErrors.to}
                         </p>
                     )}
@@ -265,7 +265,7 @@ export function ReportFilters({ presets, ministries, filters, choices = [], inva
                         onChange={(selected) => setDraft({ ...draft, choices: { ...draft.choices, [choice.param]: selected } })}
                     />
                 ))}
-                <div className="flex h-9 items-center gap-2">
+                <div className="flex h-12 items-center gap-2">
                     <Checkbox
                         id={`${id}-guests`}
                         aria-labelledby={`${id}-guests-label`}

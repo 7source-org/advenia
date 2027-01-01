@@ -92,18 +92,18 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
     return (
         <DropdownMenu>
             <DropdownMenuTrigger
-                className={cn(buttonVariants({ variant: "ghost", size: "icon" }), "relative")}
+                className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "relative")}
                 aria-label={unread ? t("bellUnread", { count: unread }) : t("bell")}>
                 <BellIcon />
                 {unread > 0 && (
                     <span
                         aria-hidden
-                        className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+                        className="absolute top-0 right-0 flex h-4.5 min-w-4.5 items-center justify-center rounded-full bg-primary px-1 text-xs font-semibold text-primary-foreground">
                         {unread > 99 ? "99+" : unread}
                     </span>
                 )}
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80">
+            <DropdownMenuContent align="end" className="w-96 max-w-[calc(100vw-2rem)]">
                 <DropdownMenuGroup>
                     <DropdownMenuLabel className="flex items-center justify-between gap-2">
                         <span>{t("title")}</span>
@@ -132,23 +132,23 @@ export function NotificationBell({ unread, notifications }: NotificationBellProp
                                     }}>
                                     <span className="flex w-full items-center gap-2">
                                         {!notification.read && <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden />}
-                                        <span className={cn("text-sm", !notification.read && "font-semibold")}>{title}</span>
+                                        <span className={cn("text-base", !notification.read && "font-semibold")}>{title}</span>
                                         {!notification.read && <span className="sr-only">{t("unread")}</span>}
                                     </span>
                                     {notification.voidReason && (
-                                        <span className="text-xs text-muted-foreground">
+                                        <span className="text-sm text-muted-foreground">
                                             {tSwaps(`voidReason.${notification.voidReason}`)}
                                         </span>
                                     )}
                                     {first && firstDate && (
-                                        <span className="text-xs text-muted-foreground">
+                                        <span className="text-sm text-muted-foreground">
                                             {t("firstAssignment", {
                                                 date: firstDate,
                                                 ministry: first.role,
                                             })}
                                         </span>
                                     )}
-                                    <span className="text-xs text-muted-foreground">
+                                    <span className="text-sm text-muted-foreground">
                                         {t("from", {
                                             church: notification.churchName,
                                             when: format.relativeTime(new Date(notification.createdAt)),

@@ -96,7 +96,7 @@ function RecordForm({
             onSubmit={form.handleSubmit(onSubmit)}
             className="flex w-full flex-col gap-3 rounded-lg border p-3"
             aria-label={t("recordFor", { label })}>
-            <p className="text-sm font-medium">{t("recordFor", { label })}</p>
+            <p className="text-base font-medium">{t("recordFor", { label })}</p>
             <Controller
                 name="authorizedAt"
                 control={form.control}

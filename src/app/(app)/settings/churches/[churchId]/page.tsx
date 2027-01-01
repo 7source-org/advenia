@@ -46,13 +46,13 @@ async function MyChurchPage({ params }: { params: Promise<{ churchId: string }> 
             )}
             {details.consentedNotice && (
                 <section className="space-y-3">
-                    <h2 className="text-lg font-semibold">{management("consentedNotice")}</h2>
+                    <h2 className="type-heading">{management("consentedNotice")}</h2>
                     <PrivacyNoticeView notice={details.consentedNotice} />
                 </section>
             )}
             {details.notice && (
                 <section className="space-y-3">
-                    <h2 className="text-lg font-semibold">{management("currentNotice")}</h2>
+                    <h2 className="type-heading">{management("currentNotice")}</h2>
                     <PrivacyNoticeView notice={details.notice} />
                 </section>
             )}

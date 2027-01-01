@@ -78,7 +78,7 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
             <h3 className="font-medium">{t("heading")}</h3>
             <ConsentBadge person={person} />
             {person.guardian && (
-                <div className="text-sm">
+                <div className="text-base">
                     <p>
                         {t("guardian")}: {person.guardian.name}
                     </p>
@@ -91,7 +91,7 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                 <p>{t("expiresAt", { date: format.dateTime(new Date(consent.expiresAt), "text") })}</p>
             )}
             {consent.date && (
-                <p className="text-sm">
+                <p className="text-base">
                     {t("proof", {
                         date: format.dateTime(new Date(consent.date), "text"),
                         version: consent.version ?? 0,
@@ -129,7 +129,7 @@ export function PersonConsent({ churchId, person, canRequest = true }: { churchI
                     value={shownManualLink}
                     aria-label={t("linkLabel")}
                     translate="no"
-                    className="font-mono text-xs"
+                    className="font-mono text-sm"
                 />
             )}
             {/* Always present in the DOM so screen readers reliably announce manual-copy fallback (success is announced by the toast) */}

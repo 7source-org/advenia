@@ -101,7 +101,7 @@ function DeclineOffer({ assignments }: Pick<DeclineOfferDialogProps, "assignment
                                 disabled={pending}
                                 onCheckedChange={(checked) => toggle(assignment.id, checked === true)}
                             />
-                            <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm">
+                            <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-base">
                                 <span id={`${box}-label`} className="sr-only">
                                     {t("offerDecline")}
                                 </span>

@@ -56,7 +56,7 @@ export async function ChurchSettingsSummaries({
                         {generalRows.map(([term, value]) => (
                             <div key={term} className="contents">
                                 <dt className="text-muted-foreground text-sm">{term}</dt>
-                                <dd className="text-sm font-medium">{value}</dd>
+                                <dd className="text-base font-medium">{value}</dd>
                             </div>
                         ))}
                     </dl>
@@ -69,7 +69,7 @@ export async function ChurchSettingsSummaries({
                     <CardDescription>{t("confirmationDeadlineDescription")}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="space-y-2 text-sm">
+                    <div className="space-y-2 text-base">
                         <p className="font-medium">
                             {confirmationDeadlineDays === null
                                 ? t("confirmationDeadlineDisabled")
@@ -86,7 +86,7 @@ export async function ChurchSettingsSummaries({
                     <CardDescription>{t("reminderDaysDescription")}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="space-y-2 text-sm">
+                    <div className="space-y-2 text-base">
                         <p className="font-medium">
                             {reminderDays.length === 0
                                 ? t("reminderDaysOff")
@@ -103,7 +103,7 @@ export async function ChurchSettingsSummaries({
                     <CardDescription>{tPrivacy("settingsDescription")}</CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4">
-                    <div className="space-y-1 border-b pb-4 text-sm">
+                    <div className="space-y-1 border-b pb-4 text-base">
                         <p className="text-muted-foreground">{tPrivacy("retentionTitle")}</p>
                         <p className="font-medium">
                             {retentionMonths === null
@@ -112,7 +112,7 @@ export async function ChurchSettingsSummaries({
                         </p>
                         {retentionMonths === null && <p className="text-muted-foreground">{tPrivacy("retentionNeverReminder")}</p>}
                     </div>
-                    <div className="space-y-1 border-b pb-4 text-sm">
+                    <div className="space-y-1 border-b pb-4 text-base">
                         <p className="text-muted-foreground">{tConsent("require")}</p>
                         <p className="font-medium">{tConsent(requireConsent ? "requireEnabled" : "requireDisabled")}</p>
                         <p className="text-muted-foreground">{tConsent("requireDescription")}</p>
@@ -126,7 +126,7 @@ export async function ChurchSettingsSummaries({
                             {contactRows.map(([term, value]) => (
                                 <div key={term} className="contents">
                                     <dt className="text-muted-foreground text-sm">{term}</dt>
-                                    <dd className="text-sm font-medium break-all">{value}</dd>
+                                    <dd className="text-base font-medium break-all">{value}</dd>
                                 </div>
                             ))}
                         </dl>

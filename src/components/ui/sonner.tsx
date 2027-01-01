@@ -32,6 +32,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
                     "--normal-text": "var(--popover-foreground)",
                     "--normal-border": "var(--border)",
                     "--border-radius": "var(--radius)",
+                    // Fix: sonner's own 13 px is the size of a badge
+                    fontSize: "1rem",
                 } as React.CSSProperties
             }
             toastOptions={{

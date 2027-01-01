@@ -31,7 +31,7 @@ export async function ServiceSeriesSection({
     return (
         <section aria-labelledby="service-series" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 id="service-series" className="text-lg font-semibold">
+                <h2 id="service-series" className="type-heading">
                     {t("series")}
                 </h2>
                 {canManage && (
@@ -46,7 +46,7 @@ export async function ServiceSeriesSection({
                 )}
             </div>
             {series.data.length ? (
-                <ul className="divide-y rounded-lg border">
+                <ul className="divide-y rounded-xl bg-card shadow-card dark:ring-1 dark:ring-border">
                     {series.data.map((pattern) => {
                         const version = pattern.updatedAt.toISOString();
                         return (
@@ -55,7 +55,7 @@ export async function ServiceSeriesSection({
                                     <div className="flex flex-wrap items-center gap-2">
                                         <h3 className="break-words font-semibold">{pattern.name}</h3>
                                         {pattern.pausedFrom && <Badge variant="outline">{t("paused")}</Badge>}
-                                        {pattern.planStatus === "needsReview" && <Badge variant="secondary">{t("planNeedsReview")}</Badge>}
+                                        {pattern.planStatus === "needsReview" && <Badge variant="warning">{t("planNeedsReview")}</Badge>}
                                     </div>
                                     <p className="text-sm text-muted-foreground">
                                         {weekdays[pattern.weekday - 1].label} · {formatServiceHours(format, t, pattern)} ·{" "}

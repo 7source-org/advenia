@@ -120,7 +120,7 @@ const PlanEditor = memo(function PlanEditor({
 
     return (
         <fieldset className="space-y-3">
-            <legend className="text-sm font-medium">{t("planMinistries")}</legend>
+            <legend className="text-base font-medium">{t("planMinistries")}</legend>
             {availableMinistries.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t("planNoChurchMinistries")}</p>
             ) : (
@@ -164,7 +164,7 @@ const PlanEditor = memo(function PlanEditor({
                         return (
                             <li key={ministryId} className="space-y-2 rounded-lg border p-3">
                                 <div className="flex items-center justify-between gap-2">
-                                    <span className="text-sm font-semibold">{ministryName}</span>
+                                    <span className="text-base font-semibold">{ministryName}</span>
                                     <Button
                                         type="button"
                                         variant="ghost"

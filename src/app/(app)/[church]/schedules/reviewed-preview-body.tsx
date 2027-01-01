@@ -50,7 +50,7 @@ export function ReviewedPreviewBody<Target, Preview>({
                 {announcement}
             </p>
             {state.status === "stale" && (
-                <div role="alert" className="space-y-2 rounded-lg bg-secondary p-3 text-sm text-secondary-foreground">
+                <div role="alert" className="space-y-2 rounded-lg bg-secondary p-3 text-base text-secondary-foreground">
                     <p>{state.replaced ? staleReplacedText : staleReloadText}</p>
                     {!state.replaced && (
                         <Button type="button" variant="outline" size="sm" onClick={retryWithFocus}>
