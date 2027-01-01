@@ -7,6 +7,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
 ### Changed
 
 - Text and controls are larger, as in the Advenia design system: 16 px for what people read, tap or type, 14 px for
