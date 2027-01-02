@@ -205,6 +205,9 @@ Pushing a tag such as `v0.1.0`, equal to the version in `package.json`, runs `.g
 images for each platform, starts them against a real database and storage (`scripts/image-smoke.sh`) and publishes them to
 Docker Hub. It needs the `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` secrets. Run by hand, it does everything but publish.
 
+The same tag publishes [`docs/docker-hub.md`](docs/docker-hub.md) as the image's page on Docker Hub
+(`.github/workflows/docker-hub-page.yml`). To correct the page between releases, run that workflow by hand on `main`.
+
 ## Developing with Claude Code
 
 The project is built so an AI assistant keeps following the same reasoning on every change:

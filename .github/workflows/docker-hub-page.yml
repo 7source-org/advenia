@@ -1,0 +1,30 @@
+# Publishes docs/docker-hub.md as the page of 7source/advenia on Docker Hub. It runs with each version tag, so the page
+# describes the released image. To correct the text between releases, run it by hand ("Run workflow") on main.
+name: Docker Hub page
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish the page
+    # A pre-release (v1.2.3-rc.1) doesn't change the page
+    if: github.repository == '7source-org/advenia' && (github.ref == 'refs/heads/main' || (github.ref_type == 'tag' && !contains(github.ref_name, '-')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      # The token needs the read, write and delete scope: Docker Hub refuses to change the page with less
+      - uses: peter-evans/dockerhub-description@19aa72802ae6730a0c3106ae5a7927a91d2177d4 # v5.0.1
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+          repository: 7source/advenia
+          short-description: Self-hosted ministry schedules and administration for local Seventh-day Adventist churches
+          readme-filepath: docs/docker-hub.md
